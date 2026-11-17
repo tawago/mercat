@@ -227,9 +227,10 @@ fn pick(candidates: []const Candidate, evals: []const Evaluation) usize {
     return if (score_mod.displacesNatural(evals[best.?].score, evals[n].score)) best.? else n;
 }
 
-/// The ladder walked step by step: the first step with a sound candidate (it fits, routes every relation,
-/// keeps every label and head, and runs through no box), the lowest score within it. When none is sound,
-/// the one that leaves out or cuts the fewest relations and boxes, then the least width over.
+/// The ladder walked step by step: the first step with a sound candidate (no illegal ink, it fits, routes
+/// every relation, keeps every label and head, and runs through no box), the lowest score within it. When
+/// none is sound, the one with the least illegal ink, then the one that leaves out or cuts the fewest
+/// relations and boxes, then the least width over.
 pub fn pickInOrder(candidates: []const Candidate, evals: []const Evaluation, declared: sem_graph.Direction) usize {
     var best: usize = 0;
     var best_key = shortfall(candidates[0], evals[0]);
@@ -244,9 +245,13 @@ pub fn pickInOrder(candidates: []const Candidate, evals: []const Evaluation, dec
     return best;
 }
 
-fn shortfall(c: Candidate, e: Evaluation) [4]u32 {
+fn shortfall(c: Candidate, e: Evaluation) [5]u32 {
     const s = e.score;
-    return .{ s.t_omit.relations + cutBoxes(c.sketch), s.t0_fit, s.t_omit.silenced(), s.t1_integrity };
+    return .{ illegalInk(e.counts), s.t_omit.relations + cutBoxes(c.sketch), s.t0_fit, s.t_omit.silenced(), s.t1_integrity };
+}
+
+fn illegalInk(k: score_mod.RasterCounts) u32 {
+    return k.edge_cells_lost + k.foreign_junction + k.arrowhead_transit + k.arrow_base + k.crossed_base + k.arm_into_head;
 }
 
 fn inOrderBefore(a: Candidate, ea: Evaluation, b: Candidate, eb: Evaluation, declared: sem_graph.Direction) bool {

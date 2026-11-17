@@ -4,7 +4,7 @@ const detour = @import("route_detour.zig");
 const sk = @import("../sketch.zig");
 const pb = @import("../base/ledger.zig");
 
-const EP = struct { edge: pb.EdgeId, source: sk.Port, target: sk.Port = .{ .node = 99, .side = .north, .offset = 0 }, source_decorated: bool = false, target_decorated: bool = false };
+const EP = struct { edge: pb.EdgeId, source: sk.Port, target: sk.Port = .{ .node = 99, .side = .north, .offset = 0 }, source_decorated: bool = false, target_decorated: bool = false, unshared: bool = false };
 
 fn node(id: u32, x: i32, y: i32, w: u32, h: u32) sk.NodePlacement {
     return .{ .id = id, .rect = .{ .x = x, .y = y, .w = w, .h = h }, .shape = .rect, .lines = &.{}, .cluster_id = null };
@@ -341,4 +341,33 @@ test "a route may cross a rail's run but never lie along it" {
     try std.testing.expect(try clearance.ridesRail(a, &along_stem, &rails));
     const corner = [_]sk.Point{ .{ .x = 12, .y = 0 }, .{ .x = 12, .y = 6 }, .{ .x = 20, .y = 6 } };
     try std.testing.expect(!try clearance.ridesRail(a, &corner, &rails));
+}
+
+test "in a graph that refuses shared ink, a decoration's base cell refuses any other run" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const placements = [_]sk.NodePlacement{ node(0, 0, 0, 9, 3), node(1, 0, 9, 9, 3) };
+    const across_base = [_]sk.Point{ .{ .x = 6, .y = 2 }, .{ .x = 6, .y = 4 }, .{ .x = 1, .y = 4 }, .{ .x = 1, .y = 9 } };
+    const below_base = [_]sk.Point{ .{ .x = 6, .y = 2 }, .{ .x = 6, .y = 5 }, .{ .x = 1, .y = 5 }, .{ .x = 1, .y = 9 } };
+    for ([_]bool{ false, true }) |unshared| {
+        const ports = [_]EP{
+            .{ .edge = 0, .source = .{ .node = 0, .side = .south, .offset = 6 }, .target = .{ .node = 1, .side = .north, .offset = 1 }, .unshared = unshared },
+            .{ .edge = 1, .source = .{ .node = 0, .side = .south, .offset = 3 }, .target = .{ .node = 1, .side = .north, .offset = 3 }, .source_decorated = true, .unshared = unshared },
+        };
+        try std.testing.expectEqual(unshared, try clearance.conflictsReservedTerminals(a, 0, &across_base, &placements, &ports, .{}));
+        try std.testing.expect(!try clearance.conflictsReservedTerminals(a, 0, &below_base, &placements, &ports, .{}));
+    }
+}
+
+test "in a graph that refuses shared ink, a run leaving its port may not travel down another box's border" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const placements = [_]sk.NodePlacement{ node(0, 0, 0, 5, 3), node(1, 2, 6, 5, 3), node(2, 0, 14, 5, 3) };
+    const down_border = [_]sk.Point{ .{ .x = 2, .y = 2 }, .{ .x = 2, .y = 11 }, .{ .x = 3, .y = 11 }, .{ .x = 3, .y = 14 } };
+    for ([_]bool{ false, true }) |unshared| {
+        const ports = [_]EP{.{ .edge = 0, .source = .{ .node = 0, .side = .south, .offset = 2 }, .target = .{ .node = 2, .side = .north, .offset = 3 }, .unshared = unshared }};
+        try std.testing.expectEqual(!unshared, try clearance.polylineClears(a, 0, &down_border, &.{}, &.{}, &placements, &ports, .{}, 0, 2));
+    }
 }

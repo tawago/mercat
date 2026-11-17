@@ -376,7 +376,7 @@ fn expectChosen(source: []const u8, width: u32, direction: sem_graph.Direction) 
     try std.testing.expect(!result.clipped);
 }
 
-test "a declared direction that fits is kept, even with crossings" {
+test "a direction is kept while its drawing has no illegal ink, even with crossings" {
     const top_down =
         \\classDiagram
         \\    direction TB
@@ -390,36 +390,41 @@ test "a declared direction that fits is kept, even with crossings" {
         \\│ Animal │    │ Pet │
         \\└────────┘    └─────┘
         \\    △ △         △ △
-        \\    │ │         │ │
-        \\    │ │         │ │
-        \\    └┐│┌────────┘ │
-        \\     │└│────────┐ │
+        \\    │ │┌────────┘ │
+        \\    │ └─────────┐ │
+        \\    └┐ │        │ │
+        \\     │ │        │ │
         \\     │ │        │ │
         \\   ┌─┴─┴─┐    ┌─┴─┴─┐
         \\   │ Dog │    │ Cat │
         \\   └─────┘    └─────┘
     );
     try expectChosen(top_down, 120, .TD);
-    const unstated =
+    const four_heads =
         \\classDiagram
         \\    A --> C
         \\    A --> D
         \\    B --> C
         \\    B --> D
     ;
-    try expectDrawn(unstated, 120,
-        \\  ┌───┐    ┌───┐
-        \\  │ A │    │ B │
-        \\  └┬─┬┘    └┬─┬┘
-        \\┌──│─│──────┘ │
-        \\│  │ └──────┐ │
-        \\└──│─┐      │ │
-        \\   ▼ ▼      ▼ ▼
-        \\  ┌───┐    ┌───┐
-        \\  │ C │    │ D │
-        \\  └───┘    └───┘
+    try expectDrawn(four_heads, 120,
+        \\┌───┐
+        \\│ A ├──┐
+        \\│   │  │
+        \\│   ├─┐│  ┌───┐
+        \\└───┘ │└─▶│ C │
+        \\      │   │   │
+        \\      │┌─▶│   │
+        \\┌───┐ ││  └───┘
+        \\│ B ├─│┘
+        \\│   │ │
+        \\│   ├┐│   ┌───┐
+        \\└───┘│└──▶│ D │
+        \\     │    │   │
+        \\     └───▶│   │
+        \\          └───┘
     );
-    try expectChosen(unstated, 120, .TD);
+    try expectChosen(four_heads, 120, .LR);
     try expectChosen(
         \\classDiagram
         \\    direction RL
@@ -427,7 +432,7 @@ test "a declared direction that fits is kept, even with crossings" {
         \\    A --> D
         \\    B --> C
         \\    B --> D
-    , 120, .RL);
+    , 120, .TD);
 }
 
 test "breaking a name and dropping the padding combine before any clip" {

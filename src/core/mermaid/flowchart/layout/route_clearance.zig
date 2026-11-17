@@ -139,6 +139,7 @@ pub fn conflictsReservedTerminals(a: std.mem.Allocator, edge: pb.EdgeId, polylin
             if (own) |ports| if (samePort(ports[0], end.port) or samePort(ports[1], end.port)) continue;
             const placement = sk.placementById(placements, end.port.node) orelse continue;
             if (reservedConflict(candidate, offNodePoint(placement, end.port), end.port.side, end.decorated)) return true;
+            if (item.unshared and end.decorated and candidate.contains(baseCell(placement, end.port))) return true;
         }
     }
     return false;
@@ -224,6 +225,16 @@ fn samePort(x: sk.Port, y: sk.Port) bool {
     return x.node == y.node and x.side == y.side and x.offset == y.offset;
 }
 
+fn baseCell(placement: sk.NodePlacement, port: sk.Port) Cell {
+    const point = offNodePoint(placement, port);
+    return switch (port.side) {
+        .north => .{ .x = point.x, .y = point.y - 1 },
+        .south => .{ .x = point.x, .y = point.y + 1 },
+        .west => .{ .x = point.x - 1, .y = point.y },
+        .east => .{ .x = point.x + 1, .y = point.y },
+    };
+}
+
 fn offNodePoint(placement: sk.NodePlacement, port: sk.Port) sk.Point {
     const point = portPoint(placement, port);
     return switch (port.side) {
@@ -274,6 +285,8 @@ pub fn polylineClears(
     if (try conflictsReservedTerminals(a, edge, polyline, placements, edge_ports, bundles)) return false;
     if (try ridesRail(a, polyline, rails)) return false;
     if (touchesForeignNode(polyline, placements, from, to)) return false;
+    const unshared = unsharedEdge(edge_ports, edge);
+    if (unshared and legTouchesForeignNode(polyline, placements, from, to)) return false;
     if (bundles.memberships.len == 0) return true;
     return !try blocked(a, edge, polyline, existing, bundles, placements, from, to) and
         !try conflictsRailJunctions(a, polyline, rails) and
@@ -296,15 +309,25 @@ pub fn touchesForeignNode(polyline: []const sk.Point, placements: []const sk.Nod
     return false;
 }
 
+fn unsharedEdge(edge_ports: anytype, edge: pb.EdgeId) bool {
+    for (edge_ports) |item| if (item.edge == edge) return item.unshared;
+    return false;
+}
+
 /// Whether any leg of a self loop touches a box other than its own, end legs included.
 pub fn loopTouchesForeignNode(polyline: []const sk.Point, placements: []const sk.NodePlacement, node: pb.NodeId) bool {
+    return legTouchesForeignNode(polyline, placements, node, node);
+}
+
+/// Whether any leg, end legs included, touches a box other than the two it joins.
+pub fn legTouchesForeignNode(polyline: []const sk.Point, placements: []const sk.NodePlacement, from: pb.NodeId, to: pb.NodeId) bool {
     if (polyline.len < 2) return false;
     for (polyline[1..], 0..) |point, i| {
         const prev = polyline[i];
         const horizontal = prev.y == point.y;
         const lo = if (horizontal) @min(prev.x, point.x) else @min(prev.y, point.y);
         const hi = if (horizontal) @max(prev.x, point.x) else @max(prev.y, point.y);
-        if (sketch_clearance.lineTouchesAny(horizontal, if (horizontal) prev.y else prev.x, lo, hi, placements, node, node)) return true;
+        if (sketch_clearance.lineTouchesAny(horizontal, if (horizontal) prev.y else prev.x, lo, hi, placements, from, to)) return true;
     }
     return false;
 }

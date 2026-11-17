@@ -15,6 +15,7 @@ pub const EdgePorts = struct {
     target_ordinal: u32,
     source_decorated: bool = false,
     target_decorated: bool = false,
+    unshared: bool = false,
 };
 
 pub const Plan = struct {
@@ -131,6 +132,7 @@ pub fn allocate(
             .target_ordinal = target.ordinal,
             .source_decorated = edge.arrow_from != .none,
             .target_decorated = edge.arrow_to != .none,
+            .unshared = graph.ink_sharing == .none,
         };
     }
     return .{ .edges = edge_ports };

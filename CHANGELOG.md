@@ -47,6 +47,10 @@ All notable changes to this project will be documented in this file.
   left-right swap, then no padding inside boxes, and only then a clip. Each
   step keeps the ones before it, and the declared direction stays whenever it
   fits.
+- A relation never crosses another relation right next to its triangle,
+  diamond or arrowhead, and never runs along another class's border. When a
+  direction can only be drawn that way, the diagram turns; when a relation
+  has no clean path at all, it is left out with a warning.
 - Not drawn yet, each with a warning: multiplicities (`"1"`, `"*"`), notes,
   namespace grouping (their classes are still drawn), and styling
   (`classDef`, `style`, `cssClass`, `:::`).
