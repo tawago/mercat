@@ -21,46 +21,67 @@ pub fn parse(arena: std.mem.Allocator, source: []const u8) !Diagram {
         }
         try p.statement(line);
     }
+    if (p.body) |ci| p.d.unclosed = p.d.classes.items[ci].id;
+    p.d.unclosed_descr = p.descr;
     return p.d;
 }
+
+const Error = std.mem.Allocator.Error;
+const styling_keywords = [_][]const u8{ "classDef", "cssClass", "style" };
+const silent_keywords = [_][]const u8{ "click", "callback", "link" };
 
 const Parser = struct {
     arena: std.mem.Allocator,
     d: Diagram = .{},
     body: ?usize = null,
+    descr: bool = false,
     namespaces: std.ArrayList([]const u8) = .empty,
 
-    fn statement(p: *Parser, line: []const u8) !void {
+    fn statement(p: *Parser, line: []const u8) Error!void {
+        if (line.len == 0) return;
+        if (p.descr) {
+            const close = std.mem.indexOfScalar(u8, line, '}') orelse return;
+            p.descr = false;
+            return p.statement(trim(line[close + 1 ..]));
+        }
         if (p.body) |ci| {
-            if (line[0] == '}') {
+            const close = std.mem.indexOfScalar(u8, line, '}');
+            const text = trim(line[0 .. close orelse line.len]);
+            if (text.len != 0) try p.bodyLine(ci, text);
+            if (close) |c| {
                 p.body = null;
-            } else if (stereotype(line)) |s| {
-                try p.d.classes.items[ci].stereotypes.append(p.arena, try guillemets(p.arena, s.text));
-            } else {
-                try p.feature(ci, line);
+                try p.statement(trim(line[c + 1 ..]));
             }
             return;
         }
         if (line[0] == '}') {
-            if (p.namespaces.pop() == null) p.d.skipped += 1;
-            return;
+            if (p.namespaces.pop() == null) p.skip();
+            return p.statement(trim(line[1..]));
         }
         const word = firstWord(line);
-        const rest = std.mem.trimStart(u8, line[word.len..], " \t");
+        const rest = trim(line[word.len..]);
         const keyword = std.mem.trimEnd(u8, word, ":");
         if (eql(word, "direction")) return p.direction(rest);
         if (eql(word, "class")) return p.declaration(rest);
         if (eql(word, "namespace")) return p.namespace(rest);
         if (eql(word, "note")) return p.note(rest);
-        if (eql(word, "classDef") or eql(word, "cssClass") or eql(word, "style")) {
-            p.d.styling_ignored += 1;
-            return;
+        if (eql(keyword, "accTitle") or eql(keyword, "accDescr")) {
+            const after = trim(line[keyword.len..]);
+            if (std.mem.startsWith(u8, after, ":")) return;
+            if (eql(keyword, "accDescr") and std.mem.startsWith(u8, after, "{")) {
+                p.descr = true;
+                return p.statement(trim(after[1..]));
+            }
         }
-        for ([_][]const u8{ "click", "callback", "link", "accTitle", "accDescr" }) |silent| {
-            if (eql(keyword, silent)) return;
+        const styling = keywordStatement(word, rest, &styling_keywords);
+        if (styling or keywordStatement(word, rest, &silent_keywords)) {
+            if (try p.relationLine(line)) return;
+            if (styling) p.d.styling_ignored += 1;
+            return;
         }
         if (stereotype(line)) |s| {
             const n = name(line[s.end..]) orelse return p.skip();
+            if (s.end + n.end != line.len) return p.skip();
             const c = try p.class(n);
             try c.stereotypes.append(p.arena, try guillemets(p.arena, s.text));
             return;
@@ -68,6 +89,14 @@ const Parser = struct {
         if (try p.relationLine(line)) return;
         if (try p.featureLine(line)) return;
         p.skip();
+    }
+
+    fn bodyLine(p: *Parser, ci: usize, text: []const u8) Error!void {
+        if (whole(text)) |s| {
+            try p.d.classes.items[ci].stereotypes.append(p.arena, try guillemets(p.arena, s.text));
+        } else {
+            try p.feature(ci, text);
+        }
     }
 
     fn skip(p: *Parser) void {
@@ -94,44 +123,41 @@ const Parser = struct {
         return c;
     }
 
-    fn declaration(p: *Parser, rest: []const u8) !void {
+    fn declaration(p: *Parser, rest: []const u8) Error!void {
         const n = name(rest) orelse return p.skip();
-        const c = try p.class(n);
-        var tail = std.mem.trimStart(u8, rest[n.end..], " \t");
+        var tail = trim(rest[n.end..]);
+        var label: ?[]const u8 = null;
         if (std.mem.startsWith(u8, tail, "[\"")) {
             if (std.mem.indexOfPos(u8, tail, 2, "\"]")) |close| {
-                c.name = tail[2..close];
-                c.labelled = true;
-                tail = std.mem.trimStart(u8, tail[close + 2 ..], " \t");
+                label = tail[2..close];
+                tail = trim(tail[close + 2 ..]);
             }
         }
-        tail = p.styleSuffix(tail);
-        if (stereotype(tail)) |s| {
-            try c.stereotypes.append(p.arena, try guillemets(p.arena, s.text));
-            tail = std.mem.trimStart(u8, tail[s.end..], " \t");
+        const styled = styleLen(tail);
+        tail = trim(tail[styled..]);
+        const s = stereotype(tail);
+        if (s) |x| tail = tail[x.end..];
+        if (tail.len != 0 and tail[0] != '{' and tail[0] != '}') return p.skip();
+        if (styled != 0) p.d.styling_ignored += 1;
+        const c = try p.class(n);
+        if (label) |l| {
+            c.name = l;
+            c.labelled = true;
         }
-        if (tail.len == 0 or tail[0] != '{') return;
-        const inner = std.mem.trim(u8, tail[1..], " \t");
-        if (std.mem.indexOfScalar(u8, inner, '}')) |close| {
-            const one = std.mem.trim(u8, inner[0..close], " \t");
-            if (one.len != 0) try p.feature(p.d.find(c.id).?, one);
-            return;
-        }
+        if (s) |x| try c.stereotypes.append(p.arena, try guillemets(p.arena, x.text));
+        if (tail.len == 0) return;
+        if (tail[0] == '}') return p.statement(tail);
         p.body = p.d.find(c.id).?;
-        if (inner.len != 0) try p.feature(p.body.?, inner);
+        return p.statement(trim(tail[1..]));
     }
 
-    fn styleSuffix(p: *Parser, tail: []const u8) []const u8 {
-        const n = styleLen(tail);
-        if (n == 0) return tail;
-        p.d.styling_ignored += 1;
-        return std.mem.trimStart(u8, tail[n..], " \t");
-    }
-
-    fn namespace(p: *Parser, rest: []const u8) !void {
+    fn namespace(p: *Parser, rest: []const u8) Error!void {
         const n = name(rest) orelse return p.skip();
+        const tail = trim(rest[n.end..]);
+        if (tail.len != 0 and tail[0] != '{') return p.skip();
         try p.namespaces.append(p.arena, n.id);
         try p.d.namespaces.append(p.arena, n.id);
+        if (tail.len != 0) return p.statement(trim(tail[1..]));
     }
 
     fn note(p: *Parser, rest: []const u8) !void {
@@ -157,10 +183,12 @@ const Parser = struct {
         const m1 = quoted(line[i..]);
         if (m1) |q| i = skipSpace(line, i + q.end);
         const op = relation.lex(line[i..]) orelse return false;
-        i = skipSpace(line, i + op.len);
+        const glued = i + op.len;
+        i = skipSpace(line, glued);
         const m2 = quoted(line[i..]);
         if (m2) |q| i = skipSpace(line, i + q.end);
         const b = name(line[i..]) orelse return false;
+        const glued_o = op.right == .none and i == glued and b.id.len > 1 and b.id[0] == 'o';
         i += b.end;
         const b_style = styleLen(line[i..]);
         if (b_style != 0) styled += 1;
@@ -183,6 +211,7 @@ const Parser = struct {
             .label = label,
             .left_multiplicity = if (m1) |q| q.text else null,
             .right_multiplicity = if (m2) |q| q.text else null,
+            .glued_o = glued_o,
         });
         return true;
     }
@@ -192,13 +221,8 @@ const Parser = struct {
         const tail = std.mem.trimStart(u8, line[n.end..], " \t");
         if (tail.len == 0 or tail[0] != ':') return false;
         const text = std.mem.trim(u8, tail[1..], " \t");
-        const c = try p.class(n);
-        if (text.len == 0) return true;
-        if (stereotype(text)) |s| {
-            try c.stereotypes.append(p.arena, try guillemets(p.arena, s.text));
-            return true;
-        }
-        try p.feature(p.d.find(n.id).?, text);
+        _ = try p.class(n);
+        if (text.len != 0) try p.bodyLine(p.d.find(n.id).?, text);
         return true;
     }
 
@@ -296,6 +320,11 @@ fn stereotype(s: []const u8) ?Span {
     return .{ .text = std.mem.trim(u8, s[2..close], " \t"), .end = skipSpace(s, close + 2) };
 }
 
+fn whole(s: []const u8) ?Span {
+    const span = stereotype(s) orelse return null;
+    return if (span.end == s.len) span else null;
+}
+
 fn guillemets(arena: std.mem.Allocator, s: []const u8) ![]const u8 {
     return std.fmt.allocPrint(arena, "«{s}»", .{s});
 }
@@ -306,9 +335,19 @@ fn quoted(s: []const u8) ?Span {
     return .{ .text = s[1..close], .end = close + 1 };
 }
 
+fn keywordStatement(word: []const u8, rest: []const u8, keywords: []const []const u8) bool {
+    if (rest.len == 0 or rest[0] == ':') return false;
+    for (keywords) |k| if (eql(word, k)) return true;
+    return false;
+}
+
 fn firstWord(s: []const u8) []const u8 {
     const end = std.mem.indexOfAny(u8, s, " \t{") orelse s.len;
     return s[0..end];
+}
+
+fn trim(s: []const u8) []const u8 {
+    return std.mem.trim(u8, s, " \t");
 }
 
 fn skipSpace(s: []const u8, from: usize) usize {

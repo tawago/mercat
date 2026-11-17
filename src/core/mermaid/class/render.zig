@@ -13,6 +13,7 @@ pub fn render(allocator: std.mem.Allocator, source: []const u8, options: flowcha
     const aa = arena.allocator();
 
     const d = try parse.parse(aa, source);
+    if (d.unclosed_descr) std.log.warn("mermaid: class diagram accDescr block is not closed; every line after its '{{' is read as its text", .{});
     if (d.classes.items.len == 0) {
         std.log.warn("mermaid: class diagram declares no classes", .{});
         return .{ .output = source, .width = 0, .height = 0, .is_fallback = true };
@@ -39,11 +40,15 @@ fn warnUndrawn(d: *const model.Diagram) void {
         endLabels(&w, r) catch {};
         std.log.warn("mermaid: class relation {s} - {s}: {s} not drawn", .{ r.left, r.right, w.buffered() });
     }
+    for (d.relations.items) |r| {
+        if (r.glued_o) std.log.warn("mermaid: class relation {s} - {s}: the 'o' glued to the line is read as part of the name; write '--o {s}' for aggregation", .{ r.left, r.right, r.right[1..] });
+    }
     for (d.notes.items) |n| {
         std.log.warn("mermaid: class note{s}{s} \"{s}\" is not drawn", .{ if (n.target != null) " for " else "", n.target orelse "", n.text });
     }
     for (d.namespaces.items) |ns| std.log.warn("mermaid: class namespace {s} is drawn ungrouped", .{ns});
     if (d.styling_ignored > 0) std.log.warn("mermaid: class diagram styling is not drawn ({d} statement(s))", .{d.styling_ignored});
+    if (d.unclosed) |id| std.log.warn("mermaid: class {s} body is not closed; every line after its '{{' is drawn as its features", .{id});
     if (d.skipped > 0) std.log.warn("mermaid: class diagram: skipped {d} unparseable line(s)", .{d.skipped});
 }
 

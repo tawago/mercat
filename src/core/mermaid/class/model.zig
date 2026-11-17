@@ -45,6 +45,8 @@ pub const Relation = struct {
     label: ?[]const u8 = null,
     left_multiplicity: ?[]const u8 = null,
     right_multiplicity: ?[]const u8 = null,
+    /// The right class name begins with an `o` glued to the line (`A--oB`), read as the name.
+    glued_o: bool = false,
 };
 
 pub const Note = struct {
@@ -61,6 +63,10 @@ pub const Diagram = struct {
     namespaces: std.ArrayList([]const u8) = .empty,
     /// Styling statements (`classDef`, `cssClass`, `style`, `:::`) read and not worn.
     styling_ignored: u32 = 0,
+    /// The class whose body is still open at the end of the source.
+    unclosed: ?[]const u8 = null,
+    /// An `accDescr {` block still open at the end of the source.
+    unclosed_descr: bool = false,
     /// Lines that match no statement.
     skipped: u32 = 0,
 

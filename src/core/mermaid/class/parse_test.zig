@@ -160,3 +160,105 @@ test "generic tildes: nested pairs open and close, a leading visibility tilde st
     try std.testing.expectEqualStrings("List<List<int>>", try parse.generics(a, "List~List~int~~", true));
     try std.testing.expectEqualStrings("a ~ b", try parse.generics(a, "a ~ b", true));
 }
+
+const Counts = struct { classes: usize, relations: usize, skipped: u32, styling: u32 = 0, unclosed: ?[]const u8 = null, unclosed_descr: bool = false };
+
+fn expectCounts(source: []const u8, want: Counts) !void {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const d = try parse.parse(arena.allocator(), source);
+    errdefer std.debug.print("source:\n{s}\n", .{source});
+    try std.testing.expectEqual(want.classes, d.classes.items.len);
+    try std.testing.expectEqual(want.relations, d.relations.items.len);
+    try std.testing.expectEqual(want.skipped, d.skipped);
+    try std.testing.expectEqual(want.styling, d.styling_ignored);
+    if (want.unclosed) |id| try std.testing.expectEqualStrings(id, d.unclosed.?) else try std.testing.expect(d.unclosed == null);
+    try std.testing.expectEqual(want.unclosed_descr, d.unclosed_descr);
+}
+
+test "statement shapes: nothing read is dropped without a count" {
+    const cases = [_]struct { []const u8, Counts }{
+        .{ "classDiagram\nclass A {\n +x\n +y }\nA --> B", .{ .classes = 2, .relations = 1, .skipped = 0 } },
+        .{ "classDiagram\nclass A {\n+x\nA --> B\nclass C", .{ .classes = 1, .relations = 0, .skipped = 0, .unclosed = "A" } },
+        .{ "classDiagram\nclass A { +x } \nclass B {\n}\nB --> A", .{ .classes = 2, .relations = 1, .skipped = 0 } },
+        .{ "classDiagram\nclass A --> B", .{ .classes = 0, .relations = 0, .skipped = 1 } },
+        .{ "classDiagram\nclass A extra words\nclass B[\"Lbl\"] junk\nclass C~T", .{ .classes = 0, .relations = 0, .skipped = 3 } },
+        .{ "classDiagram\nclass A <<x>> junk", .{ .classes = 0, .relations = 0, .skipped = 1 } },
+        .{ "classDiagram\nclass A:::hot <<x>> {\n+y\n}", .{ .classes = 1, .relations = 0, .skipped = 0, .styling = 1 } },
+        .{ "classDiagram\npage --> link\nlink --> url\nlink : +href", .{ .classes = 3, .relations = 2, .skipped = 0 } },
+        .{ "classDiagram\nstyle --> theme\nstyle A fill:#f9f\nclassDef hot fill:#f96", .{ .classes = 2, .relations = 1, .skipped = 0, .styling = 2 } },
+        .{ "classDiagram\nA --> B\nclick A href \"x\"\ncallback A \"f\"\nlink A \"https://x\"\naccTitle: T", .{ .classes = 2, .relations = 1, .skipped = 0 } },
+        .{ "classDiagram\naccDescr {\n  Owner: the team\n}\nclass Q", .{ .classes = 1, .relations = 0, .skipped = 0 } },
+        .{ "classDiagram\naccDescr { one line }\naccDescr: short\nclass Q", .{ .classes = 1, .relations = 0, .skipped = 0 } },
+        .{ "classDiagram\naccDescr {\n  never closed\nclass Q", .{ .classes = 0, .relations = 0, .skipped = 0, .unclosed_descr = true } },
+        .{ "classDiagram\nclassDef --> click\ncssClass \"A\" hot\nclick : +x", .{ .classes = 2, .relations = 1, .skipped = 0, .styling = 1 } },
+        .{ "classDiagram\n<<interface>> A B", .{ .classes = 0, .relations = 0, .skipped = 1 } },
+        .{ "classDiagram\nnamespace N bad\nclass A", .{ .classes = 1, .relations = 0, .skipped = 1 } },
+    };
+    for (cases) |c| try expectCounts(c[0], c[1]);
+}
+
+test "a one-line namespace keeps its classes and closes" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const d = try parse.parse(arena.allocator(),
+        \\classDiagram
+        \\    namespace N { class Z }
+        \\    namespace M { class W { +x } }
+        \\    class Y
+    );
+    try std.testing.expectEqual(@as(usize, 3), d.classes.items.len);
+    try std.testing.expectEqualStrings("N", d.classes.items[0].namespace.?);
+    try std.testing.expectEqualStrings("M", d.classes.items[1].namespace.?);
+    try expectLines(&.{"+x"}, d.classes.items[1].attributes.items);
+    try std.testing.expect(d.classes.items[2].namespace == null);
+    try std.testing.expectEqual(@as(u32, 0), d.skipped);
+}
+
+test "a stereotype is only a whole feature; text after one stays a feature" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const d = try parse.parse(arena.allocator(),
+        \\classDiagram
+        \\    A : <<x>> trailing
+        \\    A : <<y>>
+        \\    class B {
+        \\        <<z>> tail
+        \\    }
+    );
+    try expectLines(&.{"«y»"}, d.classes.items[0].stereotypes.items);
+    try expectLines(&.{"<<x>> trailing"}, d.classes.items[0].attributes.items);
+    try std.testing.expectEqual(@as(usize, 0), d.classes.items[1].stereotypes.items.len);
+    try expectLines(&.{"<<z>> tail"}, d.classes.items[1].attributes.items);
+}
+
+test "a glued right end: a star is composition, an o followed by a name byte starts the name and is flagged" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const d = try parse.parse(arena.allocator(),
+        \\classDiagram
+        \\    A--*B
+        \\    A--oC
+        \\    A --o D
+    );
+    const r = d.relations.items;
+    try std.testing.expectEqual(model.Mark.diamond_filled, r[0].right_mark);
+    try std.testing.expectEqualStrings("B", r[0].right);
+    try std.testing.expectEqual(model.Mark.none, r[1].right_mark);
+    try std.testing.expectEqualStrings("oC", r[1].right);
+    try std.testing.expect(r[1].glued_o);
+    try std.testing.expectEqual(model.Mark.diamond_hollow, r[2].right_mark);
+    try std.testing.expect(!r[0].glued_o and !r[2].glued_o);
+}
+
+test "an o-name after a spaced or labelled line is not flagged" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const d = try parse.parse(arena.allocator(),
+        \\classDiagram
+        \\    A -- order
+        \\    A -- "1" oB
+        \\    A-->oC
+    );
+    for (d.relations.items) |r| try std.testing.expect(!r.glued_o);
+}
