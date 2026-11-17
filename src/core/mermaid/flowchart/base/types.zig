@@ -80,12 +80,14 @@ pub const ArrowKind = enum {
     filled,
     circle,
     cross,
+    diamond_filled,
+    diamond_hollow,
 };
 
 pub fn directional(end: ArrowKind) bool {
     return switch (end) {
         .open, .filled => true,
-        .none, .circle, .cross => false,
+        .none, .circle, .cross, .diamond_filled, .diamond_hollow => false,
     };
 }
 

@@ -4,7 +4,7 @@
 const std = @import("std");
 const unicode = @import("unicode");
 
-pub const End = enum { none, filled, open, circle, cross };
+pub const End = enum { none, filled, open, circle, cross, diamond_filled, diamond_hollow };
 
 pub const Finding = struct {
     kind: Kind,
@@ -127,6 +127,8 @@ fn marker(cp: u21) ?Marker {
         '◁' => .{ .end = .open, .dir = 3 },
         '○' => .{ .end = .circle, .dir = null },
         '✕' => .{ .end = .cross, .dir = null },
+        '◆' => .{ .end = .diamond_filled, .dir = null },
+        '◇' => .{ .end = .diamond_hollow, .dir = null },
         else => null,
     };
 }
@@ -244,6 +246,9 @@ const Reader = struct {
             if (in(&across, g)) continue;
             if (in(&top_right, g)) {
                 const bottom = self.closeRect(top, left, c) orelse return null;
+                const corners = [_]u21{ self.cp(top, left), g, self.cp(bottom, c), self.cp(bottom, left) };
+                const diamonds = std.mem.count(u21, &corners, &.{'◇'});
+                if (diamonds != 0 and diamonds != corners.len) return null;
                 return .{ .top = top, .left = left, .bottom = bottom, .right = c, .title = title };
             }
             if (g != ' ' or title != null or c != left + 2) return null;

@@ -55,3 +55,10 @@ test "prim: wrapToWidth never exceeds its cap on text the strict measure rejects
     try std.testing.expectEqualStrings("\u{00AD}e\u{0301}e\u{0301}", three[0]);
     try std.testing.expectEqualStrings("e\u{0301}", three[1]);
 }
+
+test "prim: a diamond end points at nothing" {
+    try std.testing.expect(!prim.directional(.diamond_filled));
+    try std.testing.expect(!prim.directional(.diamond_hollow));
+    try std.testing.expect(!prim.blocks(.diamond_filled, .none));
+    try std.testing.expect(prim.blocks(.diamond_hollow, .filled));
+}

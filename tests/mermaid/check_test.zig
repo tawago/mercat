@@ -122,3 +122,73 @@ test "wrapped and broken labels name their node" {
     const a = arena.allocator();
     try std.testing.expectEqualStrings(try check.key(a, "one<br/>two three"), try check.key(a, "one\ntwo\nthree"));
 }
+
+fn rel(a: []const u8, end_a: check.End, b: []const u8, end_b: check.End) check.Relation {
+    return .{ .a = .{ .label = a }, .end_a = end_a, .b = .{ .label = b }, .end_b = end_b, .stroke = .solid };
+}
+
+test "a rhombus is read as a box by its four diamond corners" {
+    const text =
+        \\ ┌───┐
+        \\ │ C │
+        \\ └─┬─┘
+        \\   │
+        \\   ▼
+        \\◇─────◇
+        \\│ Yes │
+        \\◇──┬──◇
+        \\   │
+        \\   ▼
+        \\ ┌───┐
+        \\ │ B │
+        \\ └───┘
+    ;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const j = try judge(&arena, &.{ "C", "Yes", "B" }, &.{ arrow("C", "Yes"), arrow("Yes", "B") }, text);
+    try std.testing.expectEqual(check.Verdict.faithful, j.verdict);
+}
+
+test "a rectangle with one diamond corner is not a box" {
+    const text =
+        \\◇──┐
+        \\│ A│
+        \\└──┘
+    ;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const j = try judge(&arena, &.{"A"}, &.{}, text);
+    try std.testing.expectEqual(@as(usize, 1), j.missing_nodes.len);
+}
+
+const diamonds =
+    \\┌───┐   ┌───┐
+    \\│ A │   │ C │
+    \\└───┘   └───┘
+    \\  ◆       ◇
+    \\  │       │
+    \\┌───┐   ┌───┐
+    \\│ B │   │ D │
+    \\└───┘   └───┘
+;
+
+test "filled and hollow diamonds are read as the ends at their own box" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const j = try judge(&arena, &.{ "A", "C", "B", "D" }, &.{
+        rel("A", .diamond_filled, "B", .none),
+        rel("C", .diamond_hollow, "D", .none),
+    }, diamonds);
+    try std.testing.expectEqual(check.Verdict.faithful, j.verdict);
+}
+
+test "a diamond read at the other end or of the other fill is not the declared relation" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const j = try judge(&arena, &.{ "A", "C", "B", "D" }, &.{
+        rel("A", .none, "B", .diamond_filled),
+        rel("C", .diamond_filled, "D", .none),
+    }, diamonds);
+    try std.testing.expectEqual(check.Verdict.lying, j.verdict);
+    try std.testing.expectEqual(@as(usize, 2), j.lost.len);
+}

@@ -116,3 +116,20 @@ test "a lateral arm on a head is counted per arm; an on-axis head counts none" {
     lat.at(1, 0).*.neighbours.s = true;
     try testing.expectEqual(@as(u32, 2), validate(&lat).lateral_arms);
 }
+
+test "a diamond end is fed from its base and takes no lateral arm, like an arrowhead" {
+    for ([_]lattice.ArrowKind{ .diamond_filled, .diamond_hollow }) |kind| {
+        var buf: [3]lattice.Cell = undefined;
+        for (&buf) |*c| c.* = lattice.Cell.empty;
+        var lat = lattice.Lattice{ .width = 1, .height = 3, .cells = &buf };
+        lat.at(0, 0).* = portCell(3);
+        lat.at(0, 1).* = .{ .occupant = .{ .arrowhead = .{ .dir = .north, .edge = 7, .arrow = kind } }, .neighbours = .{ .n = true, .s = true } };
+        lat.at(0, 2).* = edgeCellE(7, .{ .n = true, .s = true });
+        const fed = validate(&lat);
+        try testing.expectEqual(@as(u32, 0), fed.violations);
+        try testing.expectEqual(@as(u32, 0), fed.lateral_arms);
+
+        lat.at(0, 2).* = edgeCellE(7, .{ .e = true, .w = true });
+        try testing.expectEqual(@as(u32, 1), validate(&lat).violations);
+    }
+}
