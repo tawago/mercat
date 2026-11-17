@@ -142,6 +142,21 @@ test "a class name with no space keeps its full width under a narrower cap" {
     try testing.expectEqual(@as(u32, 17 + 4), out.geom.w);
 }
 
+test "a box without compartments that breaks at spaces keeps a word with no space whole" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var node = full_class;
+    node.label = "«VeryLongStereotype»\nTransactionLedger Entry";
+    node.compartment_starts = &.{};
+    node.head_breaks = .at_spaces;
+    const out = try sizeOne(arena.allocator(), node, 10, 1);
+    try testing.expectEqual(@as(usize, 3), out.lines.len);
+    try testing.expectEqualStrings("«VeryLongStereotype»", out.lines[0]);
+    try testing.expectEqualStrings("TransactionLedger", out.lines[1]);
+    try testing.expectEqualStrings("Entry", out.lines[2]);
+    try testing.expectEqual(@as(u32, 20 + 4), out.geom.w);
+}
+
 test "a class with operations only has one separator under its head" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();

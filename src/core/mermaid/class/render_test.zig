@@ -262,6 +262,19 @@ test "a class name breaks at its spaces when the width is short" {
     );
 }
 
+test "a class with no features keeps a name with no space whole and reports the clip" {
+    const source =
+        \\classDiagram
+        \\    class VeryLongClassNameWithoutAnySpaces
+    ;
+    try expectDrawn(source, 30,
+        \\┌────────────────────────────»
+        \\│VeryLongClassNameWithoutAnyS»
+        \\└────────────────────────────»
+    );
+    try expectClipped(source, 30);
+}
+
 test "a feature wider than the width is clipped and reported, never broken" {
     try expectDrawn(
         \\classDiagram

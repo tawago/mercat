@@ -40,7 +40,11 @@ pub const Node = struct {
     cluster: ?ClusterId,
     outline: ?prim.Rgb = null,
     compartment_starts: []const u32 = &.{},
+    head_breaks: HeadBreaks = .anywhere,
 };
+
+/// Where the head lines (all lines, without compartments) may break to fit a width.
+pub const HeadBreaks = enum { anywhere, at_spaces };
 
 pub const Edge = struct {
     id: EdgeId,

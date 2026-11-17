@@ -39,13 +39,15 @@ pub fn nodeLines(
     node: sg.Node,
     max_label_width: ?u32,
 ) error{OutOfMemory}![]const []const u8 {
-    if (node.compartment_starts.len == 0) return labelLines(a, node.label, max_label_width);
+    const starts = node.compartment_starts;
+    if (starts.len == 0 and node.head_breaks == .anywhere) return labelLines(a, node.label, max_label_width);
+    const head_end = if (starts.len == 0) std.math.maxInt(u32) else starts[0];
     var lines: std.ArrayListUnmanaged([]const u8) = .empty;
     var it = std.mem.splitScalar(u8, node.label, prim.LINE_BREAK);
     var k: u32 = 0;
     while (it.next()) |seg| : (k += 1) {
         const cap = max_label_width orelse 0;
-        if (k < node.compartment_starts[0] and cap != 0) {
+        if (k < head_end and cap != 0) {
             try prim.wrapAtSpaces(a, &lines, seg, cap);
         } else try lines.append(a, seg);
     }

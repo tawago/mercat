@@ -20,6 +20,7 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
             .classes = &.{},
             .cluster = null,
             .compartment_starts = box.starts,
+            .head_breaks = .at_spaces,
         };
     }
     const edges = try arena.alloc(sg.Edge, d.relations.items.len);
