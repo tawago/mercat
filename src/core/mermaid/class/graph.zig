@@ -45,6 +45,7 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
         .clusters = &.{},
         .classes = &.{},
         .ink_sharing = .none,
+        .degradation = .in_order,
         .arena = null,
     };
 }

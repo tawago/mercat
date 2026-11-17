@@ -295,7 +295,7 @@ test "a clipped candidate that routes everything beats a fitting one with an unr
     const omitting = (try select.evaluate(a, cands[1].sketch, .TD, 1, .bridge)).score;
     try std.testing.expect(clipped.t0_fit > 0);
     try std.testing.expectEqual(@as(u32, 1), omitting.t_omit.relations);
-    try std.testing.expectEqual(@as(usize, 0), try select.chooseIndex(a, &cands, .TD, .bridge));
+    try std.testing.expectEqual(@as(usize, 0), try select.chooseIndex(a, g, &cands, .bridge));
 }
 
 test "fewer omitted labels beat a lower composite, and an unrouted relation outranks labels" {

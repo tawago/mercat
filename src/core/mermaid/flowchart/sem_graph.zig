@@ -121,6 +121,7 @@ pub const SemGraph = struct {
     edge_colours: []const ?prim.Rgb = &.{},
     skipped_lines: u32 = 0,
     ink_sharing: prim.InkSharing = .licensed,
+    degradation: prim.Degradation = .scored,
     arena: ?*std.heap.ArenaAllocator,
 
     pub fn nodeById(self: SemGraph, id: NodeId) ?Node {

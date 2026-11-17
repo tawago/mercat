@@ -42,7 +42,7 @@ pub fn choose(
     candidates: []const Candidate,
     subgraph_edges: prim.SubgraphEdges,
 ) !usize {
-    return select.chooseIndex(aa, candidates, graph.direction, subgraph_edges);
+    return select.chooseIndex(aa, graph, candidates, subgraph_edges);
 }
 
 /// The audit counts and the score of `candidates[index]`; its tie-break index is its place in the full list.

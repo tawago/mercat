@@ -42,6 +42,11 @@ All notable changes to this project will be documented in this file.
 - The parent or the whole is drawn first: above in `TD`, or to the left
   when the diagram is turned sideways to fit its labels. `direction` is
   followed.
+- When the width is short, a class diagram gives way in a fixed order:
+  tighter gaps, then names broken at their spaces, then top-down and
+  left-right swap, then no padding inside boxes, and only then a clip. Each
+  step keeps the ones before it, and the declared direction stays whenever it
+  fits.
 - Not drawn yet, each with a warning: multiplicities (`"1"`, `"*"`), notes,
   namespace grouping (their classes are still drawn), and styling
   (`classDef`, `style`, `cssClass`, `:::`).

@@ -125,6 +125,10 @@ pub const BridgeBuild = enum { plain, dodged, railed };
 
 pub const InkSharing = enum { licensed, none };
 
+/// How the width ladder is walked: every rung scored together, or one step after another, each
+/// step kept on top of the ones before it and taken only when none before it fits.
+pub const Degradation = enum { scored, in_order };
+
 pub const EdgeRole = enum {
     forward,
     back_edge,

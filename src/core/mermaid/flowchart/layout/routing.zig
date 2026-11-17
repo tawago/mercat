@@ -148,6 +148,8 @@ pub const EdgesResult = struct {
     claims: []const rail_star.RailClaim,
 };
 
+/// In a graph that refuses shared ink, a stroke left unrouted is routed again ahead of the others,
+/// and that order is kept when it leaves fewer strokes unrouted.
 pub fn buildEdgesWithPlan(
     a: std.mem.Allocator,
     graph: sg.SemGraph,
@@ -158,6 +160,29 @@ pub fn buildEdgesWithPlan(
     bundles: ledger.RealizedBundles,
     allocated_ports: port_plan.Plan,
     rows: gap_rows.Ledger,
+) error{OutOfMemory}!EdgesResult {
+    const first = try buildEdgesOrdered(a, graph, lg, geom, placements, fans, bundles, allocated_ports, rows, &.{});
+    if (graph.ink_sharing == .licensed) return first;
+    var stuck: std.ArrayListUnmanaged(sg.EdgeId) = .empty;
+    for (first.edges) |e| if (!e.routed()) try stuck.append(a, e.id);
+    if (stuck.items.len == 0) return first;
+    const again = try buildEdgesOrdered(a, graph, lg, geom, placements, fans, bundles, allocated_ports, rows, stuck.items);
+    var left: usize = 0;
+    for (again.edges) |e| left += @intFromBool(!e.routed());
+    return if (left < stuck.items.len) again else first;
+}
+
+fn buildEdgesOrdered(
+    a: std.mem.Allocator,
+    graph: sg.SemGraph,
+    lg: sugiyama.LayeredGraph,
+    geom: []const NodeGeom,
+    placements: []const sketch.NodePlacement,
+    fans: []const fan_mod.Fan,
+    bundles: ledger.RealizedBundles,
+    allocated_ports: port_plan.Plan,
+    rows: gap_rows.Ledger,
+    ahead: []const sg.EdgeId,
 ) error{OutOfMemory}!EdgesResult {
     const rail_alloc = try back_edges.allocateBackEdgeRails(a, graph, lg, geom, placements);
     defer a.free(rail_alloc);
@@ -179,6 +204,11 @@ pub fn buildEdgesWithPlan(
         for (graph.edges) |edge| if (edge.kind == .invisible and !rows.isProxy(edge.id)) try routing_edges.append(a, edge);
     }
     for (graph.edges) |edge| if (rows.isProxy(edge.id)) try routing_edges.append(a, edge);
+    var front: usize = 0;
+    for (routing_edges.items, 0..) |edge, i| if (std.mem.indexOfScalar(sg.EdgeId, ahead, edge.id) != null) {
+        std.mem.rotate(sg.Edge, routing_edges.items[front .. i + 1], i - front);
+        front += 1;
+    };
     for (routing_edges.items) |orig| {
         const proxy = rows.isProxy(orig.id);
         if (rail_closure.contains(bundles.discharged, orig.id)) continue;

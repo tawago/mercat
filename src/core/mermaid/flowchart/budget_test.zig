@@ -75,3 +75,28 @@ test "every degenerate graph has a first fit at every width" {
         }
     }
 }
+
+test "a ladder walked in order keeps every earlier step and switches between top-down and left-right only" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var g = try parse_mod.parse(a, "graph RL\nA[Alpha Bravo Charlie]-->B[Delta Echo Foxtrot]\n");
+    const scored = try budget.enumerate(a, g, testBundlePermits(), 12);
+    try std.testing.expectEqual(@as(usize, 5), scored.len);
+    try std.testing.expectEqual(sem_graph.Direction.BT, scored[@intFromEnum(Rung.switch_direction)].sketch.direction);
+
+    g.degradation = .in_order;
+    const steps = try budget.enumerate(a, g, testBundlePermits(), 12);
+    try std.testing.expectEqual(@as(usize, 6), steps.len);
+    const want = [_]struct { Rung, sem_graph.Direction }{
+        .{ .natural, .RL },          .{ .tight, .RL },    .{ .wrap_labels, .RL },
+        .{ .switch_direction, .TD }, .{ .truncate, .RL }, .{ .truncate, .TD },
+    };
+    for (steps, want) |c, w| {
+        try std.testing.expectEqual(w[0], c.rung);
+        try std.testing.expectEqual(w[1], c.sketch.direction);
+    }
+    for (steps[@intFromEnum(Rung.wrap_labels)..]) |c| {
+        for (c.sketch.nodes) |n| try std.testing.expect(n.lines.len > 1);
+    }
+}

@@ -359,3 +359,159 @@ test "end labels are reported and the relation is still drawn" {
     try std.testing.expect(std.mem.indexOf(u8, result.output, "places") != null);
     try std.testing.expect(std.mem.indexOf(u8, result.output, "\"1\"") == null);
 }
+
+/// The layout chosen at `width` runs in `direction` and is drawn whole, uncut.
+fn expectChosen(source: []const u8, width: u32, direction: sem_graph.Direction) !void {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const d = try parse.parse(a, source);
+    const g = try graph.build(a, &d);
+    const list = try candidates.list(a, g, width);
+    const chosen = list[try candidates.choose(a, g, list, .bridge)];
+    try std.testing.expectEqual(direction, chosen.sketch.direction);
+    try std.testing.expect(chosen.sketch.bbox.w <= width);
+    for (chosen.sketch.edges) |e| try std.testing.expect(e.routed());
+    const result = try render.render(a, source, .{ .max_width = width });
+    try std.testing.expect(!result.clipped);
+}
+
+test "a declared direction that fits is kept, even with crossings" {
+    const top_down =
+        \\classDiagram
+        \\    direction TB
+        \\    Animal <|-- Dog
+        \\    Animal <|-- Cat
+        \\    Pet <|-- Dog
+        \\    Pet <|-- Cat
+    ;
+    try expectDrawn(top_down, 120,
+        \\┌────────┐    ┌─────┐
+        \\│ Animal │    │ Pet │
+        \\└────────┘    └─────┘
+        \\    △ △         △ △
+        \\    │ │         │ │
+        \\    │ │         │ │
+        \\    └┐│┌────────┘ │
+        \\     │└│────────┐ │
+        \\     │ │        │ │
+        \\   ┌─┴─┴─┐    ┌─┴─┴─┐
+        \\   │ Dog │    │ Cat │
+        \\   └─────┘    └─────┘
+    );
+    try expectChosen(top_down, 120, .TD);
+    const unstated =
+        \\classDiagram
+        \\    A --> C
+        \\    A --> D
+        \\    B --> C
+        \\    B --> D
+    ;
+    try expectDrawn(unstated, 120,
+        \\  ┌───┐    ┌───┐
+        \\  │ A │    │ B │
+        \\  └┬─┬┘    └┬─┬┘
+        \\┌──│─│──────┘ │
+        \\│  │ └──────┐ │
+        \\└──│─┐      │ │
+        \\   ▼ ▼      ▼ ▼
+        \\  ┌───┐    ┌───┐
+        \\  │ C │    │ D │
+        \\  └───┘    └───┘
+    );
+    try expectChosen(unstated, 120, .TD);
+    try expectChosen(
+        \\classDiagram
+        \\    direction RL
+        \\    A --> C
+        \\    A --> D
+        \\    B --> C
+        \\    B --> D
+    , 120, .RL);
+}
+
+test "breaking a name and dropping the padding combine before any clip" {
+    const source =
+        \\classDiagram
+        \\    class Acct["Bank account holder record of the bank"] {
+        \\        +String ownerNameOfTheAccount
+        \\    }
+    ;
+    try expectDrawn(source, 32,
+        \\┌─────────────────────────────┐
+        \\│ Bank account holder record  │
+        \\│         of the bank         │
+        \\├─────────────────────────────┤
+        \\│+String ownerNameOfTheAccount│
+        \\└─────────────────────────────┘
+    );
+    try expectChosen(source, 32, .TD);
+}
+
+test "the direction switches, then the padding drops, before any name is clipped" {
+    const source =
+        \\classDiagram
+        \\    Shape <|-- Circle
+        \\    Shape <|-- Square
+        \\    Shape <|-- Triangle
+        \\    Shape <|-- Hexagon
+        \\    class Shape {
+        \\        <<abstract>>
+        \\        +area() double
+        \\    }
+    ;
+    try expectDrawn(source, 38,
+        \\┌──────────────┐
+        \\│  «abstract»  │◁──────┐
+        \\│    Shape     │       │
+        \\├──────────────┤       │
+        \\│+area() double│◁────┐ │  ┌──────┐
+        \\│              │     │ └──┤Circle│
+        \\│              │◁──┐ │    └──────┘
+        \\│              │   │ │
+        \\│              │◁┐ │ │
+        \\└──────────────┘ │ │ │    ┌──────┐
+        \\                 │ │ └────┤Square│
+        \\                 │ │      └──────┘
+        \\                 │ │
+        \\                 │ │
+        \\                 │ │      ┌────────┐
+        \\                 │ └──────┤Triangle│
+        \\                 │        └────────┘
+        \\                 │
+        \\                 │
+        \\                 │        ┌───────┐
+        \\                 └────────┤Hexagon│
+        \\                          └───────┘
+    );
+    try expectChosen(source, 38, .LR);
+}
+
+test "a self loop the width would cut is left out, never the classes beside it" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const result = try render.render(arena.allocator(),
+        \\classDiagram
+        \\    class Node {
+        \\        +String aVeryLongAttributeNameThatIsWideEnough
+        \\    }
+        \\    Node --> Node : next
+        \\    Node --> A
+        \\    Node --> B
+        \\    Node --> C
+    , .{ .max_width = 50 });
+    try std.testing.expect(!result.clipped);
+    try std.testing.expectEqualStrings(
+        \\┌────────────────────────────────────────────────┐
+        \\│                      Node                      │
+        \\├────────────────────────────────────────────────┤
+        \\│ +String aVeryLongAttributeNameThatIsWideEnough │
+        \\└──────────────────────┬─┬─┬─────────────────────┘
+        \\                ┌──────┘ │ └──────┐
+        \\                │        │        │
+        \\                ▼        ▼        ▼
+        \\              ┌───┐    ┌───┐    ┌───┐
+        \\              │ A │    │ B │    │ C │
+        \\              └───┘    └───┘    └───┘
+    , std.mem.trimEnd(u8, result.output, "\n"));
+}

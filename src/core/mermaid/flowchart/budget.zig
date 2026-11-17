@@ -65,8 +65,10 @@ pub fn enumerate(
     max_width: u32,
 ) ![]const Candidate {
     const rungs = Transform.raw.rungs();
-    const out = try arena.alloc(Candidate, rungs.len);
-    for (rungs, out) |rung, *c| c.* = try runForced(arena, graph, bundle_permits, max_width, rung);
+    const extra: usize = if (graph.degradation == .in_order) 1 else 0;
+    const out = try arena.alloc(Candidate, rungs.len + extra);
+    for (rungs, out[0..rungs.len]) |rung, *c| c.* = try runForced(arena, graph, bundle_permits, max_width, rung);
+    if (extra == 1) out[rungs.len] = try runTurned(arena, graph, bundle_permits, max_width, .truncate, .raw, true);
     return out;
 }
 
@@ -92,12 +94,26 @@ pub fn run(
     rung: Rung,
     transform: Transform,
 ) !Candidate {
-    var opts = optionsFor(rung, max_width);
+    return runTurned(arena, graph, bundle_permits, max_width, rung, transform, rung == .switch_direction);
+}
+
+/// `run` with the direction switch taken or not, whatever the rung.
+pub fn runTurned(
+    arena: std.mem.Allocator,
+    graph: sem_graph.SemGraph,
+    bundle_permits: *const ledger.BundlePermits,
+    max_width: u32,
+    rung: Rung,
+    transform: Transform,
+    turn: bool,
+) !Candidate {
+    var opts = optionsFor(rung, max_width, graph.degradation);
+    opts.is_direction_rotated = turn;
     opts.bundle_permits = bundle_permits;
     opts.bridge_build = transform.bridgeBuild();
     if (transform == .back_edge_split or transform == .back_edge_split_tight_column) opts.back_edge_tracks = .split;
     if (transform == .back_edge_zigzag or transform == .back_edge_zigzag_tight_column) opts.back_edge_tracks = .zigzag;
-    const g = rotateForRung(graph, rung);
+    const g = if (turn) turned(graph) else graph;
     if ((transform == .tight_column or transform == .back_edge_split_tight_column or transform == .back_edge_zigzag_tight_column) and (g.direction == .LR or g.direction == .RL)) opts.column_gap = 0;
     var s = try recurse.layoutPieces(arena, g, opts);
     if (hasWidthOverflow(s.diagnostics) and recurse.hasLabelledCrossing(g)) {
@@ -121,7 +137,7 @@ pub fn runForced(
     return run(arena, graph, bundle_permits, max_width, rung, .raw);
 }
 
-fn optionsFor(rung: Rung, max_width: u32) coords.LayoutOptions {
+fn optionsFor(rung: Rung, max_width: u32, degradation: prim.Degradation) coords.LayoutOptions {
     const defaults: coords.LayoutOptions = .{};
     var opts: coords.LayoutOptions = .{
         .max_width = max_width,
@@ -141,6 +157,8 @@ fn optionsFor(rung: Rung, max_width: u32) coords.LayoutOptions {
         .switch_direction => opts.is_direction_rotated = true,
         .truncate => opts.node_padding = if (defaults.node_padding == 0) 0 else defaults.node_padding - 1,
     }
+    if (degradation == .in_order and @intFromEnum(rung) > @intFromEnum(Rung.wrap_labels))
+        opts.max_label_width = max_width -| (2 + 2 * defaults.node_padding);
     return opts;
 }
 
@@ -149,10 +167,12 @@ fn halveAtLeastOne(v: u32) u32 {
     return if (h < 1) 1 else h;
 }
 
-fn rotateForRung(graph: sem_graph.SemGraph, rung: Rung) sem_graph.SemGraph {
-    if (rung != .switch_direction) return graph;
+fn turned(graph: sem_graph.SemGraph) sem_graph.SemGraph {
     var copy = graph;
-    copy.direction = prim.rotatedDirection(graph.direction);
+    copy.direction = if (graph.degradation == .scored) prim.rotatedDirection(graph.direction) else switch (graph.direction) {
+        .TD, .BT => .LR,
+        .LR, .RL => .TD,
+    };
     return copy;
 }
 
@@ -171,11 +191,11 @@ test {
 }
 
 test "each rung past natural tightens spacing and adds only its own distinguishing option" {
-    const natural = optionsFor(.natural, 40);
+    const natural = optionsFor(.natural, 40, .scored);
     try std.testing.expectEqual(@as(?u32, null), natural.max_label_width);
     try std.testing.expect(!natural.is_direction_rotated);
     for (std.enums.values(Rung)) |rung| {
-        const o = optionsFor(rung, 40);
+        const o = optionsFor(rung, 40, .scored);
         try std.testing.expectEqual(@as(u32, 40), o.max_width);
         try std.testing.expectEqual(@intFromEnum(rung), o.rung);
         if (rung == .natural) continue;
@@ -186,6 +206,6 @@ test "each rung past natural tightens spacing and adds only its own distinguishi
         try std.testing.expectEqual(rung == .switch_direction, o.is_direction_rotated);
         try std.testing.expectEqual(rung == .truncate, o.node_padding < natural.node_padding);
     }
-    const wrap = optionsFor(.wrap_labels, 40).max_label_width.?;
+    const wrap = optionsFor(.wrap_labels, 40, .scored).max_label_width.?;
     try std.testing.expect(wrap > 0 and wrap < 40);
 }

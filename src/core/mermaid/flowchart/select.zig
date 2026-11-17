@@ -37,18 +37,19 @@ pub fn choose(
 ) !Chosen {
     const candidates = try enumerateAll(aa, graph, bundle_permits, max_width);
     const evals = try evaluateAll(aa, candidates, graph.direction, subgraph_edges);
-    const i = pick(candidates, evals);
+    const i = if (graph.degradation == .in_order) pickInOrder(candidates, evals, graph.direction) else pick(candidates, evals);
     return .{ .cand = candidates[i], .report = evals[i].report };
 }
 
 /// Where `choose` finds its candidate in the list.
 pub fn chooseIndex(
     aa: std.mem.Allocator,
+    graph: sem_graph.SemGraph,
     candidates: []const Candidate,
-    source_direction: sem_graph.Direction,
     subgraph_edges: prim.SubgraphEdges,
 ) !usize {
-    return argmin(aa, candidates, source_direction, subgraph_edges);
+    if (graph.degradation == .scored) return argmin(aa, candidates, graph.direction, subgraph_edges);
+    return pickInOrder(candidates, try evaluateAll(aa, candidates, graph.direction, subgraph_edges), graph.direction);
 }
 
 /// What the sketch's raster shows of it: the counts the score prices.
@@ -224,4 +225,47 @@ fn pick(candidates: []const Candidate, evals: []const Evaluation) usize {
     }
     const n = natural orelse return best.?;
     return if (score_mod.displacesNatural(evals[best.?].score, evals[n].score)) best.? else n;
+}
+
+/// The ladder walked step by step: the first step with a sound candidate (it fits, routes every relation,
+/// keeps every label and head, and runs through no box), the lowest score within it. When none is sound,
+/// the one that leaves out or cuts the fewest relations and boxes, then the least width over.
+pub fn pickInOrder(candidates: []const Candidate, evals: []const Evaluation, declared: sem_graph.Direction) usize {
+    var best: usize = 0;
+    var best_key = shortfall(candidates[0], evals[0]);
+    for (candidates[1..], evals[1..], 1..) |c, e, i| {
+        const key = shortfall(c, e);
+        const order = std.mem.order(u32, &key, &best_key);
+        if (order == .lt or (order == .eq and inOrderBefore(c, e, candidates[best], evals[best], declared))) {
+            best = i;
+            best_key = key;
+        }
+    }
+    return best;
+}
+
+fn shortfall(c: Candidate, e: Evaluation) [4]u32 {
+    const s = e.score;
+    return .{ s.t_omit.relations + cutBoxes(c.sketch), s.t0_fit, s.t_omit.silenced(), s.t1_integrity };
+}
+
+fn inOrderBefore(a: Candidate, ea: Evaluation, b: Candidate, eb: Evaluation, declared: sem_graph.Direction) bool {
+    const sa = step(a, declared);
+    const sb = step(b, declared);
+    if (sa != sb) return sa < sb;
+    return ea.score.lessThan(eb.score);
+}
+
+fn step(c: Candidate, declared: sem_graph.Direction) u8 {
+    const turned = c.sketch.direction != declared;
+    return @intFromEnum(c.rung) + @intFromBool(c.rung == .truncate and turned);
+}
+
+/// Boxes the width cuts: any column of theirs at or past the width.
+pub fn cutBoxes(s: sketch_mod.Sketch) u32 {
+    var n: u32 = 0;
+    for (s.nodes) |p| {
+        if (p.rect.right() - s.bbox.x > @as(i32, @intCast(s.budget.max_width))) n += 1;
+    }
+    return n;
 }
