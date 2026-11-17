@@ -109,10 +109,10 @@ pub fn build(
     }
 
     var groups: std.ArrayListUnmanaged(pb.CandidateBundle) = .empty;
-    for (incidence) |*item| {
+    if (graph.ink_sharing == .licensed) for (incidence) |*item| {
         try appendGroup(allocator, graph, &groups, .out, item.pivot, &item.outgoing);
         try appendGroup(allocator, graph, &groups, .in, item.pivot, &item.incoming);
-    }
+    };
     std.mem.sort(pb.CandidateBundle, groups.items, GroupSort{ .graph = graph }, GroupSort.lessThan);
     for (groups.items, 0..) |*group, i| group.id = @intCast(i);
 

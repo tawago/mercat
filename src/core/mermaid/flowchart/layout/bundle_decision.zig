@@ -24,9 +24,12 @@ pub fn decide(
     const effective = try bundle_commit.effectivePlan(a, graph, permits);
     const plan: ?*const ledger.BundlePermits = if (effective) |*p| p else null;
     const bundles = try bundle_commit.realize(a, graph, plan, lg.reversed_edges, try longEdges(a, lg));
+    if (graph.ink_sharing == .none) for (detected) |f| for (f.peers) |*peer| {
+        peer.shared = false;
+    };
     const fans = try keepRealizableLong(a, detected, bundles);
     const private_peers = hasPrivatePeers(fans);
-    const port_active = hasPortWork(bundles) or private_peers;
+    const port_active = graph.ink_sharing == .none or hasPortWork(bundles) or private_peers;
     return .{
         .fans = fans,
         .bundles = bundles,

@@ -158,7 +158,7 @@ fn allocateTrack(
 
 pub fn groupLeader(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, eid: sg.EdgeId) ?sg.EdgeId {
     const e = graph.edgeById(eid) orelse return null;
-    if (!groupable(lg, e)) return null;
+    if (graph.ink_sharing == .none or !groupable(lg, e)) return null;
     const upper = isUpper(lg, eid);
     var leader: ?sg.Edge = null;
     var count: u32 = 0;

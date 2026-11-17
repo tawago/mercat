@@ -177,6 +177,7 @@ test {
     _ = @import("grapheme_width_test.zig");
     _ = @import("candidates.zig");
     _ = @import("candidates_test.zig");
+    _ = @import("unshared_test.zig");
     _ = @import("entry_test.zig");
     _ = @import("layout/sketch_props_test.zig");
 }

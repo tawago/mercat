@@ -123,6 +123,8 @@ pub const EdgeKind = enum {
 
 pub const BridgeBuild = enum { plain, dodged, railed };
 
+pub const InkSharing = enum { licensed, none };
+
 pub const EdgeRole = enum {
     forward,
     back_edge,

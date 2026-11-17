@@ -223,3 +223,30 @@ test "a drawn box with compartments reads back as its node in every direction" {
         try std.testing.expectEqual(check.Verdict.faithful, j.verdict);
     };
 }
+
+// Seeds whose unshared render does not read back as declared; each also lies
+// when shared, for a reason other than shared ink. This list may only shrink.
+const known_unshared_lying = [_]u64{ 33, 50, 64, 75, 95, 99, 111 };
+
+fn liesUnshared(arena: std.mem.Allocator, seed: u64) !bool {
+    const source = try gen.flowchart(arena, seed, .{});
+    const want = try parsed(arena, source) orelse return false;
+    var graph = try flowchart.parse(arena, source);
+    if (graph.clusters.len != 0) return false;
+    graph.ink_sharing = .none;
+    var lied = false;
+    for (widths) |w| {
+        std.testing.log_level = .err;
+        const result = try flowchart.renderGraph(arena, graph, .{ .max_width = w });
+        try std.testing.expect(!result.is_fallback);
+        const j = try check.judge(arena, want, try arena.dupe(u8, result.output));
+        try std.testing.expectEqual(@as(usize, 0), j.unknown_boxes.len);
+        lied = lied or j.verdict != .faithful;
+    }
+    return lied;
+}
+
+test "generated flowcharts drawn unshared read back as declared, apart from lies shared drawing also tells" {
+    for (known_unshared_lying) |seed| try std.testing.expect(std.mem.indexOfScalar(u64, &known_lying, seed) != null);
+    try ratchet("unshared readback", &known_unshared_lying, seeds, liesUnshared);
+}

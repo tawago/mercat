@@ -116,6 +116,7 @@ pub const SemGraph = struct {
     /// Indexed by declared edge id; empty when no edge is coloured.
     edge_colours: []const ?prim.Rgb = &.{},
     skipped_lines: u32 = 0,
+    ink_sharing: prim.InkSharing = .licensed,
     arena: ?*std.heap.ArenaAllocator,
 
     pub fn nodeById(self: SemGraph, id: NodeId) ?Node {

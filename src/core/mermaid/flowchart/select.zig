@@ -13,6 +13,7 @@ const Candidate = ladder.Candidate;
 
 /// The graph's bundle permits, checked unless the graph is clustered.
 pub fn resolvePermits(aa: std.mem.Allocator, graph: sem_graph.SemGraph) !permits_mod.BuildResult {
+    if (graph.ink_sharing == .none and graph.clusters.len != 0) return error.UnsharedClustered;
     const result = try permits_mod.build(aa, graph, .joined);
     if (result.report.bundle_permits_skipped_clustered) return result;
     const validation = try permits_mod.validate(aa, graph, result.plan);
@@ -138,6 +139,7 @@ fn appendBridgeVariants(
     for (rungs) |rung| {
         const base = rawAt(list.items, rung);
         for ([2]ladder.Transform{ .bridge_dodged, .bridge_railed }) |transform| {
+            if (transform == .bridge_railed and graph.ink_sharing == .none) continue;
             const variant = try ladder.run(aa, graph, bundle_permits, max_width, rung, transform);
             if (sameEdgeGeometry(base, variant.sketch)) continue;
             try list.append(aa, variant);
@@ -187,7 +189,7 @@ pub fn packedCandidates(
     bundle_permits: *const ledger.BundlePermits,
     max_width: u32,
 ) ![]const Candidate {
-    if (!ladder.Transform.motif_pack.appliesTo(graph.direction)) return &.{};
+    if (graph.ink_sharing == .none or !ladder.Transform.motif_pack.appliesTo(graph.direction)) return &.{};
     const tree = try motif_mod.decompose(aa, graph);
     const packed_graph = (try motif_mod.pack.transform(aa, graph, tree)) orelse return &.{};
 
