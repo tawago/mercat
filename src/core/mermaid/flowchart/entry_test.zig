@@ -561,3 +561,30 @@ test "motif-packed candidates keep the outlines and edge colours" {
         try std.testing.expectEqual(@as(usize, 4), cand.sketch.edge_colours.len);
     }
 }
+
+test "a parsed graph rendered directly paints the same bytes and colour runs as its source" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const sources = [_][]const u8{
+        "flowchart TD\nA --> B\nA --> C\nA --> D\n",
+        "flowchart TD\nB --> D\nC --> D\nE --> D\n",
+        "flowchart TD\nsubgraph S\n  A --> C\n  B --> C\nend\nC --> X\n",
+        "flowchart TD\nA --> B --> C\nC --> A\n",
+        "flowchart LR\nA --> A\nA --> B\n",
+        "flowchart TD\nA -->|yes| B\nA -->|no| C\n",
+        "flowchart BT\nQz:::k --> B --> C\nclassDef k stroke:#f00\nlinkStyle 1 stroke:#00f\n",
+    };
+    for (sources) |src| {
+        for ([_]u32{ 40, 120 }) |w| {
+            const via_source = try entry.renderFlowchart(a, src, .{ .max_width = w });
+            const via_graph = try entry.renderGraph(a, try parse(a, src), .{ .max_width = w });
+            try std.testing.expect(!via_graph.is_fallback);
+            try std.testing.expectEqualStrings(via_source.output, via_graph.output);
+            try std.testing.expectEqual(via_source.width, via_graph.width);
+            try std.testing.expectEqual(via_source.height, via_graph.height);
+            try std.testing.expectEqual(via_source.runs.len, via_graph.runs.len);
+            for (via_source.runs, via_graph.runs) |x, y| try std.testing.expect(std.meta.eql(x, y));
+        }
+    }
+}

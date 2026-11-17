@@ -38,9 +38,8 @@ pub fn render(allocator: std.mem.Allocator, source: []const u8, options: RenderO
 pub fn renderFlowchart(allocator: std.mem.Allocator, source: []const u8, options: RenderOptions) !RenderResult {
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
-    const aa = arena.allocator();
 
-    const graph = parse(aa, source) catch |err| {
+    const graph = parse(arena.allocator(), source) catch |err| {
         std.log.warn("mermaid parse failed: {s}", .{@errorName(err)});
         return fallback(source, "v2 pipeline error: parse");
     };
@@ -48,15 +47,25 @@ pub fn renderFlowchart(allocator: std.mem.Allocator, source: []const u8, options
         std.log.warn("mermaid parse: skipped {d} unparseable non-edge line(s); rendering the rest", .{graph.skipped_lines});
     }
 
+    var result = try renderGraph(allocator, graph, options);
+    if (result.is_fallback) result.output = source;
+    return result;
+}
+
+pub fn renderGraph(allocator: std.mem.Allocator, graph: sem_graph.SemGraph, options: RenderOptions) !RenderResult {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const aa = arena.allocator();
+
     const branch_result = select.resolvePermits(aa, graph) catch |err| {
         std.log.warn("mermaid branch plan failed: {s}", .{@errorName(err)});
-        return fallback(source, "v2 pipeline error: branch plan");
+        return fallback("", "v2 pipeline error: branch plan");
     };
     const bundle_permits = branch_result.plan;
 
     const chosen = select.choose(aa, graph, &bundle_permits, options.max_width, options.subgraph_edges) catch |err| {
         std.log.warn("mermaid/entry: ladder failed: {s}", .{@errorName(err)});
-        return fallback(source, "v2 ladder error");
+        return fallback("", "v2 ladder error");
     };
     const sketch_val = chosen.cand.sketch;
     const raster_report = chosen.report;
@@ -70,7 +79,7 @@ pub fn renderFlowchart(allocator: std.mem.Allocator, source: []const u8, options
     const true_width = raster_report.lattice.width;
     const painted = paint.paintColoured(allocator, raster_report.lattice, budget) catch |err| {
         std.log.warn("mermaid paint failed: {s}", .{@errorName(err)});
-        return fallback(source, "v2 paint error");
+        return fallback("", "v2 paint error");
     };
 
     if (true_width > budget) {
