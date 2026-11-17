@@ -482,9 +482,10 @@ pub fn backEdgePolylineAt(
     rail_pos: i32,
     placements: []const sketch.NodePlacement,
     upper: bool,
+    unshared: bool,
 ) error{OutOfMemory}![]sketch.Point {
-    if (!upper) return lowerPolyline(a, dir, src_p, dst_p, port_from, port_to, rail_pos, placements);
-    const poly = try lowerPolyline(a, dir, mirrorPlacement(dir, src_p), mirrorPlacement(dir, dst_p), lowerSide(port_from), lowerSide(port_to), rail_pos, try mirrorPlacements(a, dir, placements));
+    if (!upper) return lowerPolyline(a, dir, src_p, dst_p, port_from, port_to, rail_pos, placements, unshared);
+    const poly = try lowerPolyline(a, dir, mirrorPlacement(dir, src_p), mirrorPlacement(dir, dst_p), lowerSide(port_from), lowerSide(port_to), rail_pos, try mirrorPlacements(a, dir, placements), unshared);
     for (poly) |*pt| pt.* = mirrorPoint(dir, pt.*);
     return poly;
 }
@@ -498,6 +499,7 @@ fn lowerPolyline(
     port_to: sketch.Port,
     rail_pos: i32,
     placements: []const sketch.NodePlacement,
+    unshared: bool,
 ) error{OutOfMemory}![]sketch.Point {
     const sr = src_p.rect;
     const dr = dst_p.rect;
@@ -535,7 +537,7 @@ fn lowerPolyline(
     if (sketch_clearance.lineTouchesAny(rows, dst_line, dst_out, rail_pos, placements, src_p.id, dst_p.id)) {
         const ent = sketch_clearance.clearLine(rows, dst_line, dst_out, rail_pos, placements, src_p.id, dst_p.id, .{ .toward = src_line });
         if (ent != dst_line) {
-            if (sketch_clearance.hopPos(rows, dst_line, dst_out, @min(dst_line, ent), @max(dst_line, ent), placements, src_p.id, dst_p.id)) |hop| {
+            if (sketch_clearance.hopPos(rows, dst_line, if (unshared) end_along + 1 else dst_out, @min(dst_line, ent), @max(dst_line, ent), placements, src_p.id, dst_p.id)) |hop| {
                 try poly.append(a, pt(rows, rail_pos, ent));
                 try poly.append(a, pt(rows, hop, ent));
                 try poly.append(a, pt(rows, hop, dst_line));
@@ -559,7 +561,7 @@ pub fn backEdgePolyline(
     placements: []const sketch.NodePlacement,
     upper: bool,
 ) error{OutOfMemory}![]sketch.Point {
-    return backEdgePolylineAt(a, dir, src_p, dst_p, backEdgePortFrom(dir, src_p, upper), backEdgePortTo(dir, dst_p, upper), rail_pos, placements, upper);
+    return backEdgePolylineAt(a, dir, src_p, dst_p, backEdgePortFrom(dir, src_p, upper), backEdgePortTo(dir, dst_p, upper), rail_pos, placements, upper, false);
 }
 
 test {

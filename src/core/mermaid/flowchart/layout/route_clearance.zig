@@ -296,6 +296,19 @@ pub fn touchesForeignNode(polyline: []const sk.Point, placements: []const sk.Nod
     return false;
 }
 
+/// Whether any leg of a self loop touches a box other than its own, end legs included.
+pub fn loopTouchesForeignNode(polyline: []const sk.Point, placements: []const sk.NodePlacement, node: pb.NodeId) bool {
+    if (polyline.len < 2) return false;
+    for (polyline[1..], 0..) |point, i| {
+        const prev = polyline[i];
+        const horizontal = prev.y == point.y;
+        const lo = if (horizontal) @min(prev.x, point.x) else @min(prev.y, point.y);
+        const hi = if (horizontal) @max(prev.x, point.x) else @max(prev.y, point.y);
+        if (sketch_clearance.lineTouchesAny(horizontal, if (horizontal) prev.y else prev.x, lo, hi, placements, node, node)) return true;
+    }
+    return false;
+}
+
 fn placementRect(placements: []const sk.NodePlacement, id: pb.NodeId) ?sk.Rect {
     for (placements) |placement| if (placement.id == id) return placement.rect;
     return null;

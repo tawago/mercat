@@ -139,7 +139,9 @@ fn buildSketch(
 
     const rail_lever = (opts.spacing_scale > 0) and
         (graph.direction == .TD) and !opts.is_direction_rotated;
-    const bbox = bounds.computeBbox(placements, edges_out, edges_result.polylines, edges_result.rails, rail_lever, opts.max_width);
+    var bbox = bounds.computeBbox(placements, edges_out, edges_result.polylines, edges_result.rails, rail_lever, opts.max_width);
+    if (graph.ink_sharing == .none and dropCutLoops(edges_out, placements, bbox, opts.max_width))
+        bbox = bounds.computeBbox(placements, edges_out, edges_result.polylines, edges_result.rails, rail_lever, opts.max_width);
     var diagnostics: std.ArrayListUnmanaged(sketch.Diagnostic) = .empty;
     if (bbox.w > opts.max_width) {
         try diagnostics.append(a, .width_overflow);
@@ -171,6 +173,27 @@ fn buildSketch(
         .diagnostics = try diagnostics.toOwnedSlice(a),
         .budget = .{ .max_width = opts.max_width, .rung = opts.rung },
     };
+}
+
+/// Leaves undrawn every self loop that rises above the top row where the width would cut it; true when one was.
+pub fn dropCutLoops(edges: []sketch.EdgePath, placements: []const sketch.NodePlacement, bbox: sketch.Rect, max_width: u32) bool {
+    if (bbox.w <= max_width or placements.len == 0) return false;
+    var top = placements[0].rect.y;
+    for (placements) |p| top = @min(top, p.rect.y);
+    var dropped = false;
+    for (edges) |*e| {
+        if (e.role != .self_loop) continue;
+        var above = false;
+        var cut = false;
+        for (e.polyline) |pt| {
+            above = above or pt.y < top;
+            cut = cut or pt.x >= @as(i32, @intCast(max_width)) - 1;
+        }
+        if (!above or !cut) continue;
+        e.polyline = &.{};
+        dropped = true;
+    }
+    return dropped;
 }
 
 fn ownFans(a: std.mem.Allocator, fans: []const fan_mod.Fan) error{OutOfMemory}![]fan_mod.Fan {

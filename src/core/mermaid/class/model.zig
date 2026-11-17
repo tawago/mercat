@@ -1,141 +1,83 @@
+//! The schema a class diagram source declares: classes with their features, and relations.
+
 const std = @import("std");
-const Allocator = std.mem.Allocator;
+const prim = @import("prim");
 
-pub const Visibility = enum {
-    public,
-    private,
-    protected,
-    package,
+pub const Direction = prim.Direction;
+
+/// The decoration written at one end of a relation.
+pub const Mark = enum {
     none,
+    triangle,
+    diamond_filled,
+    diamond_hollow,
+    arrow,
+    circle,
 
-    pub fn toChar(self: Visibility) ?u8 {
+    pub fn structural(self: Mark) bool {
         return switch (self) {
-            .public => '+',
-            .private => '-',
-            .protected => '#',
-            .package => '~',
-            .none => null,
-        };
-    }
-
-    pub fn fromChar(c: u8) Visibility {
-        return switch (c) {
-            '+' => .public,
-            '-' => .private,
-            '#' => .protected,
-            '~' => .package,
-            else => .none,
+            .triangle, .diamond_filled, .diamond_hollow => true,
+            .none, .arrow, .circle => false,
         };
     }
 };
 
-pub const ClassMember = struct {
-    name: []const u8,
-    visibility: Visibility = .none,
-    is_method: bool = false,
-};
-
-pub const ClassRelationType = enum {
-    inheritance,
-    composition,
-    aggregation,
-    association,
-    dependency,
-    realization,
-    link,
-
-    pub fn endMarker(self: ClassRelationType) []const u8 {
-        return switch (self) {
-            .inheritance, .realization => "◁",
-            .association, .dependency => "▶",
-            .composition, .aggregation, .link => "",
-        };
-    }
-};
+pub const Line = enum { solid, dashed };
 
 pub const Class = struct {
+    /// Identity: the name as relations write it, generic parameter and backticks removed.
+    id: []const u8,
+    /// The name compartment's text: the declared label, else the name with its generic parameter.
     name: []const u8,
-    members: std.ArrayList(ClassMember),
-    allocator: Allocator,
-    x: i32 = 0,
-    y: i32 = 0,
-    width: u32 = 0,
-    height: u32 = 0,
-
-    pub fn init(allocator: Allocator, name: []const u8) Class {
-        return .{
-            .name = name,
-            .members = .empty,
-            .allocator = allocator,
-        };
-    }
-
-    pub fn deinit(self: *Class) void {
-        self.members.deinit(self.allocator);
-    }
-
-    pub fn addMember(self: *Class, member: ClassMember) !void {
-        try self.members.append(self.allocator, member);
-    }
-
-    pub fn centerX(self: *const Class) i32 {
-        return self.x + @as(i32, @intCast(self.width / 2));
-    }
-
-    pub fn centerY(self: *const Class) i32 {
-        return self.y + @as(i32, @intCast(self.height / 2));
-    }
+    stereotypes: std.ArrayList([]const u8) = .empty,
+    attributes: std.ArrayList([]const u8) = .empty,
+    operations: std.ArrayList([]const u8) = .empty,
+    namespace: ?[]const u8 = null,
+    labelled: bool = false,
 };
 
-pub const ClassRelation = struct {
-    from: []const u8,
-    to: []const u8,
-    relation_type: ClassRelationType = .association,
+pub const Relation = struct {
+    left: []const u8,
+    right: []const u8,
+    left_mark: Mark,
+    right_mark: Mark,
+    line: Line,
+    label: ?[]const u8 = null,
+    left_multiplicity: ?[]const u8 = null,
+    right_multiplicity: ?[]const u8 = null,
 };
 
-pub const ClassDiagram = struct {
-    allocator: Allocator,
-    classes: std.StringHashMap(Class),
-    relations: std.ArrayList(ClassRelation),
-    class_order: std.ArrayList([]const u8),
+pub const Note = struct {
+    /// The class the note is attached to; null for a diagram-wide note.
+    target: ?[]const u8,
+    text: []const u8,
+};
 
-    pub fn init(allocator: Allocator) ClassDiagram {
-        return .{
-            .allocator = allocator,
-            .classes = std.StringHashMap(Class).init(allocator),
-            .relations = .empty,
-            .class_order = .empty,
-        };
+pub const Diagram = struct {
+    direction: ?Direction = null,
+    classes: std.ArrayList(Class) = .empty,
+    relations: std.ArrayList(Relation) = .empty,
+    notes: std.ArrayList(Note) = .empty,
+    namespaces: std.ArrayList([]const u8) = .empty,
+    /// Styling statements (`classDef`, `cssClass`, `style`, `:::`) read and not worn.
+    styling_ignored: u32 = 0,
+    /// Lines that match no statement.
+    skipped: u32 = 0,
+
+    pub fn find(self: *const Diagram, id: []const u8) ?usize {
+        for (self.classes.items, 0..) |c, i| if (std.mem.eql(u8, c.id, id)) return i;
+        return null;
     }
 
-    pub fn deinit(self: *ClassDiagram) void {
-        var it = self.classes.valueIterator();
-        while (it.next()) |class| {
-            @constCast(class).deinit();
+    /// The class `id`, created at the end of declaration order when first mentioned. A generic
+    /// name written later replaces the bare one; a declared label is never replaced.
+    pub fn ensure(self: *Diagram, arena: std.mem.Allocator, id: []const u8, name: []const u8) !*Class {
+        if (self.find(id)) |i| {
+            const c = &self.classes.items[i];
+            if (!c.labelled and std.mem.eql(u8, c.name, c.id)) c.name = name;
+            return c;
         }
-        self.classes.deinit();
-        self.relations.deinit(self.allocator);
-        self.class_order.deinit(self.allocator);
-    }
-
-    pub fn getClass(self: *const ClassDiagram, name: []const u8) ?*const Class {
-        return self.classes.getPtr(name);
-    }
-
-    pub fn getClassMut(self: *ClassDiagram, name: []const u8) ?*Class {
-        return self.classes.getPtr(name);
-    }
-
-    /// Register a class by name, leaving an existing one untouched.
-    pub fn ensureClass(self: *ClassDiagram, name: []const u8) !void {
-        const result = try self.classes.getOrPut(name);
-        if (!result.found_existing) {
-            result.value_ptr.* = Class.init(self.allocator, name);
-            try self.class_order.append(self.allocator, name);
-        }
-    }
-
-    pub fn addRelation(self: *ClassDiagram, relation: ClassRelation) !void {
-        try self.relations.append(self.allocator, relation);
+        try self.classes.append(arena, .{ .id = id, .name = name });
+        return &self.classes.items[self.classes.items.len - 1];
     }
 };

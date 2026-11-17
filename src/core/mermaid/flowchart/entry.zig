@@ -24,6 +24,8 @@ pub const RenderResult = struct {
     height: u32,
     is_fallback: bool,
     fallback_reason: ?[]const u8 = null,
+    /// The drawing is wider than the budget and cut at it; the render logs this.
+    clipped: bool = false,
 };
 
 pub const RenderOptions = struct {
@@ -82,9 +84,8 @@ pub fn renderGraph(allocator: std.mem.Allocator, graph: sem_graph.SemGraph, opti
         return fallback("", "v2 paint error");
     };
 
-    if (true_width > budget) {
-        std.log.warn("mermaid: diagram clipped: true width {d} > budget {d}", .{ true_width, budget });
-    }
+    const clipped = true_width > budget;
+    if (clipped) std.log.warn("mermaid: diagram clipped: true width {d} > budget {d}", .{ true_width, budget });
 
     return .{
         .output = painted.text,
@@ -93,6 +94,7 @@ pub fn renderGraph(allocator: std.mem.Allocator, graph: sem_graph.SemGraph, opti
         .height = raster_report.lattice.height,
         .is_fallback = false,
         .fallback_reason = null,
+        .clipped = clipped,
     };
 }
 

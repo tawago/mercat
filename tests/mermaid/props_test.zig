@@ -226,7 +226,7 @@ test "a drawn box with compartments reads back as its node in every direction" {
 
 // Seeds whose unshared render does not read back as declared; each also lies
 // when shared, for a reason other than shared ink. This list may only shrink.
-const known_unshared_lying = [_]u64{ 33, 50, 64, 75, 95, 99, 111 };
+const known_unshared_lying = [_]u64{ 33, 50, 75, 95 };
 
 fn liesUnshared(arena: std.mem.Allocator, seed: u64) !bool {
     const source = try gen.flowchart(arena, seed, .{});

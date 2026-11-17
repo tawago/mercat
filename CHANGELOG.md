@@ -22,6 +22,31 @@ All notable changes to this project will be documented in this file.
 - A straight edge with a head at each end (`A <--> B`, `o--o`, `x--x`) now
   shows a line between its heads, so a dotted or thick edge shows its kind.
 
+### Class diagrams
+
+- Class diagrams are drawn by the flowchart layout now, so they fit the width,
+  route around boxes and switch direction when needed. Before, classes stood
+  three to a row and wide diagrams were not drawn.
+- A class box shows its stereotypes (`«interface»`), its name, then its
+  attributes and its operations, with a `├──┤` line between compartments.
+  Empty compartments take no room.
+- Feature lines keep their text as written (`+`, `-`, `#`, `~`, `$`, `*`) and
+  are never wrapped; too wide clips with `»`. Long class names break at their
+  spaces.
+- `Box~T~` shows as `Box<T>`, also inside features. Backticked names and
+  `class A["label"]` work.
+- Each relation is its own line, solid or dashed, with its own end mark:
+  `△` for inheritance and realization, `◆` composition, `◇` aggregation,
+  an arrowhead for association and dependency, `○` lollipop. Two-way forms such as
+  `<|--|>` and `*--*` mark both ends. Relation labels are drawn.
+- The parent or the whole is drawn first: above in `TD`, or to the left
+  when the diagram is turned sideways to fit its labels. `direction` is
+  followed.
+- Not drawn yet, each with a warning: multiplicities (`"1"`, `"*"`), notes,
+  namespace grouping (their classes are still drawn), and styling
+  (`classDef`, `style`, `cssClass`, `:::`).
+- A class diagram with no classes shows its source, with a warning.
+
 ## [0.3.8]
 
 ### Flowcharts

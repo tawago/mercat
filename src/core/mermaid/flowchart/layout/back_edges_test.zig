@@ -63,3 +63,21 @@ test "allocateBackEdgeRails: span-ascending sort shares the innermost rail betwe
     try testing.expectEqual(r1, r2);
     try testing.expect(r_big > r1);
 }
+
+test "an unshared back edge that hops past a box beside its end still enters its end across the face" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const dst = sketch.NodePlacement{ .id = 1, .rect = .{ .x = 0, .y = 13, .w = 14, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
+    const src = sketch.NodePlacement{ .id = 2, .rect = .{ .x = 5, .y = 19, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
+    const beside = sketch.NodePlacement{ .id = 3, .rect = .{ .x = 16, .y = 13, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
+    const placements = [_]sketch.NodePlacement{ dst, src, beside };
+    const from = sketch.Port{ .node = 2, .side = .east, .offset = 1 };
+    const to = sketch.Port{ .node = 1, .side = .east, .offset = 1 };
+    const poly = try back_edges.backEdgePolylineAt(a, .TD, src, dst, from, to, 22, &placements, false, true);
+    const last = poly[poly.len - 1];
+    const before = poly[poly.len - 2];
+    try testing.expectEqual(dst.rect.right(), last.x);
+    try testing.expectEqual(last.y, before.y);
+    try testing.expect(before.x > last.x);
+}

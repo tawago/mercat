@@ -65,6 +65,7 @@ pub fn loopCandidate(
     port_from: sketch.Port,
     port_to: sketch.Port,
     step: u32,
+    unshared: bool,
 ) error{OutOfMemory}!?SelfLoop {
     const r = node_p.rect;
     const k: i32 = @intCast(step);
@@ -73,8 +74,8 @@ pub fn loopCandidate(
         if (k >= per_lift * (LIFT_REACH + 2)) return null;
         const rung = @divTrunc(k, per_lift);
         const lift = if (rung <= LIFT_REACH) OFF_V + rung else OFF_V - 1;
-        const overshoot = 1 + @rem(k, per_lift);
-        if (r.y < lift) return null;
+        const overshoot = 1 + @rem(k + @as(i32, if (unshared) OFF_H - 1 else 0), per_lift);
+        if (r.y < lift and !unshared) return null;
         const east_y = r.y + @as(i32, @intCast(port_from.offset));
         const north_x = r.x + @as(i32, @intCast(port_to.offset));
         const loop_x = r.right() - 1 + overshoot;

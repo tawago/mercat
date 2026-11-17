@@ -107,11 +107,13 @@ pub fn selfLoop(
     placements: []const sketch.NodePlacement,
     edge_ports: []const port_plan.EdgePorts,
     bundles: ledger.RealizedBundles,
+    unshared: bool,
 ) error{OutOfMemory}!self_loops.SelfLoop {
     const straight = rp.Straight.forEdge(edge);
     var step: u32 = 0;
-    while (try self_loops.loopCandidate(a, direction, node_p, ep.source, ep.target, step)) |cand| : (step += 1) {
+    while (try self_loops.loopCandidate(a, direction, node_p, ep.source, ep.target, step, unshared)) |cand| : (step += 1) {
         if (route_clearance.touchesForeignNode(cand.polyline, placements, edge.from, edge.to)) continue;
+        if (unshared and route_clearance.loopTouchesForeignNode(cand.polyline, placements, edge.from)) continue;
         if (try accepts(a, edge, cand.polyline, straight, existing, bar_views, placements, edge_ports, bundles)) return cand;
     }
     return .{ .polyline = try unrouted(a), .port_from = ep.source, .port_to = ep.target };
@@ -236,8 +238,9 @@ pub fn buildEdgesWithPlan(
             const loop: self_loops.SelfLoop = if (bundles.memberships.len == 0)
                 try self_loops.selfLoop(a, graph.direction, node_p, placements)
             else
-                try selfLoop(a, graph.direction, orig, node_p, allocated_ports.forEdge(orig.id) orelse unreachable, out.items, bar_views, placements, allocated_ports.edges, bundles);
-            const sl = if (loop.polyline.len > 0 and back_edges.selfLoopFlips(graph, lg, orig.from)) try self_loops.mirrored(a, graph.direction, node_p, loop) else loop;
+                try selfLoop(a, graph.direction, orig, node_p, allocated_ports.forEdge(orig.id) orelse unreachable, out.items, bar_views, placements, allocated_ports.edges, bundles, graph.ink_sharing == .none);
+            const flipped = if (loop.polyline.len > 0 and back_edges.selfLoopFlips(graph, lg, orig.from)) try self_loops.mirrored(a, graph.direction, node_p, loop) else loop;
+            const sl = if (graph.ink_sharing == .none and route_clearance.loopTouchesForeignNode(flipped.polyline, placements, orig.from)) loop else flipped;
             try out.append(a, .{
                 .id = orig.id,
                 .from = orig.from,
@@ -268,7 +271,7 @@ pub fn buildEdgesWithPlan(
             const spread = back_edges.endPortsOf(back_ports, orig.id).?;
             const port_from = if (bundles.memberships.len == 0) spread.from else ep.source;
             const port_to = if (bundles.memberships.len == 0) spread.to else ep.target;
-            const poly = try back_edges.backEdgePolylineAt(a, graph.direction, src_p, dst_p, port_from, port_to, rail, guarded, upper);
+            const poly = try back_edges.backEdgePolylineAt(a, graph.direction, src_p, dst_p, port_from, port_to, rail, guarded, upper, graph.ink_sharing == .none);
             _ = rp.ensureBaseStub(poly, placements, orig.from, orig.to);
             try out.append(a, .{
                 .id = orig.id,

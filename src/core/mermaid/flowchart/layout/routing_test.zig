@@ -151,12 +151,12 @@ test "a back edge's stub hop keeps off a foreign decorated arrival cell" {
     };
     const from: sketch.Port = .{ .node = 0, .side = .east, .offset = 1 };
     const to: sketch.Port = .{ .node = 1, .side = .east, .offset = 1 };
-    const bare = try back_edges.backEdgePolylineAt(a, .TD, placements[0], placements[1], from, to, 14, &placements, false);
+    const bare = try back_edges.backEdgePolylineAt(a, .TD, placements[0], placements[1], from, to, 14, &placements, false, false);
     try testing.expectEqual(@as(i32, 8), bare[2].y);
 
     const ports = [_]port_plan.EdgePorts{.{ .edge = 9, .source = .{ .node = 1, .side = .south, .offset = 3 }, .target = .{ .node = 2, .side = .north, .offset = 1 }, .source_ordinal = 0, .target_ordinal = 0, .target_decorated = true }};
     const guarded = try route_clearance.withDecoratedTerminalBoxes(a, 3, &placements, &ports, .{});
-    const kept_off = try back_edges.backEdgePolylineAt(a, .TD, placements[0], placements[1], from, to, 14, guarded, false);
+    const kept_off = try back_edges.backEdgePolylineAt(a, .TD, placements[0], placements[1], from, to, 14, guarded, false, false);
     try testing.expect(kept_off[2].y != 8);
     try testing.expectEqual(@as(i32, 14), kept_off[2].y);
 }
@@ -207,14 +207,52 @@ test "a self loop lifts past foreign ink instead of lying along it" {
     const ports = [_]port_plan.EdgePorts{ep};
     const memberships = [_]ledger.RealizedEdgeMembership{.{ .edge = 9, .source = null, .target = null }};
     const bundles: ledger.RealizedBundles = .{ .memberships = &memberships };
-    const clear = try routing.selfLoop(a, .TD, edge, node_p, ep, &.{}, &.{}, &placements, &ports, bundles);
+    const clear = try routing.selfLoop(a, .TD, edge, node_p, ep, &.{}, &.{}, &placements, &ports, bundles, false);
     try testing.expectEqual(@as(i32, 7), clear.polyline[2].y);
     var r7: [2]sketch.Point = undefined;
     const along = [_]sketch.EdgePath{inkRun(7, .{ .x = 0, .y = 7 }, .{ .x = 40, .y = 7 }, &r7)};
-    const lifted = try routing.selfLoop(a, .TD, edge, node_p, ep, &along, &.{}, &placements, &ports, bundles);
+    const lifted = try routing.selfLoop(a, .TD, edge, node_p, ep, &along, &.{}, &placements, &ports, bundles, false);
     try testing.expectEqual(@as(usize, 5), lifted.polyline.len);
     try testing.expectEqual(@as(i32, 6), lifted.polyline[2].y);
     try testing.expectEqual(@as(i32, 6), lifted.polyline[3].y);
     try testing.expectEqual(@as(i32, 12), lifted.polyline[4].x);
     try testing.expectEqual(@as(i32, 10), lifted.polyline[4].y);
+}
+
+test "an unshared self loop on a top-row box rises above the top; a shared one stays unrouted" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const node_p = sketch.NodePlacement{ .id = 0, .rect = .{ .x = 0, .y = 0, .w = 8, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
+    const placements = [_]sketch.NodePlacement{node_p};
+    const edge = sg.Edge{ .id = 0, .from = 0, .to = 0, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null };
+    const ep = port_plan.EdgePorts{ .edge = 0, .source = .{ .node = 0, .side = .east, .offset = 1 }, .target = .{ .node = 0, .side = .north, .offset = 4 }, .source_ordinal = 0, .target_ordinal = 0, .target_decorated = true };
+    const ports = [_]port_plan.EdgePorts{ep};
+    const memberships = [_]ledger.RealizedEdgeMembership{.{ .edge = 9, .source = null, .target = null }};
+    const bundles: ledger.RealizedBundles = .{ .memberships = &memberships };
+    const shared = try routing.selfLoop(a, .TD, edge, node_p, ep, &.{}, &.{}, &placements, &ports, bundles, false);
+    try testing.expectEqual(@as(usize, 0), shared.polyline.len);
+    const unshared = try routing.selfLoop(a, .TD, edge, node_p, ep, &.{}, &.{}, &placements, &ports, bundles, true);
+    try testing.expectEqual(@as(usize, 5), unshared.polyline.len);
+    try testing.expectEqual(@as(i32, -3), unshared.polyline[2].y);
+    try testing.expectEqual(@as(i32, 11), unshared.polyline[2].x);
+}
+
+test "an unshared self loop never runs its end leg through a box above it, as a shared one may" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const node_p = sketch.NodePlacement{ .id = 0, .rect = .{ .x = 8, .y = 10, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
+    const above = sketch.NodePlacement{ .id = 1, .rect = .{ .x = 7, .y = 5, .w = 8, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
+    const placements = [_]sketch.NodePlacement{ node_p, above };
+    const edge = sg.Edge{ .id = 0, .from = 0, .to = 0, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null };
+    const ep = port_plan.EdgePorts{ .edge = 0, .source = .{ .node = 0, .side = .east, .offset = 1 }, .target = .{ .node = 0, .side = .north, .offset = 2 }, .source_ordinal = 0, .target_ordinal = 0, .target_decorated = true };
+    const ports = [_]port_plan.EdgePorts{ep};
+    const memberships = [_]ledger.RealizedEdgeMembership{.{ .edge = 9, .source = null, .target = null }};
+    const bundles: ledger.RealizedBundles = .{ .memberships = &memberships };
+    const shared = try routing.selfLoop(a, .TD, edge, node_p, ep, &.{}, &.{}, &placements, &ports, bundles, false);
+    try testing.expect(route_clearance.loopTouchesForeignNode(shared.polyline, &placements, 0));
+    const unshared = try routing.selfLoop(a, .TD, edge, node_p, ep, &.{}, &.{}, &placements, &ports, bundles, true);
+    try testing.expect(unshared.polyline.len != 0);
+    try testing.expect(!route_clearance.loopTouchesForeignNode(unshared.polyline, &placements, 0));
 }
