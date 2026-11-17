@@ -169,9 +169,11 @@ pub fn applyPortDemand(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []No
     for (lg.nodes, 0..) |node, i| switch (node) {
         .virtual => {},
         .real => |id| {
-            const min = ports.demandDims(ports.sideDemand(derived, id));
-            const want_w = if (swap) min.h_min else min.w_min;
-            const want_h = if (swap) min.w_min else min.h_min;
+            const demand = ports.sideDemand(derived, id);
+            const min = ports.demandDims(demand);
+            const rules: u32 = if (@max(demand.east, demand.west) > 0) @intCast(realNode(graph, id).compartment_starts.len) else 0;
+            const want_w = if (swap) min.h_min + rules else min.w_min;
+            const want_h = if (swap) min.w_min else min.h_min + rules;
             geom[i].w = @max(geom[i].w, want_w);
             geom[i].h = @max(geom[i].h, want_h);
         },

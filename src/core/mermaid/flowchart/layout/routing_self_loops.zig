@@ -102,12 +102,16 @@ pub fn loopCandidate(
 
 const TopGeom = struct { east_x: i32, east_y: i32, north_x: i32, north_y: i32, loop_x: i32, loop_y: i32 };
 
-fn topLoopGeom(r: sketch.Rect) TopGeom {
+fn eastOffset(node_p: sketch.NodePlacement) u32 {
+    return node_p.offRule(.east, node_p.rect.h / 2);
+}
+
+fn topLoopGeom(node_p: sketch.NodePlacement) TopGeom {
+    const r = node_p.rect;
     const w_i: i32 = @intCast(r.w);
-    const h_i: i32 = @intCast(r.h);
     return .{
         .east_x = r.right() - 1,
-        .east_y = r.y + @divTrunc(h_i, 2),
+        .east_y = r.y + @as(i32, @intCast(eastOffset(node_p))),
         .north_x = r.x + @divTrunc(w_i, 2),
         .north_y = r.y,
         .loop_x = r.right() - 1 + OFF_H,
@@ -117,7 +121,7 @@ fn topLoopGeom(r: sketch.Rect) TopGeom {
 
 fn topLoop(a: std.mem.Allocator, node_p: sketch.NodePlacement) error{OutOfMemory}!SelfLoop {
     const r = node_p.rect;
-    const g = topLoopGeom(r);
+    const g = topLoopGeom(node_p);
     var poly: std.ArrayListUnmanaged(sketch.Point) = .empty;
     try poly.append(a, .{ .x = g.east_x, .y = g.east_y });
     try poly.append(a, .{ .x = g.loop_x, .y = g.east_y });
@@ -126,13 +130,13 @@ fn topLoop(a: std.mem.Allocator, node_p: sketch.NodePlacement) error{OutOfMemory
     try poly.append(a, .{ .x = g.north_x, .y = g.north_y });
     return .{
         .polyline = try poly.toOwnedSlice(a),
-        .port_from = .{ .node = node_p.id, .side = .east, .offset = @divTrunc(r.h, 2) },
+        .port_from = .{ .node = node_p.id, .side = .east, .offset = eastOffset(node_p) },
         .port_to = .{ .node = node_p.id, .side = .north, .offset = @divTrunc(r.w, 2) },
     };
 }
 
 fn topLoopBlocked(node_p: sketch.NodePlacement, placements: []const sketch.NodePlacement) bool {
-    const g = topLoopGeom(node_p.rect);
+    const g = topLoopGeom(node_p);
     const id = node_p.id;
     if (sketch_clearance.rowTouchesAny(g.east_y, g.east_x + 1, g.loop_x, placements, id, id)) return true;
     if (sketch_clearance.columnTouchesAny(g.loop_x, g.loop_y, g.east_y, placements, id, id)) return true;
@@ -148,13 +152,12 @@ fn belowEastLoop(
 ) error{OutOfMemory}!?SelfLoop {
     const r = node_p.rect;
     const w_i: i32 = @intCast(r.w);
-    const h_i: i32 = @intCast(r.h);
     const id = node_p.id;
     const k = selfLoopHalfGap(r.w);
     const exit_x = r.x + @divTrunc(w_i, 2) + k;
     const south_y = r.bottom() - 1;
     const east_x = r.right() - 1;
-    const east_y = r.y + @divTrunc(h_i, 2);
+    const east_y = r.y + @as(i32, @intCast(eastOffset(node_p)));
 
     var gap_y = south_y + 1;
     while (gap_y <= south_y + 3) : (gap_y += 1) {
@@ -174,7 +177,7 @@ fn belowEastLoop(
             return .{
                 .polyline = try poly.toOwnedSlice(a),
                 .port_from = .{ .node = id, .side = .south, .offset = @intCast(exit_x - r.x) },
-                .port_to = .{ .node = id, .side = .east, .offset = @divTrunc(r.h, 2) },
+                .port_to = .{ .node = id, .side = .east, .offset = eastOffset(node_p) },
             };
         }
     }

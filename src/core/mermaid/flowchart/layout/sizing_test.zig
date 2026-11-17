@@ -181,3 +181,31 @@ test "a plain node keeps all lines centred and no rules" {
     try testing.expectEqual(@as(u32, 5 + 2), out.geom.h);
     try testing.expectEqual(@as(u32, 0), sizing.headLines(node, out.lines));
 }
+
+fn eastClaim(opposite: []const u8, edge: u32) @import("ports.zig").DerivedAttachment {
+    return .{
+        .node = 0,
+        .side = .east,
+        .attachment = .{ .key = .{ .opposite = opposite, .endpoint_side = .source_exit, .kind = 0, .arrow_from = 0, .arrow_to = 2, .label = null }, .edge = edge },
+    };
+}
+
+test "east and west port demand on a ruled box adds one row per rule" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const box: sg.Node = .{ .id = 0, .raw_id = "A", .label = "A\n+x", .shape = .rect, .classes = &.{}, .cluster = null, .compartment_starts = &.{1} };
+    const nodes = [_]sg.Node{box};
+    const claims = [_]@import("ports.zig").DerivedAttachment{ eastClaim("b", 0), eastClaim("c", 1) };
+    for ([_]sg.Direction{ .TD, .LR }) |dir| {
+        const graph = classGraph(&nodes, dir);
+        var lg = try sugiyama.assignLayers(a, graph);
+        var geom = [_]NodeGeom{.{ .x = 0, .y = 0, .w = 5, .h = 5, .layer = 0 }};
+        sizing.applyPortDemand(graph, lg, &geom, &.{});
+        try testing.expectEqual(@as(u32, 5), geom[0].h);
+        sizing.applyPortDemand(graph, lg, &geom, &claims);
+        const across = if (dir == .LR) geom[0].w else geom[0].h;
+        try testing.expectEqual(@as(u32, 2 * 2 + 1 + 1), across);
+        lg.deinit(a);
+    }
+}

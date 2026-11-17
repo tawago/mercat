@@ -6,6 +6,7 @@ const sugiyama = @import("sugiyama.zig");
 const node_geom = @import("node_geom.zig");
 const rt = @import("routing_terminal.zig");
 const lanes = @import("lanes.zig");
+const port_offsets = @import("ports.zig");
 
 pub const BackEdgeRail = struct {
     edge_id: sg.EdgeId,
@@ -261,7 +262,7 @@ const TrackItem = struct {
 
 pub fn backEdgePortFrom(dir: sg.Direction, p: sketch.NodePlacement, upper: bool) sketch.Port {
     return switch (dir) {
-        .TD, .BT => .{ .node = p.id, .side = if (upper) .west else .east, .offset = @divTrunc(p.rect.h, 2) },
+        .TD, .BT => .{ .node = p.id, .side = if (upper) .west else .east, .offset = port_offsets.ruledOffsetAt(p.rect.h, p.rules, 1, 0) },
         .LR, .RL => .{ .node = p.id, .side = if (upper) .north else .south, .offset = @divTrunc(p.rect.w, 2) },
     };
 }
@@ -317,6 +318,13 @@ fn faceLength(dir: sg.Direction, r: sketch.Rect) i32 {
     });
 }
 
+fn faceRules(dir: sg.Direction, p: sketch.NodePlacement) []const u32 {
+    return switch (dir) {
+        .TD, .BT => p.rules,
+        .LR, .RL => &.{},
+    };
+}
+
 fn railDepth(dir: sg.Direction, p: sketch.NodePlacement, rail_pos: i32, upper: bool) i32 {
     const r = if (upper) mirrorRect(dir, p.rect) else p.rect;
     const face = switch (dir) {
@@ -356,10 +364,11 @@ pub fn spreadPorts(
         var j = i + 1;
         while (j < ends.items.len and ends.items[j].node == ends.items[i].node and ends.items[j].upper == ends.items[i].upper) j += 1;
         const p = findPlacementIn(placements, ends.items[i].node).?;
-        const len = faceLength(dir, p.rect);
+        const rules = faceRules(dir, p);
+        const len = faceLength(dir, p.rect) - @as(i32, @intCast(rules.len));
         const k: i32 = @intCast(j - i);
         for (ends.items[i..j], 0..) |end, n| {
-            const offset: u32 = @intCast(1 + @divTrunc((2 * @as(i32, @intCast(n)) + 1) * (len - 2), 2 * k));
+            const offset = port_offsets.onFace(rules, @intCast(1 + @divTrunc((2 * @as(i32, @intCast(n)) + 1) * (len - 2), 2 * k)));
             for (out.items) |*ep| if (ep.edge == end.edge) {
                 if (end.is_from) ep.from.offset = offset else ep.to.offset = offset;
             };
@@ -390,10 +399,18 @@ pub fn applyEndDemand(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.Lay
         };
         if (lg.real_index.get(e.to)) |v| counts[v] += 1;
     }
-    for (geom, lower, upper) |*g, lo, up| {
-        const need = @max(lo, up) + 2;
+    for (geom, lower, upper, lg.nodes) |*g, lo, up, ln| {
+        const need = @max(lo, up) + 2 + ruleCount(graph, ln);
         if (@max(lo, up) >= 2 and g.h < need) g.h = need;
     }
+}
+
+fn ruleCount(graph: sg.SemGraph, ln: sugiyama.LayerNode) u32 {
+    if (graph.direction == .LR or graph.direction == .RL) return 0;
+    return switch (ln) {
+        .real => |id| if (graph.nodeById(id)) |node| @intCast(node.compartment_starts.len) else 0,
+        .virtual => 0,
+    };
 }
 
 pub fn selfLoopFlips(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, node: sg.NodeId) bool {
