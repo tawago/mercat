@@ -23,6 +23,7 @@ pub fn rasterizeNodes(
         rasterizeRect(lat, np);
         node_shapes.tagShape(lat, np);
         node_shapes.rasterizeSubroutineInner(lat, np);
+        node_shapes.rasterizeRules(lat, np);
         written += 1;
     }
     return written;

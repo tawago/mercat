@@ -11,6 +11,7 @@ pub const BorderRole = enum {
     edge_e,
     edge_s,
     edge_w,
+    rule,
 };
 
 pub const Dir4 = prim.Dir4;

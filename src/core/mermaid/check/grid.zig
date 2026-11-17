@@ -266,8 +266,14 @@ const Reader = struct {
         return null;
     }
 
+    fn ruleRow(self: *const Reader, rect: Rect, r: usize) bool {
+        if (self.cp(r, rect.left) != '├' or self.cp(r, rect.right) != '┤') return false;
+        for (rect.left + 1..rect.right) |c| if (self.cp(r, c) != '─') return false;
+        return true;
+    }
+
     fn interiorInk(self: *const Reader, rect: Rect, lo: usize, hi: usize) bool {
-        for (rect.top + 1..rect.bottom) |r| for (lo..hi) |c| {
+        for (rect.top + 1..rect.bottom) |r| if (!self.ruleRow(rect, r)) for (lo..hi) |c| {
             const g = self.cp(r, c);
             if (ink(g) != null or marker(g) != null) return true;
         };
@@ -290,8 +296,11 @@ const Reader = struct {
 
     fn label(self: *const Reader, rect: Rect, lo: usize, hi: usize) ![]const u8 {
         var out: std.ArrayList(u8) = .empty;
+        var first = true;
         for (rect.top + 1..rect.bottom) |r| {
-            if (r > rect.top + 1) try out.append(self.arena, '\n');
+            if (self.ruleRow(rect, r)) continue;
+            if (!first) try out.append(self.arena, '\n');
+            first = false;
             for (lo..hi) |c| if (c < self.rows[r].len) try out.appendSlice(self.arena, self.rows[r][c].text);
         }
         if (self.cp(rect.top, rect.right) == clip) try out.appendSlice(self.arena, "…");

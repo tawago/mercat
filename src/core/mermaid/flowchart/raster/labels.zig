@@ -194,15 +194,19 @@ fn placeNodeLabel(
     if (np.rect.w < 3 or np.rect.h < 3) return false;
 
     const inner_w: u32 = np.rect.w - 2;
+    const feature_pad: u32 = @min(1, inner_w -| widestFeature(np));
     var wrote: u32 = 0;
+    var off: u32 = 0;
     for (np.lines, 0..) |line, k| {
-        const row_i: i32 = np.rect.y + 1 + @as(i32, @intCast(k));
+        off += 1;
+        while (np.isRule(.west, off)) off += 1;
+        const row_i: i32 = np.rect.y + @as(i32, @intCast(off));
         if (row_i >= np.rect.y + @as(i32, @intCast(np.rect.h)) - 1) break;
         if (row_i < 0 or @as(i64, row_i) >= lat.height) continue;
         const row: u32 = @intCast(row_i);
 
         const fit = fitToWidth(line, inner_w);
-        const left_pad: u32 = (inner_w - fit.width) / 2;
+        const left_pad: u32 = if (isFeature(np, k)) feature_pad else (inner_w - fit.width) / 2;
         const start_i: i32 = np.rect.x + 1 + @as(i32, @intCast(left_pad));
         if (start_i < 0) continue;
         var x: u32 = @intCast(start_i);
@@ -218,6 +222,18 @@ fn placeNodeLabel(
     }
 
     return wrote > 0;
+}
+
+fn isFeature(np: sketch.NodePlacement, k: usize) bool {
+    return np.head_lines != 0 and k >= np.head_lines;
+}
+
+fn widestFeature(np: sketch.NodePlacement) u32 {
+    var widest: u32 = 0;
+    for (np.lines, 0..) |line, k| {
+        if (isFeature(np, k)) widest = @max(widest, prim.displayWidth(line));
+    }
+    return widest;
 }
 
 fn placeClusterLabel(

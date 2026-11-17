@@ -89,6 +89,7 @@ fn shaped(shape: lattice.Shape, role: lattice.BorderRole, n: lattice.Neighbours)
         .edge_w => outline.west,
         .edge_e => outline.east,
         .edge_n, .edge_s => if (outline.lids) lid(role, n) else null,
+        .rule => null,
     };
     return own orelse light[n.toMask()];
 }
@@ -121,6 +122,7 @@ const ink_occupants = [_]lattice.Occupant{
     .{ .node_border = .{ .node = 0, .role = .edge_e } },
     .{ .node_border = .{ .node = 0, .role = .edge_s } },
     .{ .node_border = .{ .node = 0, .role = .edge_w } },
+    .{ .node_border = .{ .node = 0, .role = .rule } },
     .{ .cluster_border = .{ .cluster = 0, .role = .corner_nw } },
     .{ .cluster_border = .{ .cluster = 0, .role = .edge_n } },
 };
@@ -243,4 +245,10 @@ test "a diamond end is one glyph in every direction, filled or hollow" {
         const len = try std.unicode.utf8Encode(g, &buf);
         try testing.expectEqual(@as(usize, 1), prim.displayWidth(buf[0..len]));
     };
+}
+
+test "a separator paints a light rule meeting the outline with tees" {
+    try testing.expectEqual(@as(u21, '─'), borderOf(.rect, .rule, nb(.{ .e = true, .w = true }), .solid));
+    try testing.expectEqual(@as(u21, '├'), borderOf(.rect, .edge_w, nb(.{ .n = true, .e = true, .s = true }), .solid));
+    try testing.expectEqual(@as(u21, '┤'), borderOf(.rect, .edge_e, nb(.{ .n = true, .w = true, .s = true }), .solid));
 }

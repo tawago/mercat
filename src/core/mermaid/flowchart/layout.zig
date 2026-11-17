@@ -61,7 +61,7 @@ pub fn layout(
     }
     const a = arena.allocator();
 
-    var result = try buildSketch(a, layout_graph, lg, opts);
+    var result = try buildSketch(a, layout_graph, lg, opts, use_bt_mirror);
     if (use_bt_mirror) result = try mirror.vertical(a, result, .BT);
     return result;
 }
@@ -90,6 +90,7 @@ fn buildSketch(
     graph: sg.SemGraph,
     lg: sugiyama.LayeredGraph,
     opts: LayoutOptions,
+    flip_rules: bool,
 ) error{OutOfMemory}!sketch.Sketch {
     const total = lg.nodes.len;
     const geom = try a.alloc(NodeGeom, total);
@@ -128,7 +129,7 @@ fn buildSketch(
 
     mirror.applyDirection(geom, graph.direction);
 
-    const placements = try sizing.buildPlacements(a, graph, lg, geom, node_lines);
+    const placements = try sizing.buildPlacements(a, graph, lg, geom, node_lines, flip_rules);
     const allocated_ports = try port_plan.allocate(a, graph, placements, decision.attachments, decision.bundles);
     const edges_result = if (decision.port_active)
         try routing.buildEdgesWithPlan(a, graph, lg, geom, placements, fans, decision.bundles, allocated_ports, rows)

@@ -311,15 +311,12 @@ fn buildChild(arena: std.mem.Allocator, graph: sg.SemGraph, c: sg.Cluster) error
         }
     }
 
-    const child_graph: sg.SemGraph = .{
-        .direction = c.direction orelse graph.direction,
-        .nodes = nodes,
-        .edges = try edges.toOwnedSlice(arena),
-        .clusters = try child_clusters.toOwnedSlice(arena),
-        .classes = graph.classes,
-        .edge_colours = graph.edge_colours,
-        .arena = null,
-    };
+    var child_graph = graph;
+    child_graph.direction = c.direction orelse graph.direction;
+    child_graph.nodes = nodes;
+    child_graph.edges = try edges.toOwnedSlice(arena);
+    child_graph.clusters = try child_clusters.toOwnedSlice(arena);
+    child_graph.arena = null;
     return .{ .graph = child_graph, .cluster_id = c.id, .orig_ids = orig };
 }
 
@@ -393,15 +390,11 @@ fn buildOuter(arena: std.mem.Allocator, graph: sg.SemGraph, tops: []const usize,
         }
     }
 
-    const outer_graph: sg.SemGraph = .{
-        .direction = graph.direction,
-        .nodes = try nodes.toOwnedSlice(arena),
-        .edges = try edges.toOwnedSlice(arena),
-        .clusters = &.{},
-        .classes = graph.classes,
-        .edge_colours = graph.edge_colours,
-        .arena = null,
-    };
+    var outer_graph = graph;
+    outer_graph.nodes = try nodes.toOwnedSlice(arena);
+    outer_graph.edges = try edges.toOwnedSlice(arena);
+    outer_graph.clusters = &.{};
+    outer_graph.arena = null;
     return .{
         .piece = .{ .graph = outer_graph, .cluster_id = null, .orig_ids = try orig.toOwnedSlice(arena) },
         .crossings = try crossings.toOwnedSlice(arena),
@@ -417,7 +410,10 @@ fn withoutRoot(cluster: ?sg.ClusterId, root: sg.ClusterId) ?sg.ClusterId {
 }
 
 fn pieceNode(src: sg.Node, id: sg.NodeId, cluster: ?sg.ClusterId) sg.Node {
-    return .{ .id = id, .raw_id = src.raw_id, .label = src.label, .shape = src.shape, .classes = src.classes, .cluster = cluster, .outline = src.outline };
+    var n = src;
+    n.id = id;
+    n.cluster = cluster;
+    return n;
 }
 
 fn pieceEdge(e: sg.Edge, id: sg.EdgeId, from: sg.NodeId, to: sg.NodeId) sg.Edge {

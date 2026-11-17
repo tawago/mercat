@@ -39,6 +39,7 @@ pub const Node = struct {
     classes: []const ClassId,
     cluster: ?ClusterId,
     outline: ?prim.Rgb = null,
+    compartment_starts: []const u32 = &.{},
 };
 
 pub const Edge = struct {

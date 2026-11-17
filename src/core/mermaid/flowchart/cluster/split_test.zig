@@ -221,3 +221,29 @@ test "a crossing label's room goes to the arrival when its member is lone, else 
     for (off.arrivals) |arr| try std.testing.expectEqual(@as(u32, 0), arr.label_w);
     for (off.departures) |d| try std.testing.expectEqual(@as(u32, 0), d.label_w);
 }
+
+test "a node's compartments survive into its piece, inside and outside a cluster" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var nodes: [3]sg.Node = undefined;
+    var edges: [2]sg.Edge = undefined;
+    var members: [2]sg.NodeId = undefined;
+    var clusters: [1]sg.Cluster = undefined;
+    const g = crossingGraph(&nodes, &edges, &members, &clusters, .filled, .filled);
+    nodes[0].label = "P\n+x";
+    nodes[0].compartment_starts = &.{1};
+    nodes[1].label = "a\n+y\n+z()";
+    nodes[1].compartment_starts = &.{ 1, 2 };
+    const sr = try split.split(arena.allocator(), g, .{});
+    var seen: usize = 0;
+    for (sr.pieces) |p| {
+        for (p.graph.nodes, 0..) |n, i| {
+            const orig = if (p.orig_ids.len > i) p.orig_ids[i] else continue;
+            if (orig == sg.SENTINEL) continue;
+            try std.testing.expectEqualSlices(u32, nodes[orig].compartment_starts, n.compartment_starts);
+            try std.testing.expectEqualStrings(nodes[orig].label, n.label);
+            if (n.compartment_starts.len != 0) seen += 1;
+        }
+    }
+    try std.testing.expectEqual(@as(usize, 2), seen);
+}

@@ -12,6 +12,7 @@ pub fn vertical(a: std.mem.Allocator, s: sketch.Sketch, direction: sketch.Direct
     for (s.nodes, 0..) |n, i| {
         nodes[i] = n;
         nodes[i].rect = mirrorRect(s.bbox, n.rect);
+        nodes[i].rules = try flipRules(a, n.rules, n.rect.h);
     }
 
     const edges = try a.alloc(sketch.EdgePath, s.edges.len);
@@ -186,6 +187,13 @@ pub fn applyDirection(geom: []NodeGeom, dir: sketch.Direction) void {
             }
         },
     }
+}
+
+fn flipRules(a: std.mem.Allocator, rules: []const u32, h: u32) error{OutOfMemory}![]const u32 {
+    if (rules.len == 0) return rules;
+    const out = try a.alloc(u32, rules.len);
+    for (rules, out) |r, *o| o.* = h - 1 - r;
+    return out;
 }
 
 fn mirrorRect(bbox: sketch.Rect, rect: sketch.Rect) sketch.Rect {

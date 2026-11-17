@@ -588,3 +588,54 @@ test "a parsed graph rendered directly paints the same bytes and colour runs as 
         }
     }
 }
+
+fn compartmentGraph(direction: sem_graph.Direction) sem_graph.SemGraph {
+    const nodes = &[_]sem_graph.Node{
+        .{ .id = 0, .raw_id = "Animal", .label = "Animal\n+age: Int\n+eat() Bool", .shape = .rect, .classes = &.{}, .cluster = null, .compartment_starts = &.{ 1, 2 } },
+        .{ .id = 1, .raw_id = "Dog", .label = "Dog\n+bark()", .shape = .rect, .classes = &.{}, .cluster = null, .compartment_starts = &.{1} },
+    };
+    const edges = &[_]sem_graph.Edge{
+        .{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
+    };
+    return .{ .direction = direction, .nodes = nodes, .edges = edges, .clusters = &.{}, .classes = &.{}, .arena = null };
+}
+
+test "a graph with compartments draws its separators and keeps them under the head in both vertical directions" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const td = try entry.renderGraph(a, compartmentGraph(.TD), .{ .max_width = 80 });
+    try std.testing.expectEqualStrings(
+        \\┌─────────────┐
+        \\│   Animal    │
+        \\├─────────────┤
+        \\│ +age: Int   │
+        \\├─────────────┤
+        \\│ +eat() Bool │
+        \\└──────┬──────┘
+        \\       │
+        \\       ▼
+        \\  ┌─────────┐
+        \\  │   Dog   │
+        \\  ├─────────┤
+        \\  │ +bark() │
+        \\  └─────────┘
+    , std.mem.trimEnd(u8, td.output, "\n"));
+    const bt = try entry.renderGraph(a, compartmentGraph(.BT), .{ .max_width = 80 });
+    try std.testing.expectEqualStrings(
+        \\  ┌─────────┐
+        \\  │   Dog   │
+        \\  ├─────────┤
+        \\  │ +bark() │
+        \\  └─────────┘
+        \\       ▲
+        \\       │
+        \\┌──────┴──────┐
+        \\│   Animal    │
+        \\├─────────────┤
+        \\│ +age: Int   │
+        \\├─────────────┤
+        \\│ +eat() Bool │
+        \\└─────────────┘
+    , std.mem.trimEnd(u8, bt.output, "\n"));
+}

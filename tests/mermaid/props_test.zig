@@ -197,3 +197,29 @@ test "colour directives never change the drawing, and colour renders determinist
         }
     }
 }
+
+test "a drawn box with compartments reads back as its node in every direction" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const sg = flowchart.sem_graph;
+    const nodes = [_]sg.Node{
+        .{ .id = 0, .raw_id = "Animal", .label = "«abstract»\nAnimal\n+age: Int\n+eat() Bool", .shape = .rect, .classes = &.{}, .cluster = null, .compartment_starts = &.{ 2, 3 } },
+        .{ .id = 1, .raw_id = "Dog", .label = "Dog\n+bark()", .shape = .rect, .classes = &.{}, .cluster = null, .compartment_starts = &.{1} },
+        .{ .id = 2, .raw_id = "Cat", .label = "Cat", .shape = .rect, .classes = &.{}, .cluster = null },
+    };
+    const edges = [_]sg.Edge{
+        .{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
+        .{ .id = 1, .from = 0, .to = 2, .kind = .dotted, .arrow_from = .none, .arrow_to = .filled, .label = null },
+    };
+    const relations = [_]check.Relation{
+        .{ .a = .{ .label = nodes[0].label }, .end_a = .none, .b = .{ .label = nodes[1].label }, .end_b = .filled, .stroke = .solid },
+        .{ .a = .{ .label = nodes[0].label }, .end_a = .none, .b = .{ .label = nodes[2].label }, .end_b = .filled, .stroke = .dotted },
+    };
+    for ([_]sg.Direction{ .TD, .BT }) |d| for (widths) |w| {
+        const graph: sg.SemGraph = .{ .direction = d, .nodes = &nodes, .edges = &edges, .clusters = &.{}, .classes = &.{}, .arena = null };
+        const result = try flowchart.renderGraph(arena, graph, .{ .max_width = w });
+        const j = try check.judge(arena, .{ .labels = &.{ nodes[0].label, nodes[1].label, nodes[2].label }, .edges = &relations }, result.output);
+        try std.testing.expectEqual(check.Verdict.faithful, j.verdict);
+    };
+}

@@ -60,6 +60,24 @@ pub const NodePlacement = struct {
     lines: []const []const u8,
     cluster_id: ?ClusterId,
     outline: ?prim.Rgb = null,
+    head_lines: u32 = 0,
+    rules: []const u32 = &.{},
+
+    pub fn isRule(self: NodePlacement, side: Dir4, offset: u32) bool {
+        if (side == .north or side == .south) return false;
+        return std.mem.indexOfScalar(u32, self.rules, offset) != null;
+    }
+
+    pub fn offRule(self: NodePlacement, side: Dir4, wanted: u32) u32 {
+        if (!self.isRule(side, wanted)) return wanted;
+        var d: u32 = 1;
+        while (d < self.rect.h) : (d += 1) {
+            const up = wanted + d;
+            if (up + 1 < self.rect.h and !self.isRule(side, up)) return up;
+            if (wanted > d and !self.isRule(side, wanted - d)) return wanted - d;
+        }
+        return wanted;
+    }
 };
 
 pub const ClusterFrame = struct {
@@ -187,4 +205,29 @@ test "Rect overlaps and contains" {
     try std.testing.expect(!a.overlaps(d));
     try std.testing.expect(!empty.overlaps(a));
     try std.testing.expect(!a.overlaps(empty));
+}
+
+test "a placement's rule rows refuse east and west ports and offRule steps down first" {
+    const np: NodePlacement = .{
+        .id = 0,
+        .rect = .{ .x = 0, .y = 0, .w = 9, .h = 8 },
+        .shape = .rect,
+        .lines = &.{},
+        .cluster_id = null,
+        .rules = &.{ 2, 5 },
+    };
+    try std.testing.expect(np.isRule(.east, 2));
+    try std.testing.expect(np.isRule(.west, 5));
+    try std.testing.expect(!np.isRule(.north, 2));
+    try std.testing.expectEqual(@as(u32, 3), np.offRule(.east, 2));
+    try std.testing.expectEqual(@as(u32, 6), np.offRule(.west, 5));
+    try std.testing.expectEqual(@as(u32, 4), np.offRule(.west, 4));
+    try std.testing.expectEqual(@as(u32, 2), np.offRule(.south, 2));
+
+    var bottom = np;
+    bottom.rules = &.{6};
+    try std.testing.expectEqual(@as(u32, 5), bottom.offRule(.east, 6));
+
+    const plain: NodePlacement = .{ .id = 0, .rect = np.rect, .shape = .rect, .lines = &.{}, .cluster_id = null };
+    for (0..8) |o| try std.testing.expectEqual(@as(u32, @intCast(o)), plain.offRule(.east, @intCast(o)));
 }

@@ -249,9 +249,19 @@ pub fn wrapToWidth(
 
     var seg_it = std.mem.splitScalar(u8, text, LINE_BREAK);
     while (seg_it.next()) |segment| {
-        try wrapSegment(allocator, &lines, segment, width);
+        try wrapSegment(allocator, &lines, segment, width, true);
     }
     return try lines.toOwnedSlice(allocator);
+}
+
+pub fn wrapAtSpaces(
+    allocator: std.mem.Allocator,
+    lines: *std.ArrayListUnmanaged([]const u8),
+    segment: []const u8,
+    width: u32,
+) error{OutOfMemory}!void {
+    if (width == 0) return lines.append(allocator, segment);
+    try wrapSegment(allocator, lines, segment, width, false);
 }
 
 fn wrapSegment(
@@ -259,6 +269,7 @@ fn wrapSegment(
     lines: *std.ArrayListUnmanaged([]const u8),
     segment: []const u8,
     width: u32,
+    split_long: bool,
 ) error{OutOfMemory}!void {
     var line_start: usize = 0;
     var line_end: usize = 0;
@@ -277,7 +288,7 @@ fn wrapSegment(
 
         if (line_end == line_start) {
             if (word_w > width) {
-                try splitLongWord(allocator, lines, word, width);
+                try longWord(allocator, lines, word, width, split_long);
                 emitted_any = true;
                 line_start = cursor;
                 line_end = cursor;
@@ -296,7 +307,7 @@ fn wrapSegment(
         try lines.append(allocator, segment[line_start..line_end]);
         emitted_any = true;
         if (word_w > width) {
-            try splitLongWord(allocator, lines, word, width);
+            try longWord(allocator, lines, word, width, split_long);
             line_start = cursor;
             line_end = cursor;
         } else {
@@ -310,6 +321,17 @@ fn wrapSegment(
     } else if (!emitted_any) {
         try lines.append(allocator, segment[0..0]);
     }
+}
+
+fn longWord(
+    allocator: std.mem.Allocator,
+    lines: *std.ArrayListUnmanaged([]const u8),
+    word: []const u8,
+    width: u32,
+    split_long: bool,
+) error{OutOfMemory}!void {
+    if (split_long) return splitLongWord(allocator, lines, word, width);
+    try lines.append(allocator, word);
 }
 
 fn splitLongWord(

@@ -192,3 +192,43 @@ test "a diamond read at the other end or of the other fill is not the declared r
     try std.testing.expectEqual(check.Verdict.lying, j.verdict);
     try std.testing.expectEqual(@as(usize, 2), j.lost.len);
 }
+
+test "a box with separators reads as one box naming its whole text" {
+    const text =
+        \\┌────────────┐
+        \\│   Animal   │
+        \\├────────────┤
+        \\│ +age: Int  │
+        \\├────────────┤
+        \\│ +eat() Bool│
+        \\└──────┬─────┘
+        \\       │
+        \\       ▼
+        \\    ┌─────┐
+        \\    │ Dog │
+        \\    └─────┘
+    ;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const j = try judge(&arena, &.{ "Animal\n+age: Int\n+eat() Bool", "Dog" }, &.{arrow("Animal\n+age: Int\n+eat() Bool", "Dog")}, text);
+    try std.testing.expectEqual(check.Verdict.faithful, j.verdict);
+}
+
+test "a row of rule ink that does not meet both walls is still ink inside the box" {
+    const text =
+        \\┌────────────┐
+        \\│   Animal   │
+        \\│ ─────────  │
+        \\│ +age: Int  │
+        \\└──────┬─────┘
+        \\       │
+        \\       ▼
+        \\    ┌─────┐
+        \\    │ Dog │
+        \\    └─────┘
+    ;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const j = try judge(&arena, &.{ "Animal\n+age: Int", "Dog" }, &.{arrow("Animal\n+age: Int", "Dog")}, text);
+    try std.testing.expect(j.verdict != check.Verdict.faithful);
+}
