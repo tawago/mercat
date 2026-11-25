@@ -35,7 +35,7 @@ const Parser = struct {
     d: Diagram = .{},
     body: ?usize = null,
     descr: bool = false,
-    namespaces: std.ArrayList([]const u8) = .empty,
+    namespaces: std.ArrayList(usize) = .empty,
 
     fn statement(p: *Parser, line: []const u8) Error!void {
         if (line.len == 0) return;
@@ -117,9 +117,14 @@ const Parser = struct {
             return p.skip();
     }
 
+    /// The innermost namespace still open.
+    fn open(p: *const Parser) ?usize {
+        return if (p.namespaces.items.len == 0) null else p.namespaces.items[p.namespaces.items.len - 1];
+    }
+
     fn class(p: *Parser, n: Name) !*Class {
         const c = try p.d.ensure(p.arena, n.id, try n.display(p.arena));
-        if (c.namespace == null and p.namespaces.items.len != 0) c.namespace = p.namespaces.items[p.namespaces.items.len - 1];
+        if (c.namespace == null) c.namespace = p.open();
         return c;
     }
 
@@ -155,8 +160,13 @@ const Parser = struct {
         const n = name(rest) orelse return p.skip();
         const tail = trim(rest[n.end..]);
         if (tail.len != 0 and tail[0] != '{') return p.skip();
-        try p.namespaces.append(p.arena, n.id);
-        try p.d.namespaces.append(p.arena, n.id);
+        const at = for (p.d.namespaces.items, 0..) |ns, i| {
+            if (eql(ns.name, n.id)) break i;
+        } else blk: {
+            try p.d.namespaces.append(p.arena, .{ .name = n.id, .parent = p.open() });
+            break :blk p.d.namespaces.items.len - 1;
+        };
+        try p.namespaces.append(p.arena, at);
         if (tail.len != 0) return p.statement(trim(tail[1..]));
     }
 
@@ -170,7 +180,7 @@ const Parser = struct {
             tail = std.mem.trimStart(u8, after[n.end..], " \t");
         }
         const text = if (quoted(tail)) |q| q.text else tail;
-        try p.d.notes.append(p.arena, .{ .target = target, .text = text });
+        try p.d.notes.append(p.arena, .{ .target = target, .text = text, .namespace = p.open() });
     }
 
     fn relationLine(p: *Parser, line: []const u8) !bool {

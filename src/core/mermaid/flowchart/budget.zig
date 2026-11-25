@@ -115,6 +115,12 @@ pub fn runTurned(
     if (transform == .back_edge_zigzag or transform == .back_edge_zigzag_tight_column) opts.back_edge_tracks = .zigzag;
     const g = if (turn) turned(graph) else graph;
     if ((transform == .tight_column or transform == .back_edge_split_tight_column or transform == .back_edge_zigzag_tight_column) and (g.direction == .LR or g.direction == .RL)) opts.column_gap = 0;
+    if (turn and rung == .switch_direction and graph.degradation == .in_order and graph.clusters.len > 0) {
+        var framed = opts;
+        framed.spacing_scale = 0;
+        const roomy = try recurse.layoutPieces(arena, g, framed);
+        if (!hasWidthOverflow(roomy.diagnostics)) return .{ .rung = rung, .sketch = roomy, .transform = transform };
+    }
     var s = try recurse.layoutPieces(arena, g, opts);
     if (hasWidthOverflow(s.diagnostics) and recurse.hasLabelledCrossing(g)) {
         opts.crossing_room = false;

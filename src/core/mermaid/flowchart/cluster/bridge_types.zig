@@ -13,6 +13,8 @@ pub const Crossing = struct {
     arrow_to: sketch.ArrowKind,
     label: ?[]const u8,
     origin: sg.EdgeId = sg.SENTINEL,
+    /// A keyed graph's edge: its ports and runs share no cell with other ink.
+    private: bool = false,
 };
 
 pub const RailEnd = enum { start, end };

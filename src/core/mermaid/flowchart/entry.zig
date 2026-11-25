@@ -56,6 +56,14 @@ pub fn renderFlowchart(allocator: std.mem.Allocator, source: []const u8, options
     return result;
 }
 
+fn axisName(d: sem_graph.Direction) []const u8 {
+    return if (d == .TD) "TB" else @tagName(d);
+}
+
+fn turnedAxis(declared: sem_graph.Direction, drawn: sem_graph.Direction) bool {
+    return (declared == .LR or declared == .RL) != (drawn == .LR or drawn == .RL);
+}
+
 pub fn renderGraph(allocator: std.mem.Allocator, graph: sem_graph.SemGraph, options: RenderOptions) !RenderResult {
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
@@ -76,6 +84,8 @@ pub fn renderGraph(allocator: std.mem.Allocator, graph: sem_graph.SemGraph, opti
 
     var warnings: std.Io.Writer.Allocating = .init(aa);
     writeOmissions(&warnings.writer, graph, sketch_val, raster_report.label_plan) catch {};
+    if (graph.degradation == .in_order and turnedAxis(graph.direction, sketch_val.direction))
+        warnings.writer.print("mermaid: direction {s} is drawn as {s}: the declared direction does not draw cleanly at this width\n", .{ axisName(graph.direction), axisName(sketch_val.direction) }) catch {};
     var lines = std.mem.tokenizeScalar(u8, warnings.written(), '\n');
     while (lines.next()) |line| std.log.warn("{s}", .{line});
 

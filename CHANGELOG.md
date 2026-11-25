@@ -66,9 +66,14 @@ All notable changes to this project will be documented in this file.
   class on a dashed line with no head; `note "text"` stands alone. `\n` or
   `<br>` breaks a note's line. A note for a name that is no class stands
   alone, with a warning.
-- Not drawn yet, each with a warning: multiplicities (`"1"`, `"*"`),
-  namespace grouping (their classes are still drawn), and styling
-  (`classDef`, `style`, `cssClass`, `:::`).
+- A `namespace` is drawn as a titled frame around its classes, notes and
+  inner namespaces; relations cross the frame on lines of their own, leaving
+  a class from a port no other line uses and never from a compartment line.
+  A namespace with no class in it is not drawn, with a warning.
+- A class diagram drawn in a direction other than its declared one says so
+  with a warning.
+- Not drawn yet, each with a warning: multiplicities (`"1"`, `"*"`) and
+  styling (`classDef`, `style`, `cssClass`, `:::`).
 - A class diagram with no classes shows its source, with a warning.
 
 ## [0.3.8]

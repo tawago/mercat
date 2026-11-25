@@ -138,11 +138,13 @@ test "direction, notes, namespaces, styling and unknown lines are recorded" {
     );
     try std.testing.expectEqual(model.Direction.RL, d.direction.?);
     try std.testing.expectEqual(@as(usize, 3), d.classes.items.len);
-    try std.testing.expectEqualStrings("Persistence", d.classes.items[0].namespace.?);
-    try std.testing.expectEqualStrings("Persistence", d.classes.items[1].namespace.?);
+    try std.testing.expectEqual(@as(?usize, 0), d.classes.items[0].namespace);
+    try std.testing.expectEqual(@as(?usize, 0), d.classes.items[1].namespace);
     try std.testing.expect(d.classes.items[2].namespace == null);
     try expectLines(&.{"+up() void"}, d.classes.items[1].operations.items);
-    try expectLines(&.{"Persistence"}, d.namespaces.items);
+    try std.testing.expectEqual(@as(usize, 1), d.namespaces.items.len);
+    try std.testing.expectEqualStrings("Persistence", d.namespaces.items[0].name);
+    try std.testing.expect(d.namespaces.items[0].parent == null);
     try std.testing.expectEqual(@as(usize, 2), d.notes.items.len);
     try std.testing.expectEqualStrings("Txn", d.notes.items[1].target.?);
     try std.testing.expectEqualStrings("Immutable", d.notes.items[1].text);
@@ -208,10 +210,38 @@ test "a one-line namespace keeps its classes and closes" {
         \\    class Y
     );
     try std.testing.expectEqual(@as(usize, 3), d.classes.items.len);
-    try std.testing.expectEqualStrings("N", d.classes.items[0].namespace.?);
-    try std.testing.expectEqualStrings("M", d.classes.items[1].namespace.?);
+    try std.testing.expectEqual(@as(?usize, 0), d.classes.items[0].namespace);
+    try std.testing.expectEqual(@as(?usize, 1), d.classes.items[1].namespace);
     try expectLines(&.{"+x"}, d.classes.items[1].attributes.items);
     try std.testing.expect(d.classes.items[2].namespace == null);
+    try std.testing.expectEqual(@as(u32, 0), d.skipped);
+}
+
+test "namespaces nest, reopen by name, and hold the notes written inside them" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const d = try parse.parse(arena.allocator(),
+        \\classDiagram
+        \\    namespace Outer {
+        \\        class A
+        \\        namespace Inner {
+        \\            class B
+        \\            note "inside"
+        \\        }
+        \\    }
+        \\    namespace Outer {
+        \\        class C
+        \\    }
+        \\    note "outside"
+    );
+    try std.testing.expectEqual(@as(usize, 2), d.namespaces.items.len);
+    try std.testing.expectEqualStrings("Inner", d.namespaces.items[1].name);
+    try std.testing.expectEqual(@as(?usize, 0), d.namespaces.items[1].parent);
+    try std.testing.expectEqual(@as(?usize, 0), d.classes.items[0].namespace);
+    try std.testing.expectEqual(@as(?usize, 1), d.classes.items[1].namespace);
+    try std.testing.expectEqual(@as(?usize, 0), d.classes.items[2].namespace);
+    try std.testing.expectEqual(@as(?usize, 1), d.notes.items[0].namespace);
+    try std.testing.expect(d.notes.items[1].namespace == null);
     try std.testing.expectEqual(@as(u32, 0), d.skipped);
 }
 

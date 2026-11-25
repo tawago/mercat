@@ -69,9 +69,28 @@ pub fn finalize(
     const transported = try stitch_rails.transport(arena, fin.sr, claim_sources, fin.outer, outer_node_map, fin.outer_base);
     return .{
         .realized = realized,
-        .bundles = try sketch_ports.rebuildFinalPortShares(arena, structural, fin.paths, fin.rails),
+        .bundles = try withoutPrivateShares(arena, fin, try sketch_ports.rebuildFinalPortShares(arena, structural, fin.paths, fin.rails)),
         .claims = try bridge_claims.rebuild(arena, fin, transported),
     };
+}
+
+/// The bundles less every port share a private crossing takes part in: its ink meeting other
+/// ink is not licensed.
+fn withoutPrivateShares(arena: std.mem.Allocator, fin: Final, bundles: []const bundle_mod.Bundle) error{OutOfMemory}![]const bundle_mod.Bundle {
+    var kept: std.ArrayListUnmanaged(bundle_mod.Bundle) = .empty;
+    for (bundles) |b| {
+        if (b.origin == .port_share and anyPrivate(fin, b.members)) continue;
+        try kept.append(arena, b);
+    }
+    return kept.toOwnedSlice(arena);
+}
+
+fn anyPrivate(fin: Final, members: []const sketch.EdgeId) bool {
+    for (members) |m| for (fin.paths) |path| {
+        if (path.id != m) continue;
+        for (fin.sr.crossings) |c| if (c.private and c.origin == path.origin) return true;
+    };
+    return false;
 }
 
 pub fn shiftSet(

@@ -18,7 +18,7 @@ pub fn render(allocator: std.mem.Allocator, source: []const u8, options: flowcha
         std.log.warn("mermaid: class diagram declares no classes", .{});
         return .{ .output = source, .width = 0, .height = 0, .is_fallback = true };
     }
-    warnUndrawn(&d);
+    try warnUndrawn(aa, &d);
 
     var result = try flowchart.renderGraph(allocator, try graph.build(aa, &d), options);
     if (result.is_fallback) result.output = source;
@@ -32,7 +32,7 @@ fn endLabels(w: *std.Io.Writer, r: model.Relation) std.Io.Writer.Error!void {
     try w.writeAll(if (r.left_multiplicity != null and r.right_multiplicity != null) " are" else " is");
 }
 
-fn warnUndrawn(d: *const model.Diagram) void {
+fn warnUndrawn(aa: std.mem.Allocator, d: *const model.Diagram) !void {
     for (d.relations.items) |r| {
         if (r.left_multiplicity == null and r.right_multiplicity == null) continue;
         var buf: [256]u8 = undefined;
@@ -47,7 +47,8 @@ fn warnUndrawn(d: *const model.Diagram) void {
         const target = n.target orelse continue;
         if (graph.anchorOf(d, n) == null) std.log.warn("mermaid: class note for {s}: no class {s}; drawn unattached", .{ target, target });
     }
-    for (d.namespaces.items) |ns| std.log.warn("mermaid: class namespace {s} is drawn ungrouped", .{ns});
+    const drawn = try graph.drawnNamespaces(aa, d);
+    for (drawn, d.namespaces.items) |id, ns| if (id == null) std.log.warn("mermaid: class namespace {s} holds no class; not drawn", .{ns.name});
     if (d.styling_ignored > 0) std.log.warn("mermaid: class diagram styling is not drawn ({d} statement(s))", .{d.styling_ignored});
     if (d.unclosed) |id| std.log.warn("mermaid: class {s} body is not closed; every line after its '{{' is drawn as its features", .{id});
     if (d.skipped > 0) std.log.warn("mermaid: class diagram: skipped {d} unparseable line(s)", .{d.skipped});
@@ -60,4 +61,5 @@ test {
     _ = @import("render_test.zig");
     _ = @import("ink_test.zig");
     _ = @import("share_test.zig");
+    _ = @import("namespace_test.zig");
 }

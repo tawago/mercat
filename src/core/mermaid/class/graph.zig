@@ -1,6 +1,6 @@
 //! Diagram → SemGraph: one box per class, its compartments as label lines, one edge per
 //! relation, then one rounded box per note joined to its class by a dashed undecorated anchor;
-//! relations of one kind share ink.
+//! relations of one kind share ink; each namespace that holds anything is a cluster titled by its name.
 
 const std = @import("std");
 const flowchart = @import("../flowchart/entry.zig");
@@ -11,10 +11,57 @@ const sg = flowchart.sem_graph;
 
 /// Both classes sit in the same innermost namespace, or in none.
 fn sameNamespace(d: *const model.Diagram, x: usize, y: usize) bool {
-    const a = d.classes.items[x].namespace;
-    const b = d.classes.items[y].namespace;
-    if (a == null or b == null) return a == null and b == null;
-    return std.mem.eql(u8, a.?, b.?);
+    return std.meta.eql(d.classes.items[x].namespace, d.classes.items[y].namespace);
+}
+
+/// The namespace a node sits in: a class's own, an attached note's class's, else where the note is written.
+fn namespaceOf(d: *const model.Diagram, node: usize) ?usize {
+    if (node < d.classes.items.len) return d.classes.items[node].namespace;
+    const note = d.notes.items[node - d.classes.items.len];
+    if (anchorOf(d, note)) |c| return d.classes.items[c].namespace;
+    return note.namespace;
+}
+
+/// The cluster each namespace draws as, by namespace index; null for a namespace that holds
+/// no class and no note, at any depth.
+pub fn drawnNamespaces(arena: std.mem.Allocator, d: *const model.Diagram) ![]const ?sg.ClusterId {
+    const held = try arena.alloc(bool, d.namespaces.items.len);
+    @memset(held, false);
+    for (0..d.classes.items.len + d.notes.items.len) |node| {
+        var at = namespaceOf(d, node);
+        while (at) |i| : (at = d.namespaces.items[i].parent) held[i] = true;
+    }
+    const ids = try arena.alloc(?sg.ClusterId, held.len);
+    var next: sg.ClusterId = 0;
+    for (held, ids) |h, *id| {
+        id.* = if (h) next else null;
+        next += @intFromBool(h);
+    }
+    return ids;
+}
+
+fn clusters(arena: std.mem.Allocator, d: *const model.Diagram, nodes: []sg.Node) ![]const sg.Cluster {
+    const ids = try drawnNamespaces(arena, d);
+    for (nodes, 0..) |*n, i| n.cluster = if (namespaceOf(d, i)) |ns| ids[ns] else null;
+    var out: std.ArrayList(sg.Cluster) = .empty;
+    for (d.namespaces.items, ids) |ns, id| {
+        const cid = id orelse continue;
+        var members: std.ArrayList(sg.NodeId) = .empty;
+        for (nodes) |n| if (n.cluster == cid) try members.append(arena, n.id);
+        var subs: std.ArrayList(sg.ClusterId) = .empty;
+        for (d.namespaces.items, ids) |inner, inner_id| {
+            if (inner_id != null and inner.parent != null and ids[inner.parent.?] == cid) try subs.append(arena, inner_id.?);
+        }
+        try out.append(arena, .{
+            .id = cid,
+            .raw_id = try std.fmt.allocPrint(arena, "`ns{s}`", .{ns.name}),
+            .label = ns.name,
+            .parent = if (ns.parent) |p| ids[p] else null,
+            .members = members.items,
+            .sub_clusters = subs.items,
+        });
+    }
+    return out.items;
 }
 
 pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
@@ -80,7 +127,7 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
         .direction = d.direction orelse .TD,
         .nodes = nodes,
         .edges = edges,
-        .clusters = &.{},
+        .clusters = try clusters(arena, d, nodes),
         .classes = &.{},
         .ink_sharing = .keyed,
         .degradation = .in_order,

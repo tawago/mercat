@@ -45,7 +45,8 @@ pub const Class = struct {
     stereotypes: std.ArrayList([]const u8) = .empty,
     attributes: std.ArrayList([]const u8) = .empty,
     operations: std.ArrayList([]const u8) = .empty,
-    namespace: ?[]const u8 = null,
+    /// The innermost namespace the class is first declared in, by index.
+    namespace: ?usize = null,
     labelled: bool = false,
 };
 
@@ -66,6 +67,13 @@ pub const Note = struct {
     /// The class the note is attached to; null for a diagram-wide note.
     target: ?[]const u8,
     text: []const u8,
+    /// The namespace open where the note is written, by index.
+    namespace: ?usize = null,
+};
+
+pub const Namespace = struct {
+    name: []const u8,
+    parent: ?usize,
 };
 
 pub const Diagram = struct {
@@ -73,7 +81,7 @@ pub const Diagram = struct {
     classes: std.ArrayList(Class) = .empty,
     relations: std.ArrayList(Relation) = .empty,
     notes: std.ArrayList(Note) = .empty,
-    namespaces: std.ArrayList([]const u8) = .empty,
+    namespaces: std.ArrayList(Namespace) = .empty,
     /// Styling statements (`classDef`, `cssClass`, `style`, `:::`) read and not worn.
     styling_ignored: u32 = 0,
     /// The class whose body is still open at the end of the source.

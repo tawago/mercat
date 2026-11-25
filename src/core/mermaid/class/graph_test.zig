@@ -109,3 +109,38 @@ test "a note is a rounded box joined to its class by a dashed undecorated anchor
     }
     try std.testing.expect(graph.anchorOf(&d, d.notes.items[3]) == null);
 }
+
+test "each namespace holding a class or note is a cluster titled by its name; an empty one is not drawn" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const d = try parse.parse(a,
+        \\classDiagram
+        \\    namespace Empty {
+        \\    }
+        \\    namespace App {
+        \\        class Shell
+        \\        namespace Domain {
+        \\            class Order
+        \\        }
+        \\    }
+        \\    class Client
+        \\    note for Order "priced"
+    );
+    try std.testing.expectEqualSlices(?u32, &.{ null, 0, 1 }, try graph.drawnNamespaces(a, &d));
+    const g = try graph.build(a, &d);
+    try std.testing.expectEqual(@as(usize, 2), g.clusters.len);
+    const app = g.clusters[0];
+    const domain = g.clusters[1];
+    try std.testing.expectEqualStrings("App", app.label);
+    try std.testing.expect(app.parent == null);
+    try std.testing.expectEqualSlices(u32, &.{0}, app.members);
+    try std.testing.expectEqualSlices(u32, &.{1}, app.sub_clusters);
+    try std.testing.expectEqualStrings("Domain", domain.label);
+    try std.testing.expectEqual(@as(?u32, 0), domain.parent);
+    try std.testing.expectEqualSlices(u32, &.{ 1, 3 }, domain.members);
+    try std.testing.expectEqual(@as(?u32, 0), g.nodes[0].cluster);
+    try std.testing.expectEqual(@as(?u32, 1), g.nodes[1].cluster);
+    try std.testing.expect(g.nodes[2].cluster == null);
+    try std.testing.expectEqual(@as(?u32, 1), g.nodes[3].cluster);
+}

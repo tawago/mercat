@@ -141,18 +141,24 @@ pub fn descentColumn(
     from_id: sketch.NodeId,
     to_id: sketch.NodeId,
     clusters: []const sketch.ClusterFrame,
+    ink: clearance.Obstacles,
 ) i32 {
     const first = sketch_clearance.clearLine(false, want, lo, hi, placements, from_id, to_id, .{ .margin = true });
-    if (!frameBlocked(first, lo, hi, placements, from_id, to_id, clusters)) return first;
+    if (!frameBlocked(first, lo, hi, placements, from_id, to_id, clusters) and !ink.blocks(false, first, lo, hi)) return first;
 
     var column: clearance.Outward = .{ .from = first, .sign = if (want < first) -1 else 1, .reach = DESCENT_REACH };
     while (column.next()) |c| {
         if (c < 0) continue;
-        if (frameBlocked(c, lo, hi, placements, from_id, to_id, clusters)) continue;
+        if (frameBlocked(c, lo, hi, placements, from_id, to_id, clusters) or ink.blocks(false, c, lo, hi)) continue;
         if (sketch_clearance.lineTouchesAny(false, c, lo, hi, placements, from_id, to_id)) continue;
         return c;
     }
     return first;
+}
+
+pub fn columnClear(col: i32, lo: i32, hi: i32, placements: []const sketch.NodePlacement, from_id: sketch.NodeId, to_id: sketch.NodeId, clusters: []const sketch.ClusterFrame) bool {
+    return !frameBlocked(col, lo, hi, placements, from_id, to_id, clusters) and
+        !sketch_clearance.lineTouchesAny(false, col, lo, hi, placements, from_id, to_id);
 }
 
 fn frameBlocked(

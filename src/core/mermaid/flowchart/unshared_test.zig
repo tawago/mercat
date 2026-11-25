@@ -86,11 +86,20 @@ test "an unshared graph has no motif-packed candidates" {
     try std.testing.expectEqual(@as(usize, 0), (try select.packedCandidates(a, g, &plan, 80)).len);
 }
 
-test "an unshared graph with clusters is refused" {
+test "an unshared clustered graph licenses no shared port and draws its crossings from ports of their own" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    var g = try parse(a, "flowchart TD\n  subgraph S\n    A --> B\n  end\n  B --> C\n");
-    try unshare(a, &g);
-    try std.testing.expectError(error.UnsharedClustered, candidates.list(a, g, 80));
+    const sources = [_][]const u8{
+        "flowchart TD\n  subgraph S\n    A --> B\n  end\n  A --> C\n  A -.-> D\n",
+        "flowchart LR\n  subgraph S\n    A --> B\n  end\n  A --> C\n  A -.-> D\n",
+        "flowchart TD\n  subgraph S\n    A --> B\n  end\n  subgraph T\n    C --> D\n  end\n  A --> C\n  B --> C\n",
+    };
+    for (sources) |src| for ([_]u32{ 120, 40 }) |width| {
+        var g = try parse(a, src);
+        try unshare(a, &g);
+        const list = try candidates.list(a, g, width);
+        for (list) |c| for (c.sketch.sharing.bundles) |b| try std.testing.expect(b.origin != .port_share);
+        try expectCandidateUnshared(a, list[try candidates.choose(a, g, list, .bridge)].sketch);
+    };
 }

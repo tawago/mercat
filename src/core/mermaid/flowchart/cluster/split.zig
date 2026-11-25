@@ -364,6 +364,7 @@ fn buildOuter(arena: std.mem.Allocator, graph: sg.SemGraph, tops: []const usize,
                 .arrow_to = e.arrow_to,
                 .label = e.label,
                 .origin = e.declaredId(),
+                .private = graph.ink_sharing == .keyed,
             });
             const rf = outerRepr(graph, supers, orig.items, e.from);
             const rt = outerRepr(graph, supers, orig.items, e.to);
@@ -427,6 +428,7 @@ fn pieceEdge(e: sg.Edge, id: sg.EdgeId, from: sg.NodeId, to: sg.NodeId) sg.Edge 
         .label = e.label,
         .stands_for = e.stands_for,
         .origin = e.declaredId(),
+        .share_key = e.share_key,
     };
 }
 

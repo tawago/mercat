@@ -13,7 +13,6 @@ const Candidate = ladder.Candidate;
 
 /// The graph's bundle permits, checked unless the graph is clustered.
 pub fn resolvePermits(aa: std.mem.Allocator, graph: sem_graph.SemGraph) !permits_mod.BuildResult {
-    if (graph.ink_sharing == .keyed and graph.clusters.len != 0) return error.UnsharedClustered;
     const result = try permits_mod.build(aa, graph, .joined);
     if (result.report.bundle_permits_skipped_clustered) return result;
     const validation = try permits_mod.validate(aa, graph, result.plan);
