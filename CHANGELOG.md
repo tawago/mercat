@@ -29,7 +29,9 @@ All notable changes to this project will be documented in this file.
   three to a row and wide diagrams were not drawn.
 - A class box shows its stereotypes (`«interface»`), its name, then its
   attributes and its operations, with a `├──┤` line between compartments.
-  Empty compartments take no room.
+  A class with no features is its name alone. A class with any feature shows
+  both compartments; an empty one is a blank row, so operations never pass
+  for attributes.
 - Feature lines keep their text as written (`+`, `-`, `#`, `~`, `$`, `*`) and
   are never wrapped; too wide clips with `»`. Long class names break at their
   spaces.

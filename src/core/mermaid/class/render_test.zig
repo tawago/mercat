@@ -73,6 +73,24 @@ test "a single class shows its stereotype, name, attributes and operations" {
     );
 }
 
+test "a class with operations only shows a blank attribute compartment above them" {
+    try expectDrawn(
+        \\classDiagram
+        \\    class Runner {
+        \\        +run() void
+        \\    }
+        \\    class Plain
+    , 80,
+        \\┌─────────────┐    ┌───────┐
+        \\│   Runner    │    │ Plain │
+        \\├─────────────┤    └───────┘
+        \\│             │
+        \\├─────────────┤
+        \\│ +run() void │
+        \\└─────────────┘
+    );
+}
+
 test "an inheritance fan draws one hollow triangle per child at the parent" {
     try expectDrawn(
         \\classDiagram
@@ -183,13 +201,20 @@ test "left-right: a port moves off the separator row at the east midpoint" {
         \\    direction LR
         \\    class Order {
         \\        +total int
+        \\        +pay()
+        \\        +ship()
+        \\        +close()
         \\    }
         \\    Order --> Invoice
     , 80,
         \\┌────────────┐
-        \\│   Order    │    ┌─────────┐
+        \\│   Order    │
+        \\├────────────┤
+        \\│ +total int │    ┌─────────┐
         \\├────────────┤ ┌─▶│ Invoice │
-        \\│ +total int ├─┘  └─────────┘
+        \\│ +pay()     ├─┘  └─────────┘
+        \\│ +ship()    │
+        \\│ +close()   │
         \\└────────────┘
     );
 }
@@ -232,6 +257,8 @@ test "wide, backticked and generic names" {
         \\│     顧客     │
         \\├──────────────┤
         \\│ +名前 String │
+        \\├──────────────┤
+        \\│              │
         \\└───────┬──────┘
         \\        │
         \\        ▼
@@ -258,6 +285,8 @@ test "a class name breaks at its spaces when the width is short" {
         \\│    Adjustment    │
         \\├──────────────────┤
         \\│ +x int           │
+        \\├──────────────────┤
+        \\│                  │
         \\└──────────────────┘
     );
 }
@@ -284,6 +313,8 @@ test "a feature wider than the width is clipped and reported, never broken" {
     , 30,
         \\┌────────────────────────────»
         \\│                     Bean   »
+        \\├────────────────────────────»
+        \\│                            »
         \\├────────────────────────────»
         \\│+setTransactionInterceptorCh»
         \\└────────────────────────────»
@@ -448,6 +479,8 @@ test "breaking a name and dropping the padding combine before any clip" {
         \\│         of the bank         │
         \\├─────────────────────────────┤
         \\│+String ownerNameOfTheAccount│
+        \\├─────────────────────────────┤
+        \\│                             │
         \\└─────────────────────────────┘
     );
     try expectChosen(source, 32, .TD);
@@ -470,13 +503,13 @@ test "the direction switches, then the padding drops, before any name is clipped
         \\│  «abstract»  │◁──────┐
         \\│    Shape     │       │
         \\├──────────────┤       │
-        \\│+area() double│◁────┐ │  ┌──────┐
-        \\│              │     │ └──┤Circle│
-        \\│              │◁──┐ │    └──────┘
+        \\│              │◁────┐ │  ┌──────┐
+        \\├──────────────┤     │ └──┤Circle│
+        \\│+area() double│     │    └──────┘
+        \\│              │◁──┐ │
         \\│              │   │ │
-        \\│              │◁┐ │ │
-        \\└──────────────┘ │ │ │    ┌──────┐
-        \\                 │ │ └────┤Square│
+        \\│              │◁┐ │ │    ┌──────┐
+        \\└──────────────┘ │ │ └────┤Square│
         \\                 │ │      └──────┘
         \\                 │ │
         \\                 │ │
@@ -511,6 +544,8 @@ test "a self loop the width would cut is left out, never the classes beside it" 
         \\│                      Node                      │
         \\├────────────────────────────────────────────────┤
         \\│ +String aVeryLongAttributeNameThatIsWideEnough │
+        \\├────────────────────────────────────────────────┤
+        \\│                                                │
         \\└──────────────────────┬─┬─┬─────────────────────┘
         \\                ┌──────┘ │ └──────┐
         \\                │        │        │

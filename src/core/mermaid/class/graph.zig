@@ -53,16 +53,17 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
 const Box = struct { label: []const u8, starts: []const u32 };
 
 /// The name compartment (stereotypes, then the name), then the attributes, then the operations;
-/// an empty compartment takes no line and no start.
+/// a class with any feature shows both feature compartments, an empty one as one blank line.
 pub fn compartments(arena: std.mem.Allocator, c: model.Class) !Box {
     var text: std.ArrayList(u8) = .empty;
     var starts: std.ArrayList(u32) = .empty;
     var lines: u32 = 0;
     for (c.stereotypes.items) |s| try appendLine(arena, &text, &lines, s);
     try appendLine(arena, &text, &lines, c.name);
+    if (c.attributes.items.len + c.operations.items.len == 0) return .{ .label = text.items, .starts = &.{} };
     for ([_][]const []const u8{ c.attributes.items, c.operations.items }) |part| {
-        if (part.len == 0) continue;
         try starts.append(arena, lines);
+        if (part.len == 0) try appendLine(arena, &text, &lines, "");
         for (part) |f| try appendLine(arena, &text, &lines, f);
     }
     return .{ .label = text.items, .starts = starts.items };

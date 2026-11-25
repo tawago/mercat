@@ -2,7 +2,7 @@ const std = @import("std");
 const parse = @import("parse.zig");
 const graph = @import("graph.zig");
 
-test "a class box joins its compartments and starts each non-empty one" {
+test "a class with any feature shows both feature compartments, an empty one blank" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -24,8 +24,8 @@ test "a class box joins its compartments and starts each non-empty one" {
     const g = try graph.build(a, &d);
     const want = [_]struct { []const u8, []const u32 }{
         .{ "«interface»\nFull\n+x int\n+run() void", &.{ 2, 3 } },
-        .{ "OnlyOps\n+run() void", &.{1} },
-        .{ "OnlyAttrs\n+x int", &.{1} },
+        .{ "OnlyOps\n\n+run() void", &.{ 1, 2 } },
+        .{ "OnlyAttrs\n+x int\n", &.{ 1, 2 } },
         .{ "Bare", &.{} },
     };
     for (g.nodes, want) |n, w| {
