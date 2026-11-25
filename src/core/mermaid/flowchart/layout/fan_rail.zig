@@ -13,6 +13,8 @@ pub const Built = struct {
     rail: sketch.Rail,
     stem: []sketch.Point,
     taps: []sketch.Tap,
+    plain_base: bool = false,
+    plain_leaves: bool = false,
 };
 
 pub const Peer = struct {
@@ -39,12 +41,20 @@ pub const Resolved = struct {
     pivot_port: ?sketch.Port = null,
     direction: fan_mod.Direction = .out,
     peers: []Peer,
+    /// The pivot's decoration keeps one plain stem cell before the junction.
+    plain_base: bool = false,
+    /// Every decorated tap keeps one plain cell between its mark and the rail.
+    plain_leaves: bool = false,
 };
 
 pub fn eligible(fan: fan_mod.Fan, graph: sg.SemGraph, bundles: pb.RealizedBundles) bool {
     if (bundles.memberships.len == 0 and fan.direction != .out) return false;
+    const keyed = graph.ink_sharing == .keyed;
+    var lane: ?u32 = null;
     for (fan.peers) |p| {
-        if (p.lane != fan.peers[0].lane) return false;
+        if (keyed and !p.shared) continue;
+        if ((lane orelse p.lane) != p.lane) return false;
+        lane = p.lane;
     }
     if (fan.rows != 1) return false;
     if (fan.peers.len < 2) return false;
@@ -109,6 +119,8 @@ pub fn resolve(
         .pivot_port = if (fan.direction == .out) first_ep.source else first_ep.target,
         .direction = fan.direction,
         .peers = peers,
+        .plain_base = graph.ink_sharing == .keyed and (if (fan.direction == .out) peers[0].edge.arrow_from else peers[0].edge.arrow_to) != .none,
+        .plain_leaves = graph.ink_sharing == .keyed,
     };
 }
 
@@ -144,7 +156,8 @@ pub fn build(
     const label_lift: i32 = @intCast(fan_mod.LABEL_RUN_EXTRA_ROWS);
     const off: i32 = if (labeled and !fan_in and anchor - 2 - label_lift - delta > obstacle)
         2 + label_lift
-    else if (anchor - 3 - delta > obstacle) 3 else 2;
+    else if (resolved.plain_leaves) plainOffset(resolved, anchor, obstacle, delta)
+    else if (anchor - 3 - delta > obstacle + @as(i32, if (resolved.plain_base and !fan_in) 2 else 0)) 3 else 2;
     const rail_y: i32 = anchor - off - delta;
 
     const stem = try a.alloc(sketch.Point, 2);
@@ -185,7 +198,27 @@ pub fn build(
         },
         .stem = stem,
         .taps = taps,
+        .plain_base = resolved.plain_base,
+        .plain_leaves = resolved.plain_leaves,
     };
+}
+
+/// The rail's distance from its anchor that leaves three cells to each decorated end, or the
+/// nearest one when no distance does.
+fn plainOffset(resolved: Resolved, anchor: i32, obstacle: i32, delta: i32) i32 {
+    const fan_in = resolved.direction == .in;
+    var leaves = false;
+    for (resolved.peers) |p| {
+        if (!p.long and (if (fan_in) p.edge.arrow_from else p.edge.arrow_to) != .none) leaves = true;
+    }
+    const pivot_room: i32 = if (resolved.plain_base) 3 else if (fan_in) 2 else 1;
+    const leaf_room: i32 = if (leaves) 3 else if (fan_in) 1 else 2;
+    const anchor_room = if (fan_in) pivot_room else leaf_room;
+    const obstacle_room = if (fan_in) leaf_room else pivot_room;
+    for ([_]i32{ 3, 2, 4, 5 }) |off| {
+        if (off + delta >= anchor_room and anchor - off - delta - obstacle >= obstacle_room) return off;
+    }
+    return if (anchor - 3 - delta > obstacle) 3 else 2;
 }
 
 pub fn blocked(
@@ -193,6 +226,10 @@ pub fn blocked(
     pivot_id: sketch.NodeId,
     placements: []const sketch.NodePlacement,
 ) bool {
+    if (built.plain_base and @abs(built.rail.stem[1].y - built.rail.stem[0].y) < 3) return true;
+    if (built.plain_leaves) for (built.taps) |tap| {
+        if (!tap.continues and tap.arrow != .none and @abs(tap.landing.y - tap.at.y) < 3) return true;
+    };
     const stem_x = built.rail.stem[0].x;
     const fan_in = built.rail.role == .fan_in_dropper or built.rail.role == .fan_in_rail;
     const stem_lo = if (fan_in) @min(built.rail.stem[0].y, built.rail.stem[1].y) + 1 else built.rail.stem[0].y + 1;

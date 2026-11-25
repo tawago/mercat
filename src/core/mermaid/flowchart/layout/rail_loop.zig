@@ -65,7 +65,7 @@ const Loop = struct {
         var pending: std.ArrayListUnmanaged(Pending) = .empty;
         for (fans) |f| {
             const resolved = (try fan_rail.resolve(self.a, self.graph.direction, f, self.graph, self.placements, self.geom, self.bundles, self.ports)) orelse continue;
-            const row = self.rows.rowOfFan(f.pivot_idx, f.direction) orelse 0;
+            const row = self.rows.rowOfFan(f.pivot_idx, f.direction, f.share_key) orelse 0;
             try pending.append(self.a, .{ .lane = @intCast(@max(row, 0)), .resolved = resolved });
         }
         return pending.toOwnedSlice(self.a);

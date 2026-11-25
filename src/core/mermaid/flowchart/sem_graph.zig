@@ -57,6 +57,8 @@ pub const Edge = struct {
     stands_for: StandsFor = .arrow_free,
     crossings: u32 = 0,
     origin: EdgeId = SENTINEL,
+    /// Edges share ink only with edges of the same key; null never shares.
+    share_key: ?u8 = 0,
 
     pub fn declaredId(self: Edge) EdgeId {
         return if (self.origin == SENTINEL) self.id else self.origin;

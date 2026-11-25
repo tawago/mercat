@@ -86,8 +86,8 @@ pub const ArrowKind = enum {
 
 pub fn directional(end: ArrowKind) bool {
     return switch (end) {
-        .open, .filled => true,
-        .none, .circle, .cross, .diamond_filled, .diamond_hollow => false,
+        .open, .filled, .diamond_filled, .diamond_hollow => true,
+        .none, .circle, .cross => false,
     };
 }
 
@@ -123,7 +123,9 @@ pub const EdgeKind = enum {
 
 pub const BridgeBuild = enum { plain, dodged, railed };
 
-pub const InkSharing = enum { licensed, none };
+/// Licensed: every edge may share ink under the licences. Keyed: only edges of one share key may,
+/// and the sharing that needs no key (back-edge trunks, railed bridges, packing) stays off.
+pub const InkSharing = enum { licensed, keyed };
 
 /// How the width ladder is walked: every rung scored together, or one step after another, each
 /// step kept on top of the ones before it and taken only when none before it fits.

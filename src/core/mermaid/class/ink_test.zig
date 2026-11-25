@@ -170,3 +170,42 @@ test "a relation never runs down another class's border" {
     ;
     for ([_]sem_graph.Direction{ .TD, .BT }) |d| for ([_]u32{ 60, 90, 120 }) |w| try expectHonestInk(source, d, w);
 }
+
+test "the trees of a wide hierarchy never meet each other's ink" {
+    const source =
+        \\classDiagram
+        \\    Machine <|-- Van
+        \\    Machine <|-- Lorry
+        \\    Machine <|-- Locomotive
+        \\    Machine <|-- Cab
+        \\    Machine <|-- Rowboat
+        \\    Machine <|-- Skiboat
+        \\    Van *-- Boiler
+        \\    Lorry *-- Boiler
+        \\    Cab *-- Boiler
+        \\    Locomotive *-- Boiler
+        \\    Machine o-- Pilot
+    ;
+    for ([_]sem_graph.Direction{ .TD, .BT, .LR, .RL }) |d| for ([_]u32{ 40, 60, 120 }) |w| try expectHonestInk(source, d, w);
+}
+
+test "two realizations of one interface keep apart beside a sideways port" {
+    const source =
+        \\classDiagram
+        \\    class Store~T~ {
+        \\        <<interface>>
+        \\        +find(id) T
+        \\        +save(T item) void
+        \\    }
+        \\    class UserStore {
+        \\        +find(id) User
+        \\        +save(User item) void
+        \\    }
+        \\    class OrderStore
+        \\    Store~T~ <|.. UserStore
+        \\    Store~T~ <|.. OrderStore
+        \\    UserStore ..> Database : uses
+        \\    OrderStore ..> Database : uses
+    ;
+    for ([_]sem_graph.Direction{ .TD, .BT, .LR, .RL }) |d| for ([_]u32{ 40, 60, 120 }) |w| try expectHonestInk(source, d, w);
+}

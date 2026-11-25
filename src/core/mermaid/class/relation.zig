@@ -89,3 +89,36 @@ fn arrow(m: Mark) prim.ArrowKind {
         .circle => .circle,
     };
 }
+
+/// The kind a relation asserts; null for a two-way form or a decoration its line does not take.
+pub fn kindOf(r: model.Relation) ?model.RelationKind {
+    if (r.left_mark != .none and r.right_mark != .none) return null;
+    const mark = if (r.left_mark != .none) r.left_mark else r.right_mark;
+    return switch (r.line) {
+        .solid => switch (mark) {
+            .triangle => .generalization,
+            .diamond_filled => .composition,
+            .diamond_hollow => .aggregation,
+            .arrow => .association,
+            .none => .link,
+            .circle => .lollipop,
+        },
+        .dashed => switch (mark) {
+            .triangle => .realization,
+            .arrow => .dependency,
+            .none => .dashed_link,
+            .diamond_filled, .diamond_hollow, .circle => null,
+        },
+    };
+}
+
+/// The key a relation shares ink under: one per kind that may share, null when it has a label or
+/// an end label, or its kind never shares.
+pub fn shareKey(r: model.Relation) ?u8 {
+    if (r.label != null or r.left_multiplicity != null or r.right_multiplicity != null) return null;
+    const kind = kindOf(r) orelse return null;
+    return switch (kind) {
+        .generalization, .realization, .composition, .aggregation, .association, .link => @intFromEnum(kind) + 1,
+        .dependency, .dashed_link, .lollipop => null,
+    };
+}

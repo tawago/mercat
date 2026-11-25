@@ -37,10 +37,19 @@ All notable changes to this project will be documented in this file.
   spaces.
 - `Box~T~` shows as `Box<T>`, also inside features. Backticked names and
   `class A["label"]` work.
-- Each relation is its own line, solid or dashed, with its own end mark:
+- Each relation is drawn solid or dashed, with its own end mark:
   `△` for inheritance and realization, `◆` composition, `◇` aggregation,
   an arrowhead for association and dependency, `○` lollipop. Two-way forms such as
   `<|--|>` and `*--*` mark both ends. Relation labels are drawn.
+- Relations of one kind at one class share one tree: three subclasses meet
+  their parent under a single `△`, parts under a single `◆` or `◇`, and
+  plain associations and links join the same way; each kind at a class gets
+  a tree of its own. Every mark on a tree keeps one plain line cell before
+  the tree turns or branches. Two classes related to each other never hang
+  on one tree, a tree never leaves its namespace, and a tree that would cross
+  another tree, or itself, is drawn as separate lines. A relation with a label or a
+  multiplicity, a dependency (`..>`), a dashed link (`..`) and a note's line
+  always keep a line of their own, and different kinds never share.
 - The parent or the whole is drawn first: above in `TD`, or to the left
   when the diagram is turned sideways to fit its labels. `direction` is
   followed.

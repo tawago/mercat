@@ -62,6 +62,19 @@ pub fn layout(
     const a = arena.allocator();
 
     var result = try buildSketch(a, layout_graph, lg, opts, use_bt_mirror);
+    if (layout_graph.ink_sharing == .keyed and layout_graph.direction == .TD) {
+        var keyed = layout_graph;
+        for (0..4) |_| {
+            const stray = try railless(a, result);
+            if (stray.len == 0) break;
+            const edges = try a.dupe(sg.Edge, keyed.edges);
+            for (edges) |*e| if (std.mem.indexOfScalar(sg.EdgeId, stray, e.id) != null) {
+                e.share_key = null;
+            };
+            keyed.edges = edges;
+            result = try buildSketch(a, keyed, lg, opts, use_bt_mirror);
+        }
+    }
     if (use_bt_mirror) result = try mirror.vertical(a, result, .BT);
     return result;
 }
@@ -140,7 +153,7 @@ fn buildSketch(
     const rail_lever = (opts.spacing_scale > 0) and
         (graph.direction == .TD) and !opts.is_direction_rotated;
     var bbox = bounds.computeBbox(placements, edges_out, edges_result.polylines, edges_result.rails, rail_lever, opts.max_width);
-    if (graph.ink_sharing == .none and dropCutLoops(edges_out, placements, bbox, opts.max_width))
+    if (graph.ink_sharing == .keyed and dropCutLoops(edges_out, placements, bbox, opts.max_width))
         bbox = bounds.computeBbox(placements, edges_out, edges_result.polylines, edges_result.rails, rail_lever, opts.max_width);
     var diagnostics: std.ArrayListUnmanaged(sketch.Diagnostic) = .empty;
     if (bbox.w > opts.max_width) {
@@ -173,6 +186,21 @@ fn buildSketch(
         .diagnostics = try diagnostics.toOwnedSlice(a),
         .budget = .{ .max_width = opts.max_width, .rung = opts.rung },
     };
+}
+
+/// The members of selected bundles that no drawn rail carries: in a keyed graph they are drawn
+/// again as strokes of their own.
+fn railless(a: std.mem.Allocator, s: sketch.Sketch) error{OutOfMemory}![]const sg.EdgeId {
+    var out: std.ArrayListUnmanaged(sg.EdgeId) = .empty;
+    for (s.sharing.realized.selected_bundles) |sel| for (sel.members) |m| {
+        if (std.mem.indexOfScalar(sg.EdgeId, s.sharing.realized.discharged, m) != null) continue;
+        var carried = false;
+        for (s.rails) |rail| for (rail.taps) |t| {
+            carried = carried or t.edge == m;
+        };
+        if (!carried) try out.append(a, m);
+    };
+    return out.toOwnedSlice(a);
 }
 
 /// Leaves undrawn every self loop that rises above the top row where the width would cut it; true when one was.

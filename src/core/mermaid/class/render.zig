@@ -59,4 +59,5 @@ test {
     _ = @import("graph_test.zig");
     _ = @import("render_test.zig");
     _ = @import("ink_test.zig");
+    _ = @import("share_test.zig");
 }

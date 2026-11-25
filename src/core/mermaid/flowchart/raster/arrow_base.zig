@@ -1,12 +1,32 @@
 const std = @import("std");
 const lattice = @import("../lattice.zig");
 const geo = @import("geometry.zig");
+const sharing_mod = @import("../base/sharing.zig");
+const ledger = @import("../base/ledger.zig");
 
 pub const ArrowBaseCounts = struct {
     violations: u32 = 0,
     lateral_arms: u32 = 0,
     crossed_base: u32 = 0,
+    /// Heads of edges that share ink whose base is not one straight cell of their own axis.
+    bent_shared: u32 = 0,
+    bent_edge: ?lattice.EdgeId = null,
 };
+
+fn shares(sharing: sharing_mod.Sharing, edge: lattice.EdgeId) bool {
+    for (sharing.bundles) |b| if (ledger.containsEdge(b.members, edge)) return true;
+    for (sharing.realized.selected_bundles) |sel| if (ledger.containsEdge(sel.members, edge)) return true;
+    return false;
+}
+
+fn straightAlong(cell: *const lattice.Cell, tip: lattice.Dir4) bool {
+    if (cell.occupant != .edge_segment) return false;
+    const m = cell.neighbours;
+    return switch (tip) {
+        .north, .south => m.n and m.s and !m.e and !m.w,
+        .east, .west => m.e and m.w and !m.n and !m.s,
+    };
+}
 
 fn baseCoord(x: u32, y: u32, tip: lattice.Dir4, w: u32, h: u32) ?struct { x: u32, y: u32 } {
     return switch (tip) {
@@ -35,6 +55,10 @@ fn isCrossing(cell: *const lattice.Cell) bool {
 }
 
 pub fn validate(lat: *const lattice.Lattice) ArrowBaseCounts {
+    return validateShared(lat, .{});
+}
+
+pub fn validateShared(lat: *const lattice.Lattice, sharing: sharing_mod.Sharing) ArrowBaseCounts {
     var counts: ArrowBaseCounts = .{};
     if (lat.width == 0 or lat.height == 0) return counts;
 
@@ -43,10 +67,11 @@ pub fn validate(lat: *const lattice.Lattice) ArrowBaseCounts {
         var x: u32 = 0;
         while (x < lat.width) : (x += 1) {
             const cell = lat.atConst(x, y);
-            const tip = switch (cell.occupant) {
-                .arrowhead => |a| a.dir,
+            const head = switch (cell.occupant) {
+                .arrowhead => |a| a,
                 else => continue,
             };
+            const tip = head.dir;
             counts.lateral_arms += @popCount(geo.lateralArms(tip, cell.neighbours).toMask());
             const bc = baseCoord(x, y, tip, lat.width, lat.height) orelse {
                 counts.violations += 1;
@@ -55,6 +80,10 @@ pub fn validate(lat: *const lattice.Lattice) ArrowBaseCounts {
             const base = lat.atConst(bc.x, bc.y);
             if (!baseFeedsArrow(base, tip)) counts.violations += 1;
             if (isCrossing(base)) counts.crossed_base += 1;
+            if (!straightAlong(base, tip) and shares(sharing, head.edge)) {
+                counts.bent_shared += 1;
+                if (counts.bent_edge == null) counts.bent_edge = head.edge;
+            }
         }
     }
     return counts;

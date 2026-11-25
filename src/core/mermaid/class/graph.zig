@@ -1,6 +1,6 @@
 //! Diagram → SemGraph: one box per class, its compartments as label lines, one edge per
 //! relation, then one rounded box per note joined to its class by a dashed undecorated anchor;
-//! drawn unshared.
+//! relations of one kind share ink.
 
 const std = @import("std");
 const flowchart = @import("../flowchart/entry.zig");
@@ -8,6 +8,14 @@ const model = @import("model.zig");
 const relation = @import("relation.zig");
 
 const sg = flowchart.sem_graph;
+
+/// Both classes sit in the same innermost namespace, or in none.
+fn sameNamespace(d: *const model.Diagram, x: usize, y: usize) bool {
+    const a = d.classes.items[x].namespace;
+    const b = d.classes.items[y].namespace;
+    if (a == null or b == null) return a == null and b == null;
+    return std.mem.eql(u8, a.?, b.?);
+}
 
 pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
     const nodes = try arena.alloc(sg.Node, d.classes.items.len + d.notes.items.len);
@@ -50,6 +58,7 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
             .arrow_from = ends.arrow_from,
             .arrow_to = ends.arrow_to,
             .label = r.label,
+            .share_key = if (sameNamespace(d, left, right)) relation.shareKey(r) else null,
         };
     }
     var next = d.relations.items.len;
@@ -63,6 +72,7 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
             .arrow_from = .none,
             .arrow_to = .none,
             .label = null,
+            .share_key = null,
         };
         next += 1;
     }
@@ -72,7 +82,7 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
         .edges = edges,
         .clusters = &.{},
         .classes = &.{},
-        .ink_sharing = .none,
+        .ink_sharing = .keyed,
         .degradation = .in_order,
         .arena = null,
     };

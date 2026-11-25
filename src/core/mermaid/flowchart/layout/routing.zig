@@ -268,9 +268,9 @@ fn buildEdgesOrdered(
             const loop: self_loops.SelfLoop = if (bundles.memberships.len == 0)
                 try self_loops.selfLoop(a, graph.direction, node_p, placements)
             else
-                try selfLoop(a, graph.direction, orig, node_p, allocated_ports.forEdge(orig.id) orelse unreachable, out.items, bar_views, placements, allocated_ports.edges, bundles, graph.ink_sharing == .none);
+                try selfLoop(a, graph.direction, orig, node_p, allocated_ports.forEdge(orig.id) orelse unreachable, out.items, bar_views, placements, allocated_ports.edges, bundles, graph.ink_sharing == .keyed);
             const flipped = if (loop.polyline.len > 0 and back_edges.selfLoopFlips(graph, lg, orig.from)) try self_loops.mirrored(a, graph.direction, node_p, loop) else loop;
-            const sl = if (graph.ink_sharing == .none and route_clearance.loopTouchesForeignNode(flipped.polyline, placements, orig.from)) loop else flipped;
+            const sl = if (graph.ink_sharing == .keyed and route_clearance.loopTouchesForeignNode(flipped.polyline, placements, orig.from)) loop else flipped;
             try out.append(a, .{
                 .id = orig.id,
                 .from = orig.from,
@@ -301,7 +301,7 @@ fn buildEdgesOrdered(
             const spread = back_edges.endPortsOf(back_ports, orig.id).?;
             const port_from = if (bundles.memberships.len == 0) spread.from else ep.source;
             const port_to = if (bundles.memberships.len == 0) spread.to else ep.target;
-            const poly = try back_edges.backEdgePolylineAt(a, graph.direction, src_p, dst_p, port_from, port_to, rail, guarded, upper, graph.ink_sharing == .none);
+            const poly = try back_edges.backEdgePolylineAt(a, graph.direction, src_p, dst_p, port_from, port_to, rail, guarded, upper, graph.ink_sharing == .keyed);
             _ = rp.ensureBaseStub(poly, placements, orig.from, orig.to);
             try out.append(a, .{
                 .id = orig.id,
@@ -336,7 +336,7 @@ fn buildEdgesOrdered(
         const eff_port_from = ep.source;
         const eff_port_to = ep.target;
 
-        const lanes: rp.Lanes = .{ .entry = rows.laneOfEdge(orig.id, .entry), .exit = rows.laneOfEdge(orig.id, .exit) };
+        const lanes: rp.Lanes = .{ .entry = rows.laneOfEdge(orig.id, .entry), .exit = rows.laneOfEdge(orig.id, .exit) + treeWall(graph, lg, placements, bundles, orig, eff_to_p, eff_port_to.side) };
         var ladder = LaneLadder{ .planned = lanes.exit, .lane = lanes.exit };
         const straight = rp.Straight.forEdge(orig);
         var poly: []sketch.Point = undefined;
@@ -384,6 +384,37 @@ fn buildEdgesOrdered(
         .bundles = try fan_mod.coSets(a, fans),
         .claims = rail_claims,
     };
+}
+
+/// How far a tree member's target box stands back from its layer's wall on the arriving side, so
+/// every member of one tree turns on one trunk line.
+fn treeWall(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, placements: []const sketch.NodePlacement, bundles: ledger.RealizedBundles, edge: sg.Edge, to_p: sketch.NodePlacement, side: sketch.Dir4) u32 {
+    if (graph.ink_sharing != .keyed or !selectedAnywhere(bundles, edge.id)) return 0;
+    const ti = lg.real_index.get(edge.to) orelse return 0;
+    for (lg.layers) |layer| {
+        if (std.mem.indexOfScalar(u32, layer, ti) == null) continue;
+        var back: i32 = 0;
+        for (layer) |ni| switch (lg.nodes[ni]) {
+            .real => |id| {
+                const r = findPlacement(placements, id).rect;
+                const t = to_p.rect;
+                back = @max(back, switch (side) {
+                    .east => r.right() - t.right(),
+                    .west => t.x - r.x,
+                    .south => r.bottom() - t.bottom(),
+                    .north => t.y - r.y,
+                });
+            },
+            .virtual => {},
+        };
+        return @intCast(back);
+    }
+    return 0;
+}
+
+fn selectedAnywhere(bundles: ledger.RealizedBundles, edge: sg.EdgeId) bool {
+    for (bundles.selected_bundles) |sel| if (ledger.containsEdge(sel.members, edge)) return true;
+    return false;
 }
 
 fn dodgeRow(rows: gap_rows.Ledger, lg: sugiyama.LayeredGraph, geom: []const NodeGeom, edge: sg.Edge) ?i32 {

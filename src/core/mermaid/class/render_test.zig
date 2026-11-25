@@ -91,7 +91,7 @@ test "a class with operations only shows a blank attribute compartment above the
     );
 }
 
-test "an inheritance fan draws one hollow triangle per child at the parent" {
+test "an inheritance fan meets its parent under one hollow triangle" {
     try expectDrawn(
         \\classDiagram
         \\    Shape <|-- Circle
@@ -101,11 +101,9 @@ test "an inheritance fan draws one hollow triangle per child at the parent" {
         \\              ┌───────┐
         \\              │ Shape │
         \\              └───────┘
-        \\                △ △ △
-        \\                │ │ └───────────┐
-        \\                │ │             │
-        \\     ┌──────────┘ └┐            │
-        \\     │             │            │
+        \\                  △
+        \\                  │
+        \\     ┌────────────┴┬────────────┐
         \\     │             │            │
         \\┌────┴───┐    ┌────┴───┐    ┌───┴──┐
         \\│ Circle │    │ Square │    │ Star │
@@ -437,18 +435,18 @@ test "a direction is kept while its drawing has no illegal ink, even with crossi
         \\    Pet <|-- Cat
     ;
     try expectDrawn(top_down, 120,
-        \\┌────────┐    ┌─────┐
-        \\│ Animal │    │ Pet │
-        \\└────────┘    └─────┘
-        \\    △ △         △ △
-        \\    │ │┌────────┘ │
-        \\    │ └─────────┐ │
-        \\    └┐ │        │ │
-        \\     │ │        │ │
-        \\     │ │        │ │
-        \\   ┌─┴─┴─┐    ┌─┴─┴─┐
-        \\   │ Dog │    │ Cat │
-        \\   └─────┘    └─────┘
+        \\  ┌────────┐    ┌─────┐
+        \\  │ Animal │    │ Pet │
+        \\  └────────┘    └─────┘
+        \\      △ △         △ △
+        \\      │ │         │ │
+        \\┌─────│─┘         │ │
+        \\│     └─┬─────────┘ │
+        \\│       │           │
+        \\└───────│─────────┐ │
+        \\     ┌──┴──┐    ┌─┴─┴─┐
+        \\     │ Dog │    │ Cat │
+        \\     └─────┘    └─────┘
     );
     try expectChosen(top_down, 120, .TD);
     const four_heads =
@@ -459,31 +457,39 @@ test "a direction is kept while its drawing has no illegal ink, even with crossi
         \\    B --> D
     ;
     try expectDrawn(four_heads, 120,
-        \\┌───┐
-        \\│ A ├──┐
-        \\│   │  │
-        \\│   ├─┐│  ┌───┐
-        \\└───┘ │└─▶│ C │
-        \\      │   │   │
-        \\      │┌─▶│   │
-        \\┌───┐ ││  └───┘
-        \\│ B ├─│┘
-        \\│   │ │
-        \\│   ├┐│   ┌───┐
-        \\└───┘│└──▶│ D │
-        \\     │    │   │
-        \\     └───▶│   │
-        \\          └───┘
+        \\┌───┐    ┌───┐
+        \\│ A │    │ B │
+        \\└┬─┬┘    └┬─┬┘
+        \\ │ │      │ │
+        \\ └┬───────┘ │
+        \\  │└──────┐ │
+        \\  ▼       ▼ ▼
+        \\┌───┐    ┌───┐
+        \\│ C │    │ D │
+        \\└───┘    └───┘
     );
-    try expectChosen(four_heads, 120, .LR);
-    try expectChosen(
+    try expectChosen(four_heads, 120, .TD);
+    const right_left =
         \\classDiagram
         \\    direction RL
         \\    A --> C
         \\    A --> D
         \\    B --> C
         \\    B --> D
-    , 120, .TD);
+    ;
+    try expectDrawn(right_left, 120,
+        \\┌───┐    ┌───┐
+        \\│ C │◀─┬─┤ A │
+        \\└───┘  │ │   │
+        \\┌───┐  │┌┤   │
+        \\│ D │◀──┤└───┘
+        \\└───┘  ││┌───┐
+        \\       └─┤ B │
+        \\        ││   │
+        \\        └┤   │
+        \\         └───┘
+    );
+    try expectChosen(right_left, 120, .RL);
 }
 
 test "breaking a name and dropping the padding combine before any clip" {
@@ -518,31 +524,30 @@ test "the direction switches, then the padding drops, before any name is clipped
         \\        +area() double
         \\    }
     ;
-    try expectDrawn(source, 38,
+    try expectDrawn(source, 32,
         \\┌──────────────┐
-        \\│  «abstract»  │◁──────┐
-        \\│    Shape     │       │
-        \\├──────────────┤       │
-        \\│              │◁────┐ │  ┌──────┐
-        \\├──────────────┤     │ └──┤Circle│
-        \\│+area() double│     │    └──────┘
-        \\│              │◁──┐ │
-        \\│              │   │ │
-        \\│              │◁┐ │ │    ┌──────┐
-        \\└──────────────┘ │ │ └────┤Square│
-        \\                 │ │      └──────┘
-        \\                 │ │
-        \\                 │ │
-        \\                 │ │      ┌────────┐
-        \\                 │ └──────┤Triangle│
-        \\                 │        └────────┘
-        \\                 │
-        \\                 │
-        \\                 │        ┌───────┐
-        \\                 └────────┤Hexagon│
-        \\                          └───────┘
+        \\│  «abstract»  │
+        \\│    Shape     │
+        \\├──────────────┤     ┌──────┐
+        \\│              │◁─┬──┤Circle│
+        \\├──────────────┤  │  └──────┘
+        \\│+area() double│  │
+        \\└──────────────┘  │
+        \\                  │  ┌──────┐
+        \\                  ├──┤Square│
+        \\                  │  └──────┘
+        \\                  │
+        \\                  │
+        \\                  │  ┌────────┐
+        \\                  ├──┤Triangle│
+        \\                  │  └────────┘
+        \\                  │
+        \\                  │
+        \\                  │  ┌───────┐
+        \\                  └──┤Hexagon│
+        \\                     └───────┘
     );
-    try expectChosen(source, 38, .LR);
+    try expectChosen(source, 32, .LR);
 }
 
 test "a self loop the width would cut is left out, never the classes beside it" {
@@ -566,8 +571,8 @@ test "a self loop the width would cut is left out, never the classes beside it" 
         \\│ +String aVeryLongAttributeNameThatIsWideEnough │
         \\├────────────────────────────────────────────────┤
         \\│                                                │
-        \\└──────────────────────┬─┬─┬─────────────────────┘
-        \\                ┌──────┘ │ └──────┐
+        \\└────────────────────────┬───────────────────────┘
+        \\                ┌────────┼────────┐
         \\                │        │        │
         \\                ▼        ▼        ▼
         \\              ┌───┐    ┌───┐    ┌───┐

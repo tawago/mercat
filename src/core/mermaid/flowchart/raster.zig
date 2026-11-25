@@ -71,7 +71,7 @@ pub fn rasterize(
         .labels_displaced = label_plan.displaced(),
         .label_plan = label_plan,
         .crossings = edge_report.crossings,
-        .arrow_base = arrow_base_r.validate(&lat),
+        .arrow_base = arrow_base_r.validateShared(&lat, s.sharing),
     };
 }
 

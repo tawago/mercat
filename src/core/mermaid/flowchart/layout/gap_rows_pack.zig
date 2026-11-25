@@ -21,7 +21,7 @@ pub const Kind = enum {
     }
 };
 pub const End = enum { entry, exit };
-pub const FanKey = struct { pivot_idx: u32, direction: fan_mod.Direction };
+pub const FanKey = struct { pivot_idx: u32, direction: fan_mod.Direction, share_key: ?u8 = 0 };
 
 pub const Claim = struct {
     gap: u32,
@@ -77,9 +77,9 @@ pub const Ledger = struct {
         return gapSpacingNeeded(g.rows_used, g.base_used) -| g.base;
     }
 
-    pub fn rowOfFan(self: Ledger, pivot_idx: u32, direction: fan_mod.Direction) ?i32 {
+    pub fn rowOfFan(self: Ledger, pivot_idx: u32, direction: fan_mod.Direction, share_key: ?u8) ?i32 {
         for (self.claims) |c| for (c.fans) |k| {
-            if (k.pivot_idx == pivot_idx and k.direction == direction) return c.row;
+            if (k.pivot_idx == pivot_idx and k.direction == direction and k.share_key == share_key) return c.row;
         };
         return null;
     }

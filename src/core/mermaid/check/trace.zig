@@ -309,7 +309,10 @@ fn held(p: *const Part, x: usize, y: usize) bool {
 }
 
 fn directional(end: grid.End) bool {
-    return end == .filled or end == .open;
+    return switch (end) {
+        .filled, .open, .diamond_filled, .diamond_hollow => true,
+        .none, .circle, .cross => false,
+    };
 }
 
 /// Traces every ink component. `ends` names each terminal's box or frame;

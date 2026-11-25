@@ -13,7 +13,7 @@ const Candidate = ladder.Candidate;
 
 /// The graph's bundle permits, checked unless the graph is clustered.
 pub fn resolvePermits(aa: std.mem.Allocator, graph: sem_graph.SemGraph) !permits_mod.BuildResult {
-    if (graph.ink_sharing == .none and graph.clusters.len != 0) return error.UnsharedClustered;
+    if (graph.ink_sharing == .keyed and graph.clusters.len != 0) return error.UnsharedClustered;
     const result = try permits_mod.build(aa, graph, .joined);
     if (result.report.bundle_permits_skipped_clustered) return result;
     const validation = try permits_mod.validate(aa, graph, result.plan);
@@ -39,6 +39,96 @@ pub fn choose(
     const evals = try evaluateAll(aa, candidates, graph.direction, subgraph_edges);
     const i = if (graph.degradation == .in_order) pickInOrder(candidates, evals, graph.direction) else pick(candidates, evals);
     return .{ .cand = candidates[i], .report = evals[i].report };
+}
+
+pub const Settled = struct {
+    graph: sem_graph.SemGraph,
+    chosen: Chosen,
+};
+
+/// A keyed graph once no shared edge crosses a member of its own bundle, bends at its head's base
+/// or meets another rail: each such edge in turn loses its key and keeps its own line. When the
+/// shared drawing still holds more faulty ink than the unshared one, nothing shares.
+pub fn settle(
+    aa: std.mem.Allocator,
+    graph: sem_graph.SemGraph,
+    max_width: u32,
+    subgraph_edges: prim.SubgraphEdges,
+) !Settled {
+    const shared = try settleShared(aa, graph, max_width, subgraph_edges);
+    const edges = try aa.dupe(sem_graph.Edge, shared.graph.edges);
+    var keyed = false;
+    for (edges) |*e| {
+        keyed = keyed or e.share_key != null;
+        e.share_key = null;
+    }
+    if (!keyed) return shared;
+    var g = shared.graph;
+    g.edges = edges;
+    const permits = (try resolvePermits(aa, g)).plan;
+    const plain = try choose(aa, g, &permits, max_width, subgraph_edges);
+    if (faults(shared.chosen) > faults(plain)) return .{ .graph = g, .chosen = plain };
+    return shared;
+}
+
+fn faults(c: Chosen) u64 {
+    var unrouted: u64 = 0;
+    for (c.cand.sketch.edges) |e| unrouted += @intFromBool(!e.routed());
+    const r = c.report;
+    return unrouted + r.edge_cells_lost + r.heads_lost + r.crossings.foreign_junction_violation +
+        r.crossings.arrowhead_transit_violation + r.arrow_base.violations + r.arrow_base.lateral_arms + r.arrow_base.crossed_base;
+}
+
+fn settleShared(
+    aa: std.mem.Allocator,
+    graph: sem_graph.SemGraph,
+    max_width: u32,
+    subgraph_edges: prim.SubgraphEdges,
+) !Settled {
+    var g = graph;
+    var rounds: usize = 0;
+    while (true) : (rounds += 1) {
+        const permits = (try resolvePermits(aa, g)).plan;
+        const chosen = try choose(aa, g, &permits, max_width, subgraph_edges);
+        const done: Settled = .{ .graph = g, .chosen = chosen };
+        const one = chosen.report.crossings.crossing_edge orelse chosen.report.arrow_base.bent_edge;
+        const strays: []const ledger.EdgeId = if (one) |e| &.{e} else try metRail(aa, chosen.cand.sketch) orelse return done;
+        if (rounds >= g.edges.len) return done;
+        const edges = try aa.dupe(sem_graph.Edge, g.edges);
+        var changed = false;
+        for (edges) |*e| if (ledger.containsEdge(strays, e.id) and e.share_key != null) {
+            e.share_key = null;
+            changed = true;
+        };
+        if (!changed) return done;
+        g.edges = edges;
+    }
+}
+
+/// The members of the first rail whose ink meets an earlier rail's.
+fn metRail(aa: std.mem.Allocator, s: sketch_mod.Sketch) !?[]const ledger.EdgeId {
+    var owner: std.AutoHashMapUnmanaged(sketch_mod.Point, usize) = .empty;
+    for (s.rails, 0..) |rail, ri| {
+        var runs: std.ArrayListUnmanaged([2]sketch_mod.Point) = .empty;
+        for (rail.stem[0 .. rail.stem.len - 1], rail.stem[1..]) |a, b| try runs.append(aa, .{ a, b });
+        try runs.append(aa, rail.crossbar);
+        for (rail.taps) |t| try runs.append(aa, .{ t.at, t.landing });
+        for (runs.items) |run| {
+            const dx = std.math.sign(run[1].x - run[0].x);
+            const dy = std.math.sign(run[1].y - run[0].y);
+            var p = run[0];
+            while (true) : (p = .{ .x = p.x + dx, .y = p.y + dy }) {
+                const got = try owner.getOrPut(aa, p);
+                if (!got.found_existing) got.value_ptr.* = ri else if (got.value_ptr.* != ri) {
+                    const ids = try aa.alloc(ledger.EdgeId, rail.taps.len);
+                    for (rail.taps, ids) |t, *id| id.* = t.edge;
+                    return ids;
+                }
+                if (p.x == run[1].x and p.y == run[1].y) break;
+            }
+        }
+    }
+    return null;
 }
 
 /// Where `choose` finds its candidate in the list.
@@ -140,7 +230,7 @@ fn appendBridgeVariants(
     for (rungs) |rung| {
         const base = rawAt(list.items, rung);
         for ([2]ladder.Transform{ .bridge_dodged, .bridge_railed }) |transform| {
-            if (transform == .bridge_railed and graph.ink_sharing == .none) continue;
+            if (transform == .bridge_railed and graph.ink_sharing == .keyed) continue;
             const variant = try ladder.run(aa, graph, bundle_permits, max_width, rung, transform);
             if (sameEdgeGeometry(base, variant.sketch)) continue;
             try list.append(aa, variant);
@@ -190,7 +280,7 @@ pub fn packedCandidates(
     bundle_permits: *const ledger.BundlePermits,
     max_width: u32,
 ) ![]const Candidate {
-    if (graph.ink_sharing == .none or !ladder.Transform.motif_pack.appliesTo(graph.direction)) return &.{};
+    if (graph.ink_sharing == .keyed or !ladder.Transform.motif_pack.appliesTo(graph.direction)) return &.{};
     const tree = try motif_mod.decompose(aa, graph);
     const packed_graph = (try motif_mod.pack.transform(aa, graph, tree)) orelse return &.{};
 

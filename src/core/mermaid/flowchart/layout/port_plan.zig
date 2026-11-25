@@ -132,7 +132,7 @@ pub fn allocate(
             .target_ordinal = target.ordinal,
             .source_decorated = edge.arrow_from != .none,
             .target_decorated = edge.arrow_to != .none,
-            .unshared = graph.ink_sharing == .none,
+            .unshared = graph.ink_sharing == .keyed,
         };
     }
     return .{ .edges = edge_ports };

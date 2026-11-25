@@ -4,6 +4,7 @@ const select = @import("select.zig");
 const raster = @import("raster.zig");
 const sketch = @import("sketch.zig");
 const paint = @import("paint.zig");
+const BundlePermits = @import("base/ledger.zig").BundlePermits;
 
 pub const parse = @import("parse.zig").parse;
 
@@ -66,7 +67,7 @@ pub fn renderGraph(allocator: std.mem.Allocator, graph: sem_graph.SemGraph, opti
     };
     const bundle_permits = branch_result.plan;
 
-    const chosen = select.choose(aa, graph, &bundle_permits, options.max_width, options.subgraph_edges) catch |err| {
+    const chosen = chooseFor(aa, graph, &bundle_permits, options) catch |err| {
         std.log.warn("mermaid/entry: ladder failed: {s}", .{@errorName(err)});
         return fallback("", "v2 ladder error");
     };
@@ -97,6 +98,11 @@ pub fn renderGraph(allocator: std.mem.Allocator, graph: sem_graph.SemGraph, opti
         .fallback_reason = null,
         .clipped = clipped,
     };
+}
+
+fn chooseFor(aa: std.mem.Allocator, graph: sem_graph.SemGraph, bundle_permits: *const BundlePermits, options: RenderOptions) !select.Chosen {
+    if (graph.ink_sharing == .keyed) return (try select.settle(aa, graph, options.max_width, options.subgraph_edges)).chosen;
+    return select.choose(aa, graph, bundle_permits, options.max_width, options.subgraph_edges);
 }
 
 pub fn writeOmissions(w: *std.Io.Writer, graph: sem_graph.SemGraph, s: sketch.Sketch, plan: raster.LabelPlan) std.Io.Writer.Error!void {

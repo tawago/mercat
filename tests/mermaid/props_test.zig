@@ -233,7 +233,10 @@ fn liesUnshared(arena: std.mem.Allocator, seed: u64) !bool {
     const want = try parsed(arena, source) orelse return false;
     var graph = try flowchart.parse(arena, source);
     if (graph.clusters.len != 0) return false;
-    graph.ink_sharing = .none;
+    graph.ink_sharing = .keyed;
+    const edges = try arena.dupe(flowchart.sem_graph.Edge, graph.edges);
+    for (edges) |*e| e.share_key = null;
+    graph.edges = edges;
     var lied = false;
     for (widths) |w| {
         std.testing.log_level = .err;

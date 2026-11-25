@@ -124,7 +124,7 @@ pub fn fanClaims(
                 continue;
             }
             const keys = try a.alloc(FanKey, 1);
-            keys[0] = .{ .pivot_idx = f.pivot_idx, .direction = f.direction };
+            keys[0] = .{ .pivot_idx = f.pivot_idx, .direction = f.direction, .share_key = f.share_key };
             const base: u32 = if (!g.labeled or g.comb) 1 else if (f.direction == .in) 1 + fan_mod.LABEL_RUN_EXTRA_ROWS else fan_mod.LABEL_RUN_EXTRA_ROWS + @intFromBool(labelsCollide(g.taps.items, g.label_widths.items));
             try claims.append(a, .{
                 .gap = g.gap,
@@ -136,7 +136,7 @@ pub fn fanClaims(
                 .fans = if (g.private) &.{} else keys,
                 .stems = try g.stems.toOwnedSlice(a),
                 .taps = try g.taps.toOwnedSlice(a),
-                .fuse = if (!g.private and g.key == f.lane) f.lane else null,
+                .fuse = if (!g.private and g.key == f.lane and c.graph.ink_sharing != .keyed) f.lane else null,
                 .pin = if (g.comb) -1 else null,
             });
         }

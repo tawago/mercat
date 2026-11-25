@@ -53,17 +53,20 @@ pub fn detect(
             .virtual => continue,
         };
         const p_layer = node_layer[pivot];
-        if (try collectFanOut(a, graph, lg, node_layer, pivot, pivot_id, p_layer)) |peers| {
-            const found: Fan = .{
-                .direction = .out,
-                .pivot = pivot_id,
-                .pivot_idx = pivot,
-                .source_layer = p_layer,
-                .peers = peers,
-                .labeled = anyPeerLabeled(graph, peers),
-            };
-            assertPivotConsistency(found, lg);
-            try fans.append(a, found);
+        if (try collectFanOut(a, graph, lg, node_layer, pivot, pivot_id, p_layer)) |all| {
+            for (try byKey(a, graph, .out, pivot_id, all)) |part| {
+                const found: Fan = .{
+                    .direction = .out,
+                    .pivot = pivot_id,
+                    .pivot_idx = pivot,
+                    .source_layer = p_layer,
+                    .peers = part.peers,
+                    .labeled = anyPeerLabeled(graph, part.peers),
+                    .share_key = part.key,
+                };
+                assertPivotConsistency(found, lg);
+                try fans.append(a, found);
+            }
         }
     }
     pivot = 0;
@@ -74,21 +77,63 @@ pub fn detect(
         };
         const p_layer = node_layer[pivot];
         if (p_layer == 0) continue;
-        if (try collectFanIn(a, graph, lg, node_layer, pivot, pivot_id, p_layer - 1)) |peers| {
-            const found: Fan = .{
-                .direction = .in,
-                .pivot = pivot_id,
-                .pivot_idx = pivot,
-                .source_layer = p_layer - 1,
-                .peers = peers,
-                .labeled = anyPeerLabeled(graph, peers),
-            };
-            assertPivotConsistency(found, lg);
-            try fans.append(a, found);
+        if (try collectFanIn(a, graph, lg, node_layer, pivot, pivot_id, p_layer - 1)) |all| {
+            for (try byKey(a, graph, .in, pivot_id, all)) |part| {
+                const found: Fan = .{
+                    .direction = .in,
+                    .pivot = pivot_id,
+                    .pivot_idx = pivot,
+                    .source_layer = p_layer - 1,
+                    .peers = part.peers,
+                    .labeled = anyPeerLabeled(graph, part.peers),
+                    .share_key = part.key,
+                };
+                assertPivotConsistency(found, lg);
+                try fans.append(a, found);
+            }
         }
     }
 
     return try fans.toOwnedSlice(a);
+}
+
+const Part = struct { key: ?u8, peers: []FanEdge };
+
+/// The fans at one pivot end: one, or in a keyed graph one per share key whose relations form a
+/// rail, the first also holding every peer no rail takes, in the pivot's peer order.
+fn byKey(a: std.mem.Allocator, graph: sg.SemGraph, direction: ledger.BundleDirection, pivot: sg.NodeId, all: []FanEdge) error{OutOfMemory}![]const Part {
+    if (graph.ink_sharing != .keyed) {
+        const one = try a.alloc(Part, 1);
+        one[0] = .{ .key = 0, .peers = all };
+        return one;
+    }
+    const part_of = try a.alloc(?usize, all.len);
+    @memset(part_of, null);
+    var keys: std.ArrayListUnmanaged(?u8) = .empty;
+    for (all) |p| {
+        const k = graph.edgeById(p.edge_id).?.share_key orelse continue;
+        if (std.mem.indexOfScalar(?u8, keys.items, k) != null) continue;
+        var ids: std.ArrayListUnmanaged(ledger.EdgeId) = .empty;
+        for (all) |q| if (graph.edgeById(q.edge_id).?.share_key == k) try ids.append(a, q.edge_id);
+        const shared = try permits.prepareRailMembers(a, graph, direction, pivot, ids.items);
+        if (shared.len < 2) continue;
+        for (all, part_of) |q, *at| if (ledger.containsEdge(shared, q.edge_id)) {
+            at.* = keys.items.len;
+        };
+        try keys.append(a, k);
+    }
+    if (keys.items.len == 0) try keys.append(a, null);
+    const parts = try a.alloc(Part, keys.items.len);
+    for (parts, keys.items, 0..) |*part, k, pi| {
+        var peers: std.ArrayListUnmanaged(FanEdge) = .empty;
+        for (all, part_of) |p, at| if (at == pi or (pi == 0 and at == null)) {
+            var q = p;
+            q.shared = at != null;
+            try peers.append(a, q);
+        };
+        part.* = .{ .key = k, .peers = peers.items };
+    }
+    return parts;
 }
 
 fn assertPivotConsistency(f: Fan, lg: sugiyama.LayeredGraph) void {

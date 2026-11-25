@@ -16,6 +16,9 @@ pub fn bundleCellAt(x: u32, y: u32) bundle_mod.BundleCell {
 pub const CrossingCounts = struct {
     foreign_junction_violation: u32 = 0,
     arrowhead_transit_violation: u32 = 0,
+    /// Two edges of one bundle crossing straight through each other.
+    member_crossing: u32 = 0,
+    crossing_edge: ?EdgeId = null,
 };
 
 pub const Ctx = struct {
@@ -31,7 +34,13 @@ pub const Ctx = struct {
         incoming_mask: lattice.Neighbours,
         at: bundle_mod.BundleCell,
     ) bool {
-        if (self.sharing.sameBundle(existing_edge, incoming_edge, at)) return false;
+        if (self.sharing.sameBundle(existing_edge, incoming_edge, at)) {
+            if (existing_edge != incoming_edge and isLegalCrossing(existing_mask, incoming_mask)) {
+                self.counts.member_crossing += 1;
+                if (self.counts.crossing_edge == null) self.counts.crossing_edge = incoming_edge;
+            }
+            return false;
+        }
         if (!isLegalCrossing(existing_mask, incoming_mask)) self.counts.foreign_junction_violation += 1;
         return true;
     }

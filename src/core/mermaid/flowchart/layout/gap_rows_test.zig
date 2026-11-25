@@ -210,9 +210,9 @@ test "four disjoint realized rails share one row and the gap is rail, run, head"
     for (ledger.claims) |c| try testing.expectEqual(@as(i32, 0), c.row);
     try testing.expectEqual(@as(u32, 1), ledger.gaps[0].rows_used);
     try testing.expectEqual(@as(u32, 1), ledger.extraRows(0));
-    try testing.expectEqual(@as(?i32, 0), ledger.rowOfFan(4, .in));
-    try testing.expectEqual(@as(?i32, 0), ledger.rowOfFan(5, .in));
-    try testing.expectEqual(@as(?i32, null), ledger.rowOfFan(0, .out));
+    try testing.expectEqual(@as(?i32, 0), ledger.rowOfFan(4, .in, 0));
+    try testing.expectEqual(@as(?i32, 0), ledger.rowOfFan(5, .in, 0));
+    try testing.expectEqual(@as(?i32, null), ledger.rowOfFan(0, .out, 0));
     try testing.expectEqual(@as(u32, 1), ledger.laneOfEdge(0, .exit));
     try testing.expectEqual(@as(u32, 1), ledger.laneOfEdge(5, .exit));
 }

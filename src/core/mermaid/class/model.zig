@@ -24,6 +24,19 @@ pub const Mark = enum {
 
 pub const Line = enum { solid, dashed };
 
+/// What a one-way relation asserts, fixed by its line and its one decoration.
+pub const RelationKind = enum {
+    generalization,
+    realization,
+    composition,
+    aggregation,
+    association,
+    dependency,
+    link,
+    dashed_link,
+    lollipop,
+};
+
 pub const Class = struct {
     /// Identity: the name as relations write it, generic parameter and backticks removed.
     id: []const u8,

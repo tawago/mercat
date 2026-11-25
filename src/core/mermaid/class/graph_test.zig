@@ -34,7 +34,7 @@ test "a class with any feature shows both feature compartments, an empty one bla
         try std.testing.expectEqual(.rect, n.shape);
     }
     try std.testing.expectEqual(.TD, g.direction);
-    try std.testing.expectEqual(.none, g.ink_sharing);
+    try std.testing.expectEqual(.keyed, g.ink_sharing);
     try std.testing.expectEqual(@as(usize, 0), g.clusters.len);
 }
 
