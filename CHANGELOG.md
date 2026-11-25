@@ -53,7 +53,11 @@ All notable changes to this project will be documented in this file.
   diamond or arrowhead, and never runs along another class's border. When a
   direction can only be drawn that way, the diagram turns; when a relation
   has no clean path at all, it is left out with a warning.
-- Not drawn yet, each with a warning: multiplicities (`"1"`, `"*"`), notes,
+- Notes are drawn as rounded boxes. `note for X "text"` hangs off its
+  class on a dashed line with no head; `note "text"` stands alone. `\n` or
+  `<br>` breaks a note's line. A note for a name that is no class stands
+  alone, with a warning.
+- Not drawn yet, each with a warning: multiplicities (`"1"`, `"*"`),
   namespace grouping (their classes are still drawn), and styling
   (`classDef`, `style`, `cssClass`, `:::`).
 - A class diagram with no classes shows its source, with a warning.

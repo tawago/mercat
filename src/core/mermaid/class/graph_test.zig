@@ -69,3 +69,43 @@ test "relation edges run from the structural end and keep each end's decoration"
     }
     try std.testing.expectEqualStrings("is a", g.edges[0].label.?);
 }
+
+test "a note is a rounded box joined to its class by a dashed undecorated anchor" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const d = try parse.parse(a,
+        \\classDiagram
+        \\    note "Totals in cents"
+        \\    Invoice --> Refund
+        \\    note for Invoice "Issued once\nnever edited"
+        \\    note for Refund "Partial<br>or full"
+        \\    note for Ghost "lost"
+    );
+    const g = try graph.build(a, &d);
+    try std.testing.expectEqual(@as(usize, 6), g.nodes.len);
+    const want = [_]struct { []const u8, []const u8 }{
+        .{ "`note0`", "Totals in cents" },
+        .{ "`note1`", "Issued once\nnever edited" },
+        .{ "`note2`", "Partial\nor full" },
+        .{ "`note3`", "lost" },
+    };
+    for (g.nodes[2..], want) |n, w| {
+        try std.testing.expectEqualStrings(w[0], n.raw_id);
+        try std.testing.expectEqualStrings(w[1], n.label);
+        try std.testing.expectEqual(.round, n.shape);
+        try std.testing.expectEqual(@as(usize, 0), n.compartment_starts.len);
+    }
+    try std.testing.expectEqual(@as(usize, 3), g.edges.len);
+    const anchors = [_]struct { u32, u32 }{ .{ 0, 3 }, .{ 1, 4 } };
+    for (g.edges[1..], anchors, 1..) |e, w, id| {
+        try std.testing.expectEqual(@as(u32, @intCast(id)), e.id);
+        try std.testing.expectEqual(w[0], e.from);
+        try std.testing.expectEqual(w[1], e.to);
+        try std.testing.expectEqual(.dotted, e.kind);
+        try std.testing.expectEqual(.none, e.arrow_from);
+        try std.testing.expectEqual(.none, e.arrow_to);
+        try std.testing.expect(e.label == null);
+    }
+    try std.testing.expect(graph.anchorOf(&d, d.notes.items[3]) == null);
+}

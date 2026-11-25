@@ -44,7 +44,8 @@ fn warnUndrawn(d: *const model.Diagram) void {
         if (r.glued_o) std.log.warn("mermaid: class relation {s} - {s}: the 'o' glued to the line is read as part of the name; write '--o {s}' for aggregation", .{ r.left, r.right, r.right[1..] });
     }
     for (d.notes.items) |n| {
-        std.log.warn("mermaid: class note{s}{s} \"{s}\" is not drawn", .{ if (n.target != null) " for " else "", n.target orelse "", n.text });
+        const target = n.target orelse continue;
+        if (graph.anchorOf(d, n) == null) std.log.warn("mermaid: class note for {s}: no class {s}; drawn unattached", .{ target, target });
     }
     for (d.namespaces.items) |ns| std.log.warn("mermaid: class namespace {s} is drawn ungrouped", .{ns});
     if (d.styling_ignored > 0) std.log.warn("mermaid: class diagram styling is not drawn ({d} statement(s))", .{d.styling_ignored});

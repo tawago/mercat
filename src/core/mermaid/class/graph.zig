@@ -1,5 +1,6 @@
 //! Diagram → SemGraph: one box per class, its compartments as label lines, one edge per
-//! relation, drawn unshared.
+//! relation, then one rounded box per note joined to its class by a dashed undecorated anchor;
+//! drawn unshared.
 
 const std = @import("std");
 const flowchart = @import("../flowchart/entry.zig");
@@ -9,8 +10,8 @@ const relation = @import("relation.zig");
 const sg = flowchart.sem_graph;
 
 pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
-    const nodes = try arena.alloc(sg.Node, d.classes.items.len);
-    for (d.classes.items, nodes, 0..) |c, *n, i| {
+    const nodes = try arena.alloc(sg.Node, d.classes.items.len + d.notes.items.len);
+    for (d.classes.items, nodes[0..d.classes.items.len], 0..) |c, *n, i| {
         const box = try compartments(arena, c);
         n.* = .{
             .id = @intCast(i),
@@ -23,8 +24,21 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
             .head_breaks = .at_spaces,
         };
     }
-    const edges = try arena.alloc(sg.Edge, d.relations.items.len);
-    for (d.relations.items, edges, 0..) |r, *e, i| {
+    var anchors: usize = 0;
+    for (d.notes.items, nodes[d.classes.items.len..], 0..) |note, *n, k| {
+        if (anchorOf(d, note) != null) anchors += 1;
+        n.* = .{
+            .id = @intCast(d.classes.items.len + k),
+            .raw_id = try std.fmt.allocPrint(arena, "`note{d}`", .{k}),
+            .label = try flowchart.labelBreaks(arena, note.text),
+            .shape = .round,
+            .classes = &.{},
+            .cluster = null,
+            .head_breaks = .at_spaces,
+        };
+    }
+    const edges = try arena.alloc(sg.Edge, d.relations.items.len + anchors);
+    for (d.relations.items, edges[0..d.relations.items.len], 0..) |r, *e, i| {
         const ends = relation.ends(r);
         const left: sg.NodeId = @intCast(d.find(r.left).?);
         const right: sg.NodeId = @intCast(d.find(r.right).?);
@@ -38,6 +52,20 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
             .label = r.label,
         };
     }
+    var next = d.relations.items.len;
+    for (d.notes.items, 0..) |note, k| {
+        const class = anchorOf(d, note) orelse continue;
+        edges[next] = .{
+            .id = @intCast(next),
+            .from = @intCast(class),
+            .to = @intCast(d.classes.items.len + k),
+            .kind = .dotted,
+            .arrow_from = .none,
+            .arrow_to = .none,
+            .label = null,
+        };
+        next += 1;
+    }
     return .{
         .direction = d.direction orelse .TD,
         .nodes = nodes,
@@ -48,6 +76,11 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
         .degradation = .in_order,
         .arena = null,
     };
+}
+
+/// The class a note is attached to; null for a diagram note or a target that is not a class.
+pub fn anchorOf(d: *const model.Diagram, note: model.Note) ?usize {
+    return d.find(note.target orelse return null);
 }
 
 const Box = struct { label: []const u8, starts: []const u32 };

@@ -8,6 +8,7 @@ const paint = @import("paint.zig");
 pub const parse = @import("parse.zig").parse;
 
 pub const sem_graph = @import("sem_graph.zig");
+pub const labelBreaks = @import("parse/scanner.zig").breaks;
 
 pub const NodeId = sem_graph.NodeId;
 pub const EdgeId = sem_graph.EdgeId;

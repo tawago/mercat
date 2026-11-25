@@ -376,6 +376,26 @@ fn expectRunBetweenEnds(text: []const u8) !void {
     };
 }
 
+test "notes draw as rounded boxes; a class's note hangs on a dashed line with no head" {
+    try expectDrawn(
+        \\classDiagram
+        \\    note "Totals in cents"
+        \\    Invoice --> Refund
+        \\    note for Invoice "Issued once<br>never edited"
+    , 60,
+        \\    ┌─────────┐    ╭─────────────────╮
+        \\    │ Invoice │    │ Totals in cents │
+        \\    └───┬─┬───┘    ╰─────────────────╯
+        \\     ┌──┘ └╌╌╌╌╌╌╌╌╌╌╌┐
+        \\     │                ┊
+        \\     ▼                ┊
+        \\┌────────┐    ╭───────┴──────╮
+        \\│ Refund │    │ Issued once  │
+        \\└────────┘    │ never edited │
+        \\              ╰──────────────╯
+    );
+}
+
 test "an empty class diagram is not drawn" {
     const result = try render.render(std.testing.allocator, "classDiagram\n", .{});
     try std.testing.expect(result.is_fallback);
