@@ -84,6 +84,8 @@ pub fn renderGraph(allocator: std.mem.Allocator, graph: sem_graph.SemGraph, opti
 
     var warnings: std.Io.Writer.Allocating = .init(aa);
     writeOmissions(&warnings.writer, graph, sketch_val, raster_report.label_plan) catch {};
+    if (graph.ink_sharing == .keyed and graph.clusters.len != 0 and sketch_val.clusters.len == 0)
+        warnings.writer.print("mermaid: no frame is drawn: a relation would cross a frame in ink that does not read back\n", .{}) catch {};
     if (graph.degradation == .in_order and turnedAxis(graph.direction, sketch_val.direction))
         warnings.writer.print("mermaid: direction {s} is drawn as {s}: the declared direction does not draw cleanly at this width\n", .{ axisName(graph.direction), axisName(sketch_val.direction) }) catch {};
     var lines = std.mem.tokenizeScalar(u8, warnings.written(), '\n');

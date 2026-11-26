@@ -151,6 +151,9 @@ check flowchart-colour-plain-unchanged [ "$(m --format plain colour.md)" = "$(m 
 # A class diagram drawn in a direction other than its declared one says so.
 printf 'classDiagram\ndirection LR\nnamespace Left {\nclass P {\n+a\n+b\n+c\n+m()\n+n()\n}\n}\nnamespace Right {\nclass Q\nclass R\nclass S\n}\nP --> Q\nP --> R\nP --> S\nQ ..> P\nR -- P\n' > turned.mmd
 expect class-direction-turned 0 "mercat: warning: mermaid: direction LR is drawn as TB: the declared direction does not draw cleanly at this width" -- --format plain turned.mmd
+# A frame whose crossings would merge two dependencies is left out, with a warning.
+printf 'classDiagram\ndirection LR\nnamespace Core {\nclass Engine\n}\nA ..> Engine\nB ..> Engine\nC ..> Engine\n' > frames.mmd
+expect class-frames-left-out 0 "mercat: warning: mermaid: no frame is drawn: a relation would cross a frame in ink that does not read back" -- --format plain frames.mmd
 # Diagnostics follow stderr's own state: forcing stdout color never puts
 # escapes into a redirected stderr.
 err=$(m --color=always --bogus 2>&1 >/dev/null)

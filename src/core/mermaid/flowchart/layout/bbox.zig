@@ -32,7 +32,7 @@ pub fn computeBbox(
             if (pt.x + 1 > max_x) max_x = pt.x + 1;
             if (pt.y + 1 > max_y) max_y = pt.y + 1;
         }
-        endLabelReach(placements, e, end_labels, &max_x, &max_y);
+        endLabelReach(placements, e, end_labels, min_x, max_width, &max_x, &max_y);
         const relocatable = pressure and e.role == .back_edge;
         if (relocatable) continue;
         if (labelFootprint(e, false, max_width, 0)) |fp| {
@@ -88,7 +88,8 @@ pub fn computeBbox(
 }
 
 /// An end label stands two columns right of a vertical end run, or one row below a horizontal one.
-fn endLabelReach(placements: []const sketch.NodePlacement, e: sketch.EdgePath, end_labels: []const prim.EndLabels, max_x: *i32, max_y: *i32) void {
+/// A label that would pass the width is left out, so it widens nothing.
+fn endLabelReach(placements: []const sketch.NodePlacement, e: sketch.EdgePath, end_labels: []const prim.EndLabels, min_x: i32, max_width: u32, max_x: *i32, max_y: *i32) void {
     const origin = if (e.origin == std.math.maxInt(sketch.EdgeId)) e.id else e.origin;
     if (origin >= end_labels.len or e.polyline.len < 2 or e.from == e.to) return;
     const pts = e.polyline;
@@ -100,7 +101,8 @@ fn endLabelReach(placements: []const sketch.NodePlacement, e: sketch.EdgePath, e
         const at = if (first) pts[0] else pts[pts.len - 1];
         const toward = if (first) pts[1] else pts[pts.len - 2];
         if (at.x == toward.x) {
-            max_x.* = @max(max_x.*, at.x + 2 + @as(i32, @intCast(prim.displayWidth(el.text))));
+            const reach = at.x + 2 + @as(i32, @intCast(prim.displayWidth(el.text)));
+            if (reach - min_x <= @as(i64, max_width)) max_x.* = @max(max_x.*, reach);
         } else max_y.* = @max(max_y.*, at.y + 2);
     }
 }

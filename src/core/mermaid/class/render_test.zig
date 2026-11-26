@@ -343,7 +343,9 @@ test "two decorated ends keep a run cell between them in every rung" {
             const d = try parse.parse(a, source);
             const g = try graph.build(a, &d);
             for (try candidates.list(a, g, 80)) |c| {
+                try std.testing.expect(candidates.routes(c));
                 const drawn = try candidates.draw(a, c, .bridge);
+                try std.testing.expectEqual(@as(usize, 2), try countEnds(drawn.text));
                 try expectRunBetweenEnds(drawn.text);
             }
         }
@@ -352,6 +354,13 @@ test "two decorated ends keep a run cell between them in every rung" {
 
 fn isEnd(cp: u21) bool {
     return std.mem.indexOfScalar(u21, &[_]u21{ '△', '▷', '▽', '◁', '▲', '▶', '▼', '◀', '◆', '◇', '○' }, cp) != null;
+}
+
+fn countEnds(text: []const u8) !usize {
+    var n: usize = 0;
+    var it = (try std.unicode.Utf8View.init(text)).iterator();
+    while (it.nextCodepoint()) |cp| n += @intFromBool(isEnd(cp));
+    return n;
 }
 
 fn expectRunBetweenEnds(text: []const u8) !void {

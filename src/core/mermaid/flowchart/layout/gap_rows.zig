@@ -105,8 +105,8 @@ fn labelRoom(c: Census, e: sg.Edge, gap: u32, tcol: i32, straight: bool) ?Claim 
     const w: i32 = if (e.labelText()) |label| @intCast(prim.displayWidth(label)) else 0;
     const ends = c.endRoom(e);
     const mid: u32 = if (c.graph.direction == .TD) @intFromBool(w > 0) else @intCast(w);
-    const along = mid + ends.along + @intFromBool(mid > 0 and ends.along > 0);
     const heads = @as(u32, @intFromBool(e.arrow_to != .none)) + @intFromBool(straight and e.arrow_from != .none);
+    const along = @max(mid + ends.along + @intFromBool(mid > 0 and ends.along > 0), if (straight) ends.half -| heads else 0);
     const side: i32 = @intCast(prim.label_side_clearance);
     const lo = if (c.graph.direction == .TD) tcol - @divTrunc(w - 1, 2) - side else tcol;
     const hi = if (c.graph.direction == .TD) tcol + @divTrunc(w, 2) + side else tcol;

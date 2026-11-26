@@ -34,7 +34,7 @@ fn warnUndrawn(aa: std.mem.Allocator, d: *const model.Diagram) !void {
         if (graph.anchorOf(d, n) == null) std.log.warn("mermaid: class note for {s}: no class {s}; drawn unattached", .{ target, target });
     }
     const drawn = try graph.drawnNamespaces(aa, d);
-    for (drawn, d.namespaces.items) |id, ns| if (id == null) std.log.warn("mermaid: class namespace {s} holds no class; not drawn", .{ns.name});
+    for (drawn, d.namespaces.items) |id, ns| if (id == null) std.log.warn("mermaid: class namespace {s} holds no class and no note; not drawn", .{ns.name});
     if (d.styling_ignored > 0) std.log.warn("mermaid: class diagram styling is not drawn ({d} statement(s))", .{d.styling_ignored});
     if (d.unclosed) |id| std.log.warn("mermaid: class {s} body is not closed; every line after its '{{' is drawn as its features", .{id});
     if (d.skipped > 0) std.log.warn("mermaid: class diagram: skipped {d} unparseable line(s)", .{d.skipped});
@@ -49,4 +49,5 @@ test {
     _ = @import("share_test.zig");
     _ = @import("namespace_test.zig");
     _ = @import("end_label_test.zig");
+    _ = @import("trace_test.zig");
 }

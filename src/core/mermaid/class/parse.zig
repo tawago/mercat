@@ -103,8 +103,10 @@ const Parser = struct {
         p.d.skipped += 1;
     }
 
-    fn direction(p: *Parser, rest: []const u8) void {
+    fn direction(p: *Parser, rest: []const u8) Error!void {
         const word = firstWord(rest);
+        const tail = trim(rest[word.len..]);
+        if (tail.len != 0 and tail[0] != '}') return p.skip();
         p.d.direction = if (eql(word, "TB") or eql(word, "TD"))
             .TD
         else if (eql(word, "BT"))
@@ -115,6 +117,7 @@ const Parser = struct {
             .RL
         else
             return p.skip();
+        return p.statement(tail);
     }
 
     /// The innermost namespace still open.
@@ -170,7 +173,7 @@ const Parser = struct {
         if (tail.len != 0) return p.statement(trim(tail[1..]));
     }
 
-    fn note(p: *Parser, rest: []const u8) !void {
+    fn note(p: *Parser, rest: []const u8) Error!void {
         var target: ?[]const u8 = null;
         var tail = rest;
         if (eql(firstWord(rest), "for")) {
@@ -179,8 +182,11 @@ const Parser = struct {
             target = n.id;
             tail = std.mem.trimStart(u8, after[n.end..], " \t");
         }
-        const text = if (quoted(tail)) |q| q.text else tail;
-        try p.d.notes.append(p.arena, .{ .target = target, .text = text, .namespace = p.open() });
+        const q = quoted(tail) orelse return p.skip();
+        const after = trim(tail[q.end..]);
+        if (after.len != 0 and after[0] != '}') return p.skip();
+        try p.d.notes.append(p.arena, .{ .target = target, .text = q.text, .namespace = p.open() });
+        return p.statement(after);
     }
 
     fn relationLine(p: *Parser, line: []const u8) !bool {

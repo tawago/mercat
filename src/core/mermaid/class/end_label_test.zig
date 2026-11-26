@@ -195,11 +195,11 @@ test "a fanned relation keeps room for the head, its base and the multiplicity" 
     ,
         \\    ┌──────────┐
         \\    │ Customer │
-        \\    └────┬─────┘
-        \\         │ △
-        \\    ┌────┘ │
-        \\    │      │
-        \\    │ *    └────┐
+        \\    └───┬──────┘
+        \\        │ 1  △
+        \\    ┌───┘    │
+        \\    │        │
+        \\    │ *      └──┐
         \\    │           │
         \\    ▼           │
         \\┌───────┐    ┌──┴──┐

@@ -94,7 +94,7 @@ fn placeOne(lat: *lattice.Lattice, s: sketch.Sketch, origin: sketch.EdgeId, node
         if (labelBeside(lat, near, vertical)) break;
         const lx = if (vertical) near.x + 2 else if (step.x < 0) near.x - (cc - 1) else near.x;
         const ly = if (vertical) near.y else near.y + 1;
-        if (foreignNear(lat, s, origin, lx, ly, cc)) {
+        if (foreignNear(lat, s, origin, lx, ly, cc, vertical)) {
             verdict = .no_faithful_place;
             continue;
         }
@@ -132,11 +132,14 @@ fn foreignInk(lat: *const lattice.Lattice, s: sketch.Sketch, origin: sketch.Edge
     };
 }
 
-fn foreignNear(lat: *const lattice.Lattice, s: sketch.Sketch, origin: sketch.EdgeId, lx: i32, ly: i32, cc: i32) bool {
+/// Foreign ink around the label, and right of a vertical run's label as far out as its own line
+/// stands on the left, so no other line is as near.
+fn foreignNear(lat: *const lattice.Lattice, s: sketch.Sketch, origin: sketch.EdgeId, lx: i32, ly: i32, cc: i32, vertical: bool) bool {
+    const reach: i32 = if (vertical) 1 else 0;
     var y = ly - 1;
     while (y <= ly + 1) : (y += 1) {
         var x = lx - 1;
-        while (x <= lx + cc) : (x += 1) if (foreignInk(lat, s, origin, x, y)) return true;
+        while (x <= lx + cc + reach) : (x += 1) if (foreignInk(lat, s, origin, x, y)) return true;
     }
     return false;
 }

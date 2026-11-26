@@ -47,9 +47,11 @@ All notable changes to this project will be documented in this file.
   a tree of its own. Every mark on a tree keeps one plain line cell before
   the tree turns or branches. Two classes related to each other never hang
   on one tree, a tree never leaves its namespace, and a tree that would cross
-  another tree, or itself, is drawn as separate lines. A relation with a label or a
-  multiplicity, a dependency (`..>`), a dashed link (`..`) and a note's line
-  always keep a line of their own, and different kinds never share.
+  another tree, or itself, or that would close a loop of ink, is drawn as
+  separate lines; so is every tree when sharing would turn the diagram's
+  direction. A relation with a label or a multiplicity, a dependency (`..>`),
+  a dashed link (`..`), a lollipop, a two-way form such as `<|--|>` and a
+  note's line always keep a line of their own, and different kinds never share.
 - The parent or the whole is drawn first: above in `TD`, or to the left
   when the diagram is turned sideways to fit its labels. `direction` is
   followed.
@@ -65,11 +67,15 @@ All notable changes to this project will be documented in this file.
 - Notes are drawn as rounded boxes. `note for X "text"` hangs off its
   class on a dashed line with no head; `note "text"` stands alone. `\n` or
   `<br>` breaks a note's line. A note for a name that is no class stands
-  alone, with a warning.
+  alone, with a warning. A note line without its quoted text, or with more
+  after it, is reported and not drawn.
 - A `namespace` is drawn as a titled frame around its classes, notes and
   inner namespaces; relations cross the frame on lines of their own, leaving
   a class from a port no other line uses and never from a compartment line.
-  A namespace with no class in it is not drawn, with a warning.
+  A namespace with neither a class nor a note in it is not drawn, with a
+  warning. When some relation can only cross a frame on ink that does not
+  read back, such as through another class or merged with another line, no
+  frame is drawn, with a warning.
 - A class diagram drawn in a direction other than its declared one says so
   with a warning.
 - Multiplicities (`Customer "1" --> "*" Order`) are drawn at their own end of

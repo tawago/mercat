@@ -1,4 +1,5 @@
 const std = @import("std");
+const prim = @import("prim");
 const pb = @import("../base/ledger.zig");
 const sg = @import("../sem_graph.zig");
 const sk = @import("../sketch.zig");
@@ -117,6 +118,7 @@ pub fn allocate(
             .east, .west => placement.rect.h,
         };
         const items = try allocateFace(a, placement.id, side, len, faceRules(placement, side), attachments);
+        if (graph.ink_sharing == .keyed and faceRules(placement, side).len == 0) spread(graph, placement.id, side, len, items);
         try faces.append(a, .{ .node = placement.id, .side = side, .items = items });
     };
 
@@ -241,4 +243,38 @@ fn selectedGroup(bundles: pb.RealizedBundles, edge: pb.EdgeId, endpoint: pb.Endp
         for (bundles.selected_bundles) |sel| if (sel.id == jid) return sel.candidate_bundle;
     }
     return null;
+}
+
+/// Ports on one face spaced so an end label at this class fits beside its own line before the
+/// next: right of a vertical line its width and four cells, below a horizontal one three rows.
+/// Left as they are when the face is too short.
+fn spread(graph: sg.SemGraph, node: pb.NodeId, side: sk.Dir4, side_len: u32, items: []const ports.Assignment) void {
+    if (items.len < 2 or items.len > 16) return;
+    const out: []ports.Assignment = @constCast(items);
+    var gaps: [16]u32 = undefined;
+    var widened = false;
+    var span: u32 = 0;
+    for (out[0 .. out.len - 1], out[1..], 0..) |x, y, i| {
+        const want = room(graph, node, side, x.attachment.edge);
+        gaps[i] = @max(want, y.offset -| x.offset);
+        span += gaps[i];
+        widened = widened or want > y.offset -| x.offset;
+    }
+    if (!widened or span + 2 >= side_len) return;
+    var at: u32 = std.math.clamp(ports.midpoint(side_len) -| span / 2, 1, side_len - 2 - span);
+    for (out, 0..) |*x, i| {
+        x.offset = at;
+        if (i + 1 < out.len) at += gaps[i];
+    }
+}
+
+fn room(graph: sg.SemGraph, node: pb.NodeId, side: sk.Dir4, edge_id: ?pb.EdgeId) u32 {
+    const e = graph.edgeById(edge_id orelse return 2) orelse return 2;
+    const id = e.declaredId();
+    if (id >= graph.end_labels.len) return 2;
+    for (graph.end_labels[id]) |maybe| if (maybe) |el| if (el.node == node) return switch (side) {
+        .north, .south => @as(u32, @intCast(prim.displayWidth(el.text))) + 4,
+        .east, .west => 3,
+    };
+    return 2;
 }

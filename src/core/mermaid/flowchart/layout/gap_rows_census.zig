@@ -10,7 +10,7 @@ const NodeGeom = @import("node_geom.zig").NodeGeom;
 
 const MARGIN_BOUND: i32 = 24;
 
-pub const EndRoom = struct { along: u32, across: i32 };
+pub const EndRoom = struct { along: u32, half: u32 = 0, across: i32 };
 
 pub const Super = struct { node: sg.NodeId, drawn: bool = true };
 
@@ -102,19 +102,23 @@ pub const Census = struct {
     }
 
     /// Room for end labels beside the run: in top-down each takes its row and one spare row; across
-    /// the layers each takes its width and one spare column along the run, and the row below it. A
-    /// decorated source end also gives its decoration's base a cell, and a mid label one spare cell,
-    /// since its middle rounds toward one end.
+    /// the layers each takes its width and one spare column along the run, and the row below it;
+    /// `half` is the run that leaves each in its own half past its decoration. A decorated
+    /// source end also gives its decoration's base a cell, and a mid label one spare cell, since its
+    /// middle rounds toward one end.
     pub fn endRoom(c: Census, e: sg.Edge) EndRoom {
-        if (!c.endLabelled(e)) return .{ .along = 0, .across = 0 };
+        if (!c.endLabelled(e)) return .{ .along = 0, .half = 0, .across = 0 };
         var along: u32 = 0;
+        var half: u32 = 0;
         var widest: u32 = 0;
         for (c.graph.end_labels[e.declaredId()]) |maybe| if (maybe) |el| {
             const w: u32 = @intCast(prim.displayWidth(el.text));
             widest = @max(widest, w);
             along += (if (c.graph.direction == .TD) 2 else w + 1) + @intFromBool(el.node == e.from and e.arrow_from != .none);
+            const decorated = if (el.node == e.from) e.arrow_from != .none else e.arrow_to != .none;
+            if (c.graph.direction != .TD) half = @max(half, 2 * (w + 2 * @as(u32, @intFromBool(decorated))) + 1);
         };
-        return .{ .along = along, .across = if (c.graph.direction == .TD) @intCast(widest + 1) else 1 };
+        return .{ .along = along, .half = half, .across = if (c.graph.direction == .TD) @intCast(widest + 1) else 1 };
     }
 
     /// Gap rows a fan leaf keeps past its first for its end labels: each label's extent along the

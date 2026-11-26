@@ -65,7 +65,7 @@ pub fn layout(
     if (layout_graph.ink_sharing == .keyed and layout_graph.direction == .TD) {
         var keyed = layout_graph;
         for (0..4) |_| {
-            const stray = try railless(a, result);
+            const stray = try railless(a, keyed, result);
             if (stray.len == 0) break;
             const edges = try a.dupe(sg.Edge, keyed.edges);
             for (edges) |*e| if (std.mem.indexOfScalar(sg.EdgeId, stray, e.id) != null) {
@@ -189,19 +189,41 @@ fn buildSketch(
     };
 }
 
-/// The members of selected bundles that no drawn rail carries: in a keyed graph they are drawn
-/// again as strokes of their own.
-fn railless(a: std.mem.Allocator, s: sketch.Sketch) error{OutOfMemory}![]const sg.EdgeId {
+/// For each selected bundle that no drawn rail carries, the keyed edges of its key at its pivot
+/// that it leaves out, so the rest may form the rail; when it leaves none out, its members, which
+/// are drawn again as strokes of their own.
+fn railless(a: std.mem.Allocator, graph: sg.SemGraph, s: sketch.Sketch) error{OutOfMemory}![]const sg.EdgeId {
     var out: std.ArrayListUnmanaged(sg.EdgeId) = .empty;
-    for (s.sharing.realized.selected_bundles) |sel| for (sel.members) |m| {
-        if (std.mem.indexOfScalar(sg.EdgeId, s.sharing.realized.discharged, m) != null) continue;
-        var carried = false;
-        for (s.rails) |rail| for (rail.taps) |t| {
-            carried = carried or t.edge == m;
-        };
-        if (!carried) try out.append(a, m);
-    };
+    for (s.sharing.realized.selected_bundles) |sel| {
+        var carried = true;
+        for (sel.members) |m| {
+            if (std.mem.indexOfScalar(sg.EdgeId, s.sharing.realized.discharged, m) != null) continue;
+            var on_rail = false;
+            for (s.rails) |rail| for (rail.taps) |t| {
+                on_rail = on_rail or t.edge == m;
+            };
+            carried = carried and on_rail;
+        }
+        if (carried) continue;
+        const left_out = try outsiders(a, graph, sel.members, s.sharing.realized.discharged);
+        try out.appendSlice(a, if (left_out.len != 0) left_out else sel.members);
+    }
     return out.toOwnedSlice(a);
+}
+
+fn outsiders(a: std.mem.Allocator, graph: sg.SemGraph, members: []const sg.EdgeId, discharged: []const sg.EdgeId) error{OutOfMemory}![]const sg.EdgeId {
+    if (members.len < 2) return &.{};
+    const first = graph.edgeById(members[0]) orelse return &.{};
+    const second = graph.edgeById(members[1]) orelse return &.{};
+    const out_pivot = first.from == second.from;
+    const pivot = if (out_pivot) first.from else first.to;
+    var out: std.ArrayListUnmanaged(sg.EdgeId) = .empty;
+    for (graph.edges) |e| {
+        if (e.share_key == null or e.share_key != first.share_key or (if (out_pivot) e.from else e.to) != pivot) continue;
+        if (std.mem.indexOfScalar(sg.EdgeId, members, e.id) != null or std.mem.indexOfScalar(sg.EdgeId, discharged, e.id) != null) continue;
+        try out.append(a, e.id);
+    }
+    return out.items;
 }
 
 /// Leaves undrawn every self loop that rises above the top row where the width would cut it; true when one was.

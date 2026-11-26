@@ -292,3 +292,31 @@ test "an o-name after a spaced or labelled line is not flagged" {
     );
     for (d.relations.items) |r| try std.testing.expect(!r.glued_o);
 }
+
+test "a direction or note line is read whole: a closing brace ends its namespace, anything else is reported" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const d = try parse.parse(arena.allocator(),
+        \\classDiagram
+        \\    class Kept
+        \\    direction LR class Lost
+        \\    namespace N { direction BT }
+        \\    namespace M { note "inside" }
+        \\    namespace O {
+        \\        class A
+        \\        note for A "hello" }
+        \\    class Outside
+        \\    note for A "kept" dropped words
+        \\    note
+        \\    note for A
+        \\    note for A {weird} "x"
+    );
+    try std.testing.expectEqual(model.Direction.BT, d.direction.?);
+    try std.testing.expectEqual(@as(usize, 3), d.classes.items.len);
+    try std.testing.expectEqualStrings("Outside", d.classes.items[2].id);
+    try std.testing.expect(d.classes.items[2].namespace == null);
+    try std.testing.expectEqual(@as(usize, 2), d.notes.items.len);
+    try std.testing.expectEqualStrings("inside", d.notes.items[0].text);
+    try std.testing.expectEqualStrings("hello", d.notes.items[1].text);
+    try std.testing.expectEqual(@as(u32, 5), d.skipped);
+}
