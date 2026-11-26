@@ -25,21 +25,7 @@ pub fn render(allocator: std.mem.Allocator, source: []const u8, options: flowcha
     return result;
 }
 
-fn endLabels(w: *std.Io.Writer, r: model.Relation) std.Io.Writer.Error!void {
-    if (r.left_multiplicity) |m| try w.print("end label \"{s}\" at {s}", .{ m, r.left });
-    if (r.left_multiplicity != null and r.right_multiplicity != null) try w.writeAll(" and ");
-    if (r.right_multiplicity) |m| try w.print("end label \"{s}\" at {s}", .{ m, r.right });
-    try w.writeAll(if (r.left_multiplicity != null and r.right_multiplicity != null) " are" else " is");
-}
-
 fn warnUndrawn(aa: std.mem.Allocator, d: *const model.Diagram) !void {
-    for (d.relations.items) |r| {
-        if (r.left_multiplicity == null and r.right_multiplicity == null) continue;
-        var buf: [256]u8 = undefined;
-        var w: std.Io.Writer = .fixed(&buf);
-        endLabels(&w, r) catch {};
-        std.log.warn("mermaid: class relation {s} - {s}: {s} not drawn", .{ r.left, r.right, w.buffered() });
-    }
     for (d.relations.items) |r| {
         if (r.glued_o) std.log.warn("mermaid: class relation {s} - {s}: the 'o' glued to the line is read as part of the name; write '--o {s}' for aggregation", .{ r.left, r.right, r.right[1..] });
     }
@@ -62,4 +48,5 @@ test {
     _ = @import("ink_test.zig");
     _ = @import("share_test.zig");
     _ = @import("namespace_test.zig");
+    _ = @import("end_label_test.zig");
 }

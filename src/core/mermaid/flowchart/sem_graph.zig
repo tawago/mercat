@@ -121,6 +121,8 @@ pub const SemGraph = struct {
     classes: []const ClassDef,
     /// Indexed by declared edge id; empty when no edge is coloured.
     edge_colours: []const ?prim.Rgb = &.{},
+    /// Indexed by declared edge id; empty when no edge has end labels.
+    end_labels: []const prim.EndLabels = &.{},
     skipped_lines: u32 = 0,
     ink_sharing: prim.InkSharing = .licensed,
     degradation: prim.Degradation = .scored,

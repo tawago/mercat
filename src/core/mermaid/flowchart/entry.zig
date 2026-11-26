@@ -121,15 +121,27 @@ pub fn writeOmissions(w: *std.Io.Writer, graph: sem_graph.SemGraph, s: sketch.Sk
         try w.print("mermaid: edge {d} ({s} -> {s}) could not be routed without illegal ink and is not drawn\n", .{ e.origin, ends[0], ends[1] });
     };
     for (plan.edges) |el| {
-        const why = switch (el.omitted orelse continue) {
-            .unrouted_host => continue,
-            .no_room => "has no room",
-            .no_faithful_place => "has no faithful place",
-        };
+        const o = el.omitted orelse continue;
+        if (o == .unrouted_host) continue;
+        const why = omissionWhy(o);
         const ends = declaredEnds(graph, el.origin);
         const text = if (graph.edgeById(el.origin)) |d| d.label orelse "" else "";
         try w.print("mermaid: label \"{s}\" on edge {d} ({s} -> {s}) {s} and is not drawn\n", .{ text, el.origin, ends[0], ends[1], why });
     }
+    for (plan.ends) |ep| {
+        const why = if (ep.omitted) |o| omissionWhy(o) else continue;
+        const el = graph.end_labels[ep.origin][ep.end].?;
+        const ends = declaredEnds(graph, ep.origin);
+        try w.print("mermaid: end label \"{s}\" at {s} on edge {d} ({s} -> {s}) {s} and is not drawn\n", .{ el.text, nodeRawId(graph, el.node), ep.origin, ends[0], ends[1], why });
+    }
+}
+
+fn omissionWhy(o: raster.LabelOmission) []const u8 {
+    return switch (o) {
+        .unrouted_host => "has no drawn edge",
+        .no_room => "has no room",
+        .no_faithful_place => "has no faithful place",
+    };
 }
 
 fn declaredEnds(graph: sem_graph.SemGraph, origin: EdgeId) [2][]const u8 {

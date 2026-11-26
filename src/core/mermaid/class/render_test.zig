@@ -400,15 +400,6 @@ test "an empty class diagram is not drawn" {
     try std.testing.expect(result.fallback_reason == null);
 }
 
-test "end labels are reported and the relation is still drawn" {
-    const result = try render.render(std.testing.allocator, "classDiagram\n    Customer \"1\" --> \"*\" Order : places\n", .{});
-    defer std.testing.allocator.free(result.output);
-    defer std.testing.allocator.free(result.runs);
-    try std.testing.expect(!result.is_fallback);
-    try std.testing.expect(std.mem.indexOf(u8, result.output, "places") != null);
-    try std.testing.expect(std.mem.indexOf(u8, result.output, "\"1\"") == null);
-}
-
 /// The layout chosen at `width` runs in `direction` and is drawn whole, uncut.
 fn expectChosen(source: []const u8, width: u32, direction: sem_graph.Direction) !void {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);

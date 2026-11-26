@@ -74,6 +74,7 @@ pub fn vertical(a: std.mem.Allocator, s: sketch.Sketch, direction: sketch.Direct
         .rails = rails,
         .sharing = .{ .realized = s.sharing.realized, .bundles = bundles, .claims = claims },
         .edge_colours = s.edge_colours,
+        .end_labels = s.end_labels,
         .diagnostics = s.diagnostics,
         .budget = s.budget,
     };

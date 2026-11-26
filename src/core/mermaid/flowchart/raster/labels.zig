@@ -5,6 +5,7 @@ const lattice = @import("../lattice.zig");
 const labels_edge = @import("labels_edge.zig");
 const labels_onrun = @import("labels_onrun.zig");
 const labels_ink = @import("labels_ink.zig");
+const labels_end = @import("labels_end.zig");
 const lw = @import("labels_write.zig");
 
 const log = std.log.scoped(.@"mermaid.raster.labels");
@@ -18,6 +19,8 @@ pub const LabelOwner = union(enum) {
     tap: struct { rail: u32, edge: sketch.EdgeId },
 };
 
+pub const EndPlacement = labels_end.EndPlacement;
+
 pub const Form = enum { on_run, beside_run };
 
 pub const EdgeLabel = struct {
@@ -30,6 +33,7 @@ pub const EdgeLabel = struct {
 
 pub const LabelPlan = struct {
     edges: []const EdgeLabel = &.{},
+    ends: []const EndPlacement = &.{},
     node_dropped: u32 = 0,
     cluster_dropped: u32 = 0,
 
@@ -48,6 +52,7 @@ pub const LabelPlan = struct {
         for (self.edges) |e| {
             if (e.omitted != null) n += 1;
         }
+        for (self.ends) |e| n += @intFromBool(e.omitted != null);
         return n;
     }
 
@@ -137,6 +142,11 @@ pub fn rasterizeLabels(
         if (cf.label.len == 0) continue;
         if (!try placeClusterLabel(allocator, lat, cf, &glyphs)) plan.cluster_dropped += 1;
     }
+
+    var ends: std.ArrayList(EndPlacement) = .empty;
+    errdefer ends.deinit(allocator);
+    try labels_end.place(allocator, lat, s, &glyphs, &ends);
+    plan.ends = try ends.toOwnedSlice(allocator);
 
     lat.glyphs = try glyphs.finish();
     plan.edges = try edges.toOwnedSlice(allocator);

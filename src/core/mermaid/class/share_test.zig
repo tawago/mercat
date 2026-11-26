@@ -208,8 +208,10 @@ test "a labelled or multiplied relation keeps its own line beside a sibling" {
         \\│  P  │
         \\└─────┘
         \\ △ △ △
-        \\ │ │ └───────────────┐
-        \\ x │                 │
+        \\ │ │ │
+        \\ │ │ │ 1
+        \\ x │ └───────────────┐
+        \\ │ │                 │
         \\ │ └────────┐        │
         \\ │          │        │
         \\ └─┐        │        │

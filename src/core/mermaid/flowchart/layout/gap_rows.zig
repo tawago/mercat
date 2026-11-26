@@ -52,7 +52,7 @@ fn edgeClaims(a: std.mem.Allocator, c: Census, fans: []const fan_mod.Fan, eligib
                 from_col = c.corridorColumn(si, ti, tcol, true);
                 if (from_col != scol) try claims.append(a, plainBase(c, bundles, e, try edgeClaim(a, entry_gap, scol, from_col, .corridor_entry, .entry, e.arrow_from == .none, e.arrow_from != .none, e.id)));
             };
-            const roomed = label_room and e.labelText() != null and !sharedArrival(c, e, tcol);
+            const roomed = label_room and (e.labelText() != null or c.endLabelled(e)) and !sharedArrival(c, e, tcol);
             if (from_col != tcol) {
                 var claim = try edgeClaim(a, exit_gap, from_col, tcol, if (from_col == scol) .run else .corridor_exit, .exit, e.arrow_to == .none and e.arrow_from == .none and from_col == scol, e.arrow_from != .none and from_col == scol, e.id);
                 if (roomed) claim.base_ok = false;
@@ -102,14 +102,15 @@ fn sharedArrival(c: Census, e: sg.Edge, tcol: i32) bool {
 }
 
 fn labelRoom(c: Census, e: sg.Edge, gap: u32, tcol: i32, straight: bool) ?Claim {
-    const label = e.labelText() orelse return null;
-    const w: i32 = @intCast(prim.displayWidth(label));
-    const along: u32 = if (c.graph.direction == .TD) 1 else @intCast(w);
+    const w: i32 = if (e.labelText()) |label| @intCast(prim.displayWidth(label)) else 0;
+    const ends = c.endRoom(e);
+    const mid: u32 = if (c.graph.direction == .TD) @intFromBool(w > 0) else @intCast(w);
+    const along = mid + ends.along + @intFromBool(mid > 0 and ends.along > 0);
     const heads = @as(u32, @intFromBool(e.arrow_to != .none)) + @intFromBool(straight and e.arrow_from != .none);
     const side: i32 = @intCast(prim.label_side_clearance);
     const lo = if (c.graph.direction == .TD) tcol - @divTrunc(w - 1, 2) - side else tcol;
     const hi = if (c.graph.direction == .TD) tcol + @divTrunc(w, 2) + side else tcol;
-    return .{ .gap = gap, .lo = lo, .hi = hi, .height = prim.labelRunCells(along, heads) - 2 * prim.label_run_margin, .kind = .run, .pin = 0 };
+    return .{ .gap = gap, .lo = lo, .hi = @max(hi, tcol + ends.across), .height = prim.labelRunCells(along, heads) - 2 * prim.label_run_margin, .kind = .run, .pin = 0 };
 }
 
 fn fusedAnywhere(bundles: pb.RealizedBundles, edge: sg.EdgeId) bool {

@@ -21,6 +21,7 @@ const Group = struct {
     labeled: bool = false,
     decorated_source: bool = false,
     two_headed: bool = false,
+    end_rows: u32 = 0,
     edges: std.ArrayListUnmanaged(sg.EdgeId) = .empty,
     stems: std.ArrayListUnmanaged(i32) = .empty,
     taps: std.ArrayListUnmanaged(i32) = .empty,
@@ -96,6 +97,7 @@ pub fn fanClaims(
             g.lo = @min(g.lo, @min(run_lo, tap));
             g.hi = @max(g.hi, @max(run_lo, tap));
             if (p.label_width != 0) g.labeled = true;
+            if (!p.long) g.end_rows = @max(g.end_rows, c.endRows(e));
             if (e.arrow_from != .none) g.decorated_source = true;
             if (e.arrow_from != .none and e.arrow_to != .none) g.two_headed = true;
             if (!p.long) try g.edges.append(a, e.id);
@@ -115,7 +117,7 @@ pub fn fanClaims(
             .taps = try d.taps.toOwnedSlice(a),
         });
         for (groups.items) |*g| {
-            if (g.lo == g.hi and !g.labeled) {
+            if (g.lo == g.hi and !g.labeled and g.end_rows <= 1) {
                 if (g.two_headed) {
                     var shaft = try edgeClaim(a, g.gap, g.lo, g.hi, .run, .exit, false, false, g.edges.items[0]);
                     shaft.height = 1;
@@ -130,7 +132,7 @@ pub fn fanClaims(
                 .gap = g.gap,
                 .lo = g.lo,
                 .hi = g.hi,
-                .height = if (g.comb) 1 else base + @intFromBool(g.decorated_source),
+                .height = if (g.comb) 1 else @max(base, g.end_rows) + @intFromBool(g.decorated_source),
                 .kind = if (g.comb) .grid_comb else if (f.direction == .in) .fan_in else .fan_out,
                 .edges = try g.edges.toOwnedSlice(a),
                 .fans = if (g.private) &.{} else keys,

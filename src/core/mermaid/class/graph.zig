@@ -1,9 +1,11 @@
 //! Diagram → SemGraph: one box per class, its compartments as label lines, one edge per
-//! relation, then one rounded box per note joined to its class by a dashed undecorated anchor;
+//! relation with its multiplicities as end labels, then one rounded box per note joined to its
+//! class by a dashed undecorated anchor;
 //! relations of one kind share ink; each namespace that holds anything is a cluster titled by its name.
 
 const std = @import("std");
 const flowchart = @import("../flowchart/entry.zig");
+const prim = @import("prim");
 const model = @import("model.zig");
 const relation = @import("relation.zig");
 
@@ -93,6 +95,9 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
         };
     }
     const edges = try arena.alloc(sg.Edge, d.relations.items.len + anchors);
+    const end_labels = try arena.alloc(prim.EndLabels, edges.len);
+    @memset(end_labels, .{ null, null });
+    var any_end = false;
     for (d.relations.items, edges[0..d.relations.items.len], 0..) |r, *e, i| {
         const ends = relation.ends(r);
         const left: sg.NodeId = @intCast(d.find(r.left).?);
@@ -107,6 +112,9 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
             .label = r.label,
             .share_key = if (sameNamespace(d, left, right)) relation.shareKey(r) else null,
         };
+        if (r.left_multiplicity) |m| end_labels[i][0] = .{ .node = left, .text = m };
+        if (r.right_multiplicity) |m| end_labels[i][1] = .{ .node = right, .text = m };
+        any_end = any_end or r.left_multiplicity != null or r.right_multiplicity != null;
     }
     var next = d.relations.items.len;
     for (d.notes.items, 0..) |note, k| {
@@ -129,6 +137,7 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
         .edges = edges,
         .clusters = try clusters(arena, d, nodes),
         .classes = &.{},
+        .end_labels = if (any_end) end_labels else &.{},
         .ink_sharing = .keyed,
         .degradation = .in_order,
         .arena = null,

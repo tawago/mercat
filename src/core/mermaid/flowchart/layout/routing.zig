@@ -228,7 +228,7 @@ fn buildEdgesOrdered(
                 const routed_role: fan_mod.ChildRole = if (hit.peer.role == .center and source_x != target_x) .middle else hit.peer.role;
                 var poly: []sketch.Point = undefined;
                 var routed_fan = hit.fan.*;
-                routed_fan.labeled = orig.label != null and orig.label.?.len != 0;
+                routed_fan.labeled = orig.labelText() != null or headedEndLabel(graph, orig);
                 const straight = rp.Straight.forEdge(orig);
                 while (true) {
                     const lane = ladder.lane;
@@ -442,4 +442,12 @@ pub fn buildEdges(
 
 test {
     _ = @import("routing_test.zig");
+}
+
+/// A labelled head at the target end needs the head, its base and the label below the rail.
+fn headedEndLabel(graph: sg.SemGraph, edge: sg.Edge) bool {
+    const id = edge.declaredId();
+    if (edge.arrow_to == .none or id >= graph.end_labels.len) return false;
+    for (graph.end_labels[id]) |maybe| if (maybe) |el| if (el.node == edge.to) return true;
+    return false;
 }

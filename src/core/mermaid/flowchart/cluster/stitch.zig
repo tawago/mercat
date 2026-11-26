@@ -289,6 +289,7 @@ const Stitcher = struct {
             .rails = bar_slice,
             .sharing = sharing,
             .edge_colours = self.outer.edge_colours,
+            .end_labels = self.outer.end_labels,
             .diagnostics = self.outer.diagnostics,
             .budget = self.outer.budget,
         };

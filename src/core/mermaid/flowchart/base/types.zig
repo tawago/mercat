@@ -131,6 +131,11 @@ pub const InkSharing = enum { licensed, keyed };
 /// step kept on top of the ones before it and taken only when none before it fits.
 pub const Degradation = enum { scored, in_order };
 
+/// Text that belongs to one end of one edge: the end that meets `node`.
+pub const EndLabel = struct { node: NodeId, text: []const u8 };
+
+pub const EndLabels = [2]?EndLabel;
+
 pub const EdgeRole = enum {
     forward,
     back_edge,

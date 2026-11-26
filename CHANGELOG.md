@@ -72,8 +72,15 @@ All notable changes to this project will be documented in this file.
   A namespace with no class in it is not drawn, with a warning.
 - A class diagram drawn in a direction other than its declared one says so
   with a warning.
-- Not drawn yet, each with a warning: multiplicities (`"1"`, `"*"`) and
-  styling (`classDef`, `style`, `cssClass`, `:::`).
+- Multiplicities (`Customer "1" --> "*" Order`) are drawn at their own end of
+  their own relation, past its mark: right of the line where it runs up and
+  down, below it where it runs across. The layout leaves room for them, also
+  where several lines leave one class, and they never change the direction a
+  diagram is drawn in. A multiplicity never touches another relation's line or mark and never passes
+  its relation's own label. One that has no clear place, such as on a
+  relation from a class to itself, is left out with a warning.
+- Not drawn yet, with a warning: styling (`classDef`, `style`, `cssClass`,
+  `:::`).
 - A class diagram with no classes shows its source, with a warning.
 
 ## [0.3.8]

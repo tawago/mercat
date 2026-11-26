@@ -167,6 +167,8 @@ pub const Sketch = struct {
     sharing: sharing_mod.Sharing = .{},
     /// Indexed by `EdgePath.origin` and `Tap.origin`.
     edge_colours: []const ?prim.Rgb = &.{},
+    /// Indexed by `EdgePath.origin`.
+    end_labels: []const prim.EndLabels = &.{},
     diagnostics: []const Diagnostic,
     budget: WidthBudget,
 };
