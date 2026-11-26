@@ -66,25 +66,31 @@ All notable changes to this project will be documented in this file.
   has no clean path at all, it is left out with a warning.
 - Notes are drawn as rounded boxes. `note for X "text"` hangs off its
   class on a dashed line with no head; `note "text"` stands alone. `\n` or
-  `<br>` breaks a note's line. A note for a name that is no class stands
+  `<br>` breaks a note's line, and a long note breaks at more of its spaces
+  before the drawing is clipped. A note for a name that is no class stands
   alone, with a warning. A note line without its quoted text, or with more
   after it, is reported and not drawn.
 - A `namespace` is drawn as a titled frame around its classes, notes and
-  inner namespaces; relations cross the frame on lines of their own, leaving
-  a class from a port no other line uses and never from a compartment line.
-  A namespace with neither a class nor a note in it is not drawn, with a
-  warning. When some relation can only cross a frame on ink that does not
-  read back, such as through another class or merged with another line, no
-  frame is drawn, with a warning.
+  inner namespaces. A relation that crosses a frame keeps a line and a port
+  of its own in every direction: it goes round the classes in its way,
+  passes the frame clear of its title and corners, meets other lines only
+  by crossing them straight, and may leave or reach its class on any side.
+  A class grows to give each such relation its port, so a fan of relations
+  into a namespace can stay in the declared direction, and their labels get
+  room. A namespace with neither a class nor a note in it is not drawn,
+  with a warning. Only when some relation still finds no such path across
+  a frame is no frame drawn, with a warning.
 - A class diagram drawn in a direction other than its declared one says so
   with a warning.
 - Multiplicities (`Customer "1" --> "*" Order`) are drawn at their own end of
   their own relation, past its mark: right of the line where it runs up and
   down, below it where it runs across. The layout leaves room for them, also
-  where several lines leave one class, and they never change the direction a
-  diagram is drawn in. A multiplicity never touches another relation's line or mark and never passes
-  its relation's own label. One that has no clear place, such as on a
-  relation from a class to itself, is left out with a warning.
+  where several lines leave or meet one class and beside a namespace frame,
+  and they never change the direction a diagram is drawn in. When the width
+  is short, the room of the widest multiplicities goes first, not every one
+  at once. A multiplicity never touches another relation's line or mark and
+  never passes its relation's own label. One that has no clear place, such
+  as on a relation from a class to itself, is left out with a warning.
 - Not drawn yet, with a warning: styling (`classDef`, `style`, `cssClass`,
   `:::`).
 - A class diagram with no classes shows its source, with a warning.

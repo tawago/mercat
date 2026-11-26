@@ -301,8 +301,8 @@ fn buildEdgesOrdered(
             const spread = back_edges.endPortsOf(back_ports, orig.id).?;
             const port_from = if (bundles.memberships.len == 0) spread.from else ep.source;
             const port_to = if (bundles.memberships.len == 0) spread.to else ep.target;
-            const poly = try back_edges.backEdgePolylineAt(a, graph.direction, src_p, dst_p, port_from, port_to, rail, guarded, upper, graph.ink_sharing == .keyed);
-            _ = rp.ensureBaseStub(poly, placements, orig.from, orig.to);
+            const poly = try back_edges.backEdgePolylineAt(a, graph.direction, src_p, dst_p, port_from, port_to, rail, guarded, upper, if (graph.ink_sharing != .keyed) .shared else if (orig.arrow_from != .none) .decorated_from else .plain);
+            if (graph.ink_sharing != .keyed or !sg.arrowFree(orig)) _ = rp.ensureBaseStub(poly, placements, orig.from, orig.to);
             try out.append(a, .{
                 .id = orig.id,
                 .from = orig.from,

@@ -22,6 +22,7 @@ pub const Census = struct {
     sub_gaps: []pack_mod.SubGap,
     supers: []const Super,
     departures: []const sg.NodeId,
+    room_denied: []const sg.EdgeId,
     flow_down: bool,
     ngaps: usize,
 
@@ -33,6 +34,7 @@ pub const Census = struct {
         plan: port_plan.Plan,
         supers: []const Super,
         departures: []const sg.NodeId,
+        room_denied: []const sg.EdgeId,
         ngaps: usize,
     ) error{OutOfMemory}!Census {
         return .{
@@ -43,6 +45,7 @@ pub const Census = struct {
             .sub_gaps = try stackedGaps(a, lg, geom, @intCast(ngaps)),
             .supers = supers,
             .departures = departures,
+            .room_denied = room_denied,
             .flow_down = graph.direction != .RL,
             .ngaps = ngaps,
         };
@@ -98,6 +101,7 @@ pub const Census = struct {
 
     pub fn endLabelled(c: Census, e: sg.Edge) bool {
         const id = e.declaredId();
+        if (std.mem.indexOfScalar(sg.EdgeId, c.room_denied, id) != null) return false;
         return id < c.graph.end_labels.len and (c.graph.end_labels[id][0] != null or c.graph.end_labels[id][1] != null);
     }
 
@@ -131,6 +135,17 @@ pub const Census = struct {
             cells += (if (c.graph.direction == .TD) 1 else prim.displayWidth(el.text)) + 2 * @as(u32, @intFromBool(decorated));
         };
         return cells -| 1;
+    }
+
+    /// Rows a fan-in keeps between its jog and the head at its target for the end label there:
+    /// past the head and its base, beyond the two the jog leaves already.
+    pub fn headEndRows(c: Census, e: sg.Edge) u32 {
+        if (!c.endLabelled(e) or e.arrow_to == .none) return 0;
+        var rows: u32 = 0;
+        for (c.graph.end_labels[e.declaredId()]) |maybe| if (maybe) |el| if (el.node == e.to) {
+            rows = (if (c.graph.direction == .TD) 1 else @as(u32, @intCast(prim.displayWidth(el.text)))) + 2 -| 2;
+        };
+        return rows;
     }
 
     pub fn gapAbove(self: Census, idx: u32) ?u32 {

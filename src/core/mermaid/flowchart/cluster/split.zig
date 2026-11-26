@@ -6,9 +6,10 @@ const bridge_types = @import("bridge_types.zig");
 
 pub const Crossing = bridge_types.Crossing;
 
-pub const Arrival = struct { to: sg.NodeId, side: sketch.Dir4, label_w: u32 = 0 };
+/// `end_w` is the display width of the end label at this end, 0 for none.
+pub const Arrival = struct { to: sg.NodeId, side: sketch.Dir4, label_w: u32 = 0, end_w: u32 = 0, head: bool = true };
 
-pub const Departure = struct { from: sg.NodeId, side: sketch.Dir4, label_w: u32 = 0, tail: bool = false };
+pub const Departure = struct { from: sg.NodeId, side: sketch.Dir4, label_w: u32 = 0, tail: bool = false, end_w: u32 = 0 };
 
 pub const Inherited = struct {
     arrivals: []const Arrival = &.{},
@@ -53,6 +54,8 @@ pub const SplitResult = struct {
     arrivals: []const Arrival,
     departures: []const Departure,
     orig_node_count: usize,
+    /// The cut graph's end labels, their nodes as that graph numbers them.
+    end_labels: []const prim.EndLabels = &.{},
 
     pub fn childArrivals(self: SplitResult, arena: std.mem.Allocator, piece_idx: usize) error{OutOfMemory}![]const Arrival {
         var out: std.ArrayListUnmanaged(Arrival) = .empty;
@@ -199,7 +202,18 @@ fn cut(arena: std.mem.Allocator, graph: sg.SemGraph, inherited: Inherited) error
         .arrivals = legs.arrivals,
         .departures = legs.departures,
         .orig_node_count = graph.nodes.len,
+        .end_labels = graph.end_labels,
     };
+}
+
+/// `labels` with each node as the piece numbers it; an end whose node the piece does not hold is dropped.
+fn pieceEndLabels(arena: std.mem.Allocator, labels: []const prim.EndLabels, orig: []const sg.NodeId) error{OutOfMemory}![]const prim.EndLabels {
+    if (labels.len == 0) return labels;
+    const out = try arena.dupe(prim.EndLabels, labels);
+    for (out) |*pair| for (pair) |*maybe| if (maybe.*) |*el| {
+        if (std.mem.indexOfScalar(sg.NodeId, orig, el.node)) |local| el.node = @intCast(local) else maybe.* = null;
+    };
+    return out;
 }
 
 const LegLists = struct { arrivals: []const Arrival, departures: []const Departure };
@@ -217,15 +231,22 @@ fn legsOf(arena: std.mem.Allocator, graph: sg.SemGraph, crossings: []const Cross
         const w: u32 = if (c.label) |label| prim.displayWidth(label) else 0;
         if (room) |legs| {
             if (w > 0 and legs.forward(c)) {
-                if (to_top != null and legs.lone(c.to, true)) {
+                if (to_top != null and (c.private or legs.lone(c.to, true))) {
                     at_arrival = w;
-                } else if (from_top != null and legs.lone(c.from, false)) {
+                } else if (from_top != null and (c.private or legs.lone(c.from, false))) {
                     at_departure = w;
                 }
             }
         }
-        if (c.arrow_to != .none) try arrivals.append(arena, .{ .to = c.to, .side = entrySide(graph.direction), .label_w = at_arrival });
-        if (from_top != null) try departures.append(arena, .{ .from = c.from, .side = exitSide(graph.direction), .label_w = at_departure, .tail = c.arrow_from != .none });
+        const against = c.private and if (room) |legs| legs.backward(c) else false;
+        const entry = if (against) exitSide(graph.direction) else entrySide(graph.direction);
+        const exit = if (against) entrySide(graph.direction) else exitSide(graph.direction);
+        if (c.arrow_to != .none) {
+            try arrivals.append(arena, .{ .to = c.to, .side = entry, .label_w = at_arrival, .end_w = c.end_w[1] });
+        } else if (c.private and topClusterOf(graph, c.to) != null) {
+            try arrivals.append(arena, .{ .to = c.to, .side = entry, .end_w = c.end_w[1], .head = false });
+        }
+        if (from_top != null) try departures.append(arena, .{ .from = c.from, .side = exit, .label_w = at_departure, .tail = c.arrow_from != .none, .end_w = c.end_w[0] });
     }
     return .{ .arrivals = try arrivals.toOwnedSlice(arena), .departures = try departures.toOwnedSlice(arena) };
 }
@@ -242,6 +263,13 @@ const Legs = struct {
         const rf = outerRepr(self.graph, self.supers, self.outer_ids, c.from);
         const rt = outerRepr(self.graph, self.supers, self.outer_ids, c.to);
         return self.ranks[rt] > self.ranks[rf];
+    }
+
+    /// The crossing runs against the flow: its target stands in an earlier layer than its source.
+    fn backward(self: Legs, c: Crossing) bool {
+        const rf = outerRepr(self.graph, self.supers, self.outer_ids, c.from);
+        const rt = outerRepr(self.graph, self.supers, self.outer_ids, c.to);
+        return self.ranks[rt] < self.ranks[rf];
     }
 
     fn lone(self: Legs, member: sg.NodeId, arrival: bool) bool {
@@ -316,6 +344,7 @@ fn buildChild(arena: std.mem.Allocator, graph: sg.SemGraph, c: sg.Cluster) error
     child_graph.nodes = nodes;
     child_graph.edges = try edges.toOwnedSlice(arena);
     child_graph.clusters = try child_clusters.toOwnedSlice(arena);
+    child_graph.end_labels = try pieceEndLabels(arena, graph.end_labels, orig);
     child_graph.arena = null;
     return .{ .graph = child_graph, .cluster_id = c.id, .orig_ids = orig };
 }
@@ -365,6 +394,7 @@ fn buildOuter(arena: std.mem.Allocator, graph: sg.SemGraph, tops: []const usize,
                 .label = e.label,
                 .origin = e.declaredId(),
                 .private = graph.ink_sharing == .keyed,
+                .end_w = endWidths(graph, e),
             });
             const rf = outerRepr(graph, supers, orig.items, e.from);
             const rt = outerRepr(graph, supers, orig.items, e.to);
@@ -395,11 +425,22 @@ fn buildOuter(arena: std.mem.Allocator, graph: sg.SemGraph, tops: []const usize,
     outer_graph.nodes = try nodes.toOwnedSlice(arena);
     outer_graph.edges = try edges.toOwnedSlice(arena);
     outer_graph.clusters = &.{};
+    outer_graph.end_labels = try pieceEndLabels(arena, graph.end_labels, orig.items);
     outer_graph.arena = null;
     return .{
         .piece = .{ .graph = outer_graph, .cluster_id = null, .orig_ids = try orig.toOwnedSlice(arena) },
         .crossings = try crossings.toOwnedSlice(arena),
     };
+}
+
+fn endWidths(graph: sg.SemGraph, e: sg.Edge) [2]u32 {
+    var out: [2]u32 = .{ 0, 0 };
+    const id = e.declaredId();
+    if (id >= graph.end_labels.len) return out;
+    for (graph.end_labels[id]) |maybe| if (maybe) |el| {
+        out[@intFromBool(el.node != e.from)] = @intCast(prim.displayWidth(el.text));
+    };
+    return out;
 }
 
 fn sameCluster(a: ?sg.ClusterId, b: ?sg.ClusterId) bool {

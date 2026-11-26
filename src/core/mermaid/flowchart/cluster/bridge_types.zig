@@ -15,6 +15,8 @@ pub const Crossing = struct {
     origin: sg.EdgeId = sg.SENTINEL,
     /// A keyed graph's edge: its ports and runs share no cell with other ink.
     private: bool = false,
+    /// Display widths of the end labels at `from` and at `to`; 0 where there is none.
+    end_w: [2]u32 = .{ 0, 0 },
 };
 
 pub const RailEnd = enum { start, end };

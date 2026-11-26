@@ -216,11 +216,35 @@ test "east and west port demand on a ruled box adds one row per rule" {
         const graph = classGraph(&nodes, dir);
         var lg = try sugiyama.assignLayers(a, graph);
         var geom = [_]NodeGeom{.{ .x = 0, .y = 0, .w = 5, .h = 5, .layer = 0 }};
-        sizing.applyPortDemand(graph, lg, &geom, &.{});
+        sizing.applyPortDemand(graph, lg, &geom, &.{}, &.{});
         try testing.expectEqual(@as(u32, 5), geom[0].h);
-        sizing.applyPortDemand(graph, lg, &geom, &claims);
+        sizing.applyPortDemand(graph, lg, &geom, &claims, &.{});
         const across = if (dir == .LR) geom[0].w else geom[0].h;
         try testing.expectEqual(@as(u32, 2 * 2 + 1 + 1), across);
         lg.deinit(a);
+    }
+}
+
+test "in a keyed graph the ends of edges that leave the frame take ports too, and more for an end label" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const nodes = [_]sg.Node{.{ .id = 0, .raw_id = "A", .label = "A", .shape = .rect, .classes = &.{}, .cluster = null }};
+    const ends = [_]sizing.CrossingEnd{ .{ .node = 0, .side = .west }, .{ .node = 0, .side = .west }, .{ .node = 0, .side = .west, .extra = 1 }, .{ .node = 0, .side = .north, .extra = 4 } };
+    for ([_]sg.Direction{ .TD, .LR }) |dir| {
+        var graph = classGraph(&nodes, dir);
+        var lg = try sugiyama.assignLayers(a, graph);
+        defer lg.deinit(a);
+        var geom = [_]NodeGeom{.{ .x = 0, .y = 0, .w = 3, .h = 3, .layer = 0 }};
+        graph.ink_sharing = .licensed;
+        sizing.applyPortDemand(graph, lg, &geom, &.{}, &ends);
+        try testing.expectEqual(@as(u32, 3), geom[0].h);
+        try testing.expectEqual(@as(u32, 3), geom[0].w);
+        graph.ink_sharing = .keyed;
+        sizing.applyPortDemand(graph, lg, &geom, &.{}, &ends);
+        const tall = if (dir == .LR) geom[0].w else geom[0].h;
+        const wide = if (dir == .LR) geom[0].h else geom[0].w;
+        try testing.expectEqual(@as(u32, 2 * 3 + 1 + 1), tall);
+        try testing.expectEqual(@as(u32, 2 * 1 + 1 + 4), wide);
     }
 }

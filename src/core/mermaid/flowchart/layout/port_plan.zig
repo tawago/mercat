@@ -278,3 +278,31 @@ fn room(graph: sg.SemGraph, node: pb.NodeId, side: sk.Dir4, edge_id: ?pb.EdgeId)
     };
     return 2;
 }
+
+/// In a keyed graph a face whose lines carry end labels at its class grows until `spread` can
+/// space them: every gap but the smallest at full room, and a cell clear at each corner.
+pub fn applyEndLabelDemand(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []NodeGeom, derived: []const ports.DerivedAttachment) void {
+    if (graph.ink_sharing != .keyed) return;
+    const swap = graph.direction == .LR or graph.direction == .RL;
+    for (lg.nodes, 0..) |node, i| switch (node) {
+        .virtual => {},
+        .real => |id| for ([_]sk.Dir4{ .north, .south, .east, .west }) |side| {
+            var count: u32 = 0;
+            var sum: u32 = 0;
+            var least: u32 = std.math.maxInt(u32);
+            var labelled = false;
+            for (derived) |d| if (d.node == id and d.side == side) {
+                const r = room(graph, id, side, d.attachment.edge);
+                count += 1;
+                sum += r;
+                least = @min(least, r);
+                labelled = labelled or r > 2;
+            };
+            if (count < 2 or !labelled) continue;
+            const need = sum - least + 3;
+            const across = side == .north or side == .south;
+            const len = if (across != swap) &geom[i].w else &geom[i].h;
+            len.* = @max(len.*, need);
+        },
+    };
+}

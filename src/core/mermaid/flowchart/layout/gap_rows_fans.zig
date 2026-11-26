@@ -22,6 +22,7 @@ const Group = struct {
     decorated_source: bool = false,
     two_headed: bool = false,
     end_rows: u32 = 0,
+    pivot_rows: u32 = 0,
     edges: std.ArrayListUnmanaged(sg.EdgeId) = .empty,
     stems: std.ArrayListUnmanaged(i32) = .empty,
     taps: std.ArrayListUnmanaged(i32) = .empty,
@@ -98,6 +99,7 @@ pub fn fanClaims(
             g.hi = @max(g.hi, @max(run_lo, tap));
             if (p.label_width != 0) g.labeled = true;
             if (!p.long) g.end_rows = @max(g.end_rows, c.endRows(e));
+            if (f.direction == .in) g.pivot_rows = @max(g.pivot_rows, c.headEndRows(e));
             if (e.arrow_from != .none) g.decorated_source = true;
             if (e.arrow_from != .none and e.arrow_to != .none) g.two_headed = true;
             if (!p.long) try g.edges.append(a, e.id);
@@ -125,6 +127,7 @@ pub fn fanClaims(
                 }
                 continue;
             }
+            if (g.pivot_rows > 0) try claims.append(a, .{ .gap = g.gap, .lo = std.mem.min(i32, g.stems.items), .hi = std.mem.max(i32, g.stems.items), .height = g.pivot_rows, .kind = .run, .pin = 0 });
             const keys = try a.alloc(FanKey, 1);
             keys[0] = .{ .pivot_idx = f.pivot_idx, .direction = f.direction, .share_key = f.share_key };
             const base: u32 = if (!g.labeled or g.comb) 1 else if (f.direction == .in) 1 + fan_mod.LABEL_RUN_EXTRA_ROWS else fan_mod.LABEL_RUN_EXTRA_ROWS + @intFromBool(labelsCollide(g.taps.items, g.label_widths.items));

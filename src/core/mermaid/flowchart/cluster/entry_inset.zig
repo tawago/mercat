@@ -36,7 +36,7 @@ pub const EntryInset = struct {
     }
 };
 
-const Leg = struct { side: EntrySide, label_w: u32, head: bool, base: u32 };
+const Leg = struct { side: EntrySide, label_w: u32, head: bool, base: u32, end_w: u32 = 0 };
 
 const Pad = struct { x: u32, y: u32 };
 
@@ -58,12 +58,12 @@ pub fn entryArrivalInset(
         const pid = piece.id(cp);
         for (arrivals) |a| {
             if (a.to != pid) continue;
-            const leg: Leg = .{ .side = a.side, .label_w = a.label_w, .head = true, .base = 1 };
+            const leg: Leg = .{ .side = a.side, .label_w = a.label_w, .head = a.head, .base = @intFromBool(a.head), .end_w = a.end_w };
             raiseFor(&out, child_sketch, cp.rect, leg, pad);
         }
         for (departures) |d| {
             if (d.from != pid) continue;
-            const leg: Leg = .{ .side = d.side, .label_w = d.label_w, .head = d.tail, .base = 0 };
+            const leg: Leg = .{ .side = d.side, .label_w = d.label_w, .head = d.tail, .base = 0, .end_w = d.end_w };
             raiseFor(&out, child_sketch, cp.rect, leg, pad);
         }
     }
@@ -73,6 +73,7 @@ pub fn entryArrivalInset(
 fn raiseFor(out: *EntryInset, s: sketch.Sketch, rect: sketch.Rect, leg: Leg, pad: Pad) void {
     if (!isEntryLayer(s, rect, leg.side)) return;
     out.raise(leg.side, leg.base);
+    if (leg.end_w != 0) raiseForEndLabel(out, s, rect, leg, pad);
     if (leg.label_w == 0) return;
     const head: u32 = @intFromBool(leg.head);
     switch (leg.side) {
@@ -87,6 +88,21 @@ fn raiseFor(out: *EntryInset, s: sketch.Sketch, rect: sketch.Rect, leg: Leg, pad
             out.raise(.east, need);
         },
         .east, .west => out.raise(leg.side, (prim.label_box_clearance + leg.label_w + prim.label_run_margin + head) -| (pad.x - 1)),
+    }
+}
+
+/// Room for an end label between the box and the frame: past a mark and its base, beside one
+/// cell of an upright run or below its own width of a level one, and one clear cell from the frame.
+fn raiseForEndLabel(out: *EntryInset, s: sketch.Sketch, rect: sketch.Rect, leg: Leg, pad: Pad) void {
+    const mark: u32 = if (leg.head) 2 else 0;
+    switch (leg.side) {
+        .north, .south => {
+            out.raise(leg.side, (mark + 2) -| (pad.y - 1));
+            const px = rect.x + @as(i32, @intCast(corridors.sideOffset(rect, leg.side)));
+            const reach = px + 3 + @as(i32, @intCast(leg.end_w)) - @as(i32, @intCast(s.bbox.w)) - @as(i32, @intCast(pad.x)) + 1;
+            out.raise(.east, @intCast(@max(0, reach)));
+        },
+        .east, .west => out.raise(leg.side, (mark + leg.end_w + 1) -| (pad.x - 1)),
     }
 }
 

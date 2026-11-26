@@ -247,3 +247,71 @@ test "a node's compartments survive into its piece, inside and outside a cluster
     }
     try std.testing.expectEqual(@as(usize, 2), seen);
 }
+
+test "a keyed graph's pieces number each end label's node as the piece does and keep each crossing's label widths" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var nodes: [3]sg.Node = undefined;
+    var edges: [2]sg.Edge = undefined;
+    var members: [2]sg.NodeId = undefined;
+    var clusters: [1]sg.Cluster = undefined;
+    var g = crossingGraph(&nodes, &edges, &members, &clusters, .filled, .none);
+    edges[1] = .{ .id = 1, .from = 1, .to = 2, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null };
+    g.ink_sharing = .keyed;
+    g.end_labels = &.{
+        .{ .{ .node = 0, .text = "1" }, .{ .node = 1, .text = "0..n" } },
+        .{ .{ .node = 1, .text = "x" }, .{ .node = 2, .text = "yy" } },
+    };
+    const sr = try split.split(a, g, .{});
+
+    try std.testing.expectEqual(@as(usize, 1), sr.crossings.len);
+    try std.testing.expectEqual([2]u32{ 1, 4 }, sr.crossings[0].end_w);
+    try std.testing.expectEqual(@as(u32, 4), sr.arrivals[0].end_w);
+
+    const outer = sr.pieces[0];
+    const inner = sr.pieces[1];
+    try std.testing.expectEqual(@as(sg.NodeId, 0), outer.graph.end_labels[0][0].?.node);
+    try std.testing.expect(outer.graph.end_labels[0][1] == null);
+    try std.testing.expect(outer.graph.end_labels[1][0] == null and outer.graph.end_labels[1][1] == null);
+    try std.testing.expect(inner.graph.end_labels[0][0] == null);
+    for (inner.graph.end_labels[1], [2]sg.NodeId{ 1, 2 }) |el, orig| try std.testing.expectEqual(orig, inner.orig_ids[el.?.node]);
+    try std.testing.expectEqual(inner.orig_ids[inner.graph.end_labels[0][1].?.node], @as(sg.NodeId, 1));
+}
+
+test "a keyed graph's crossing with no head still arrives; a licensed graph's does not" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var nodes: [3]sg.Node = undefined;
+    var edges: [2]sg.Edge = undefined;
+    var members: [2]sg.NodeId = undefined;
+    var clusters: [1]sg.Cluster = undefined;
+    var g = crossingGraph(&nodes, &edges, &members, &clusters, .filled, .none);
+    try std.testing.expectEqual(@as(usize, 1), (try split.split(a, g, .{})).arrivals.len);
+    g.ink_sharing = .keyed;
+    const keyed = try split.split(a, g, .{});
+    try std.testing.expectEqual(@as(usize, 2), keyed.arrivals.len);
+    try std.testing.expect(keyed.arrivals[0].head);
+    try std.testing.expect(!keyed.arrivals[1].head);
+}
+
+test "every labelled crossing of a keyed graph gets its label room, also two into one node" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var nodes: [3]sg.Node = undefined;
+    var edges: [2]sg.Edge = undefined;
+    var members: [2]sg.NodeId = undefined;
+    var clusters: [1]sg.Cluster = undefined;
+    var g = crossingGraph(&nodes, &edges, &members, &clusters, .filled, .filled);
+    edges[0].label = "uses";
+    edges[1] = .{ .id = 1, .from = 0, .to = 1, .kind = .dotted, .arrow_from = .none, .arrow_to = .filled, .label = "owns it" };
+    const flow = [_]u32{ 0, 1 };
+    const licensed = try split.giveRoom(a, g, try split.split(a, g, .{}), .{}, &flow);
+    for (licensed.arrivals) |arr| try std.testing.expectEqual(@as(u32, 0), arr.label_w);
+    g.ink_sharing = .keyed;
+    const keyed = try split.giveRoom(a, g, try split.split(a, g, .{}), .{}, &flow);
+    try std.testing.expectEqual(@as(u32, 4), keyed.arrivals[0].label_w);
+    try std.testing.expectEqual(@as(u32, 7), keyed.arrivals[1].label_w);
+}

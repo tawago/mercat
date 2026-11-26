@@ -126,11 +126,77 @@ pub fn runTurned(
         opts.crossing_room = false;
         s = try recurse.layoutPieces(arena, g, opts);
     }
+    if (hasWidthOverflow(s.diagnostics) and graph.degradation == .in_order) s = try narrowLabels(arena, g, &opts, s);
     if (hasWidthOverflow(s.diagnostics)) {
-        opts.label_room = false;
-        s = try recurse.layoutPieces(arena, g, opts);
+        var bare = opts;
+        bare.label_room = false;
+        const without = try recurse.layoutPieces(arena, g, bare);
+        s = if (graph.degradation == .in_order and !hasWidthOverflow(without.diagnostics)) try denyEndRoom(arena, g, opts, without) else without;
     }
     return .{ .rung = rung, .sketch = s, .transform = transform };
+}
+
+/// Room for end labels given up a relation at a time, widest first, doubling the count each
+/// try, until the drawing fits; `without`, the drawing with no label room, when none does.
+fn denyEndRoom(arena: std.mem.Allocator, g: sem_graph.SemGraph, room: coords.LayoutOptions, without: sketch.Sketch) !sketch.Sketch {
+    var opts = room;
+    var order: std.ArrayListUnmanaged(Room) = .empty;
+    for (g.end_labels, 0..) |pair, id| {
+        var w: usize = 0;
+        for (pair) |maybe| if (maybe) |el| {
+            w += prim.displayWidth(el.text);
+        };
+        if (w > 0) try order.append(arena, .{ .edge = @intCast(id), .width = w });
+    }
+    std.mem.sort(Room, order.items, {}, Room.wider);
+    const denied = try arena.alloc(ledger.EdgeId, order.items.len);
+    for (order.items, denied) |r, *d| d.* = r.edge;
+    var n: usize = 1;
+    while (n < denied.len) : (n *= 2) {
+        opts.room_denied = denied[0..n];
+        const s = try recurse.layoutPieces(arena, g, opts);
+        if (!hasWidthOverflow(s.diagnostics)) return s;
+    }
+    return without;
+}
+
+const Room = struct {
+    edge: ledger.EdgeId,
+    width: usize,
+    fn wider(_: void, a: Room, b: Room) bool {
+        return a.width > b.width or (a.width == b.width and a.edge < b.edge);
+    }
+};
+
+/// Labels that break at their spaces broken a quarter narrower each try, at most three tries and
+/// down to eight cells, until the drawing fits; as they were when none fits.
+fn narrowLabels(arena: std.mem.Allocator, g: sem_graph.SemGraph, opts: *coords.LayoutOptions, overflowing: sketch.Sketch) !sketch.Sketch {
+    const widest = opts.max_label_width orelse return overflowing;
+    var w = widest * 3 / 4;
+    var tries: u32 = 0;
+    while (w >= 8 and tries < 3 and breaksPast(g, w)) : ({
+        w = w * 3 / 4;
+        tries += 1;
+    }) {
+        opts.max_label_width = w;
+        const s = try recurse.layoutPieces(arena, g, opts.*);
+        if (!hasWidthOverflow(s.diagnostics)) return s;
+    }
+    opts.max_label_width = widest;
+    return overflowing;
+}
+
+/// Whether some node's name or note line holds a space and is wider than `w`.
+fn breaksPast(g: sem_graph.SemGraph, w: u32) bool {
+    for (g.nodes) |n| {
+        var lines = std.mem.splitScalar(u8, n.label, '\n');
+        var k: usize = 0;
+        while (lines.next()) |line| : (k += 1) {
+            if (n.compartment_starts.len > 0 and k >= n.compartment_starts[0]) break;
+            if (std.mem.indexOfScalar(u8, line, ' ') != null and prim.displayWidth(line) > w) return true;
+        }
+    }
+    return false;
 }
 
 pub fn runForced(

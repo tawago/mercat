@@ -13,16 +13,22 @@ pub const LayoutOptions = struct {
     rung: u8 = 0,
     fixed_sizes: []const FixedSize = &.{},
     departures: []const ledger.NodeId = &.{},
+    /// Ends of edges that leave this graph's frame: each takes a port of its node on that side.
+    crossing_ends: []const CrossingEnd = &.{},
     max_label_width: ?u32 = null,
     is_direction_rotated: bool = false,
     justify: Justify = .center,
     spacing_scale: u8 = 0,
     bridge_build: prim.BridgeBuild = .plain,
     label_room: bool = true,
+    /// Edges whose end labels get no room in the gaps.
+    room_denied: []const ledger.EdgeId = &.{},
     crossing_room: bool = true,
     back_edge_tracks: BackEdgeTracks = .lower,
     column_gap: ?u32 = null,
 };
+
+pub const CrossingEnd = sizing.CrossingEnd;
 
 pub const BackEdgeTracks = enum { lower, split, zigzag };
 

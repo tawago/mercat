@@ -10,6 +10,10 @@ const NodeGeom = node_geom.NodeGeom;
 
 pub const FixedSize = struct { node: sg.NodeId, w: u32, h: u32, synthetic: bool = false };
 
+/// The end of an edge that leaves this graph's frame: it takes a port of `node` on `side`, and
+/// `extra` face cells more for its end label.
+pub const CrossingEnd = struct { node: sg.NodeId, side: sketch.Dir4, extra: u32 = 0 };
+
 pub const Dims = struct { w: u32, h: u32 };
 
 pub fn shapeMinDims(shape: sg.NodeShape) Dims {
@@ -166,16 +170,30 @@ fn hardSegmentCount(label: []const u8) usize {
     return n;
 }
 
-pub fn applyPortDemand(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []NodeGeom, derived: []const ports.DerivedAttachment) void {
+/// Each node grows to give every line at a face a port of its own. In a keyed graph the ends of
+/// edges that leave the graph's frame count too.
+pub fn applyPortDemand(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []NodeGeom, derived: []const ports.DerivedAttachment, crossing_ends: []const CrossingEnd) void {
     const swap = graph.direction == .LR or graph.direction == .RL;
     for (lg.nodes, 0..) |node, i| switch (node) {
         .virtual => {},
         .real => |id| {
-            const demand = ports.sideDemand(derived, id);
+            var demand = ports.sideDemand(derived, id);
+            var extra: ports.SideDemand = .{};
+            if (graph.ink_sharing == .keyed) for (crossing_ends) |end| {
+                if (end.node != id) continue;
+                switch (end.side) {
+                    inline else => |side| {
+                        @field(demand, @tagName(side)) += 1;
+                        @field(extra, @tagName(side)) += end.extra;
+                    },
+                }
+            };
             const min = ports.demandDims(demand);
             const rules: u32 = if (@max(demand.east, demand.west) > 0) @intCast(realNode(graph, id).compartment_starts.len) else 0;
-            const want_w = if (swap) min.h_min + rules else min.w_min;
-            const want_h = if (swap) min.w_min else min.h_min + rules;
+            const across = min.w_min + @max(extra.north, extra.south);
+            const along = min.h_min + rules + @max(extra.east, extra.west);
+            const want_w = if (swap) along else across;
+            const want_h = if (swap) across else along;
             geom[i].w = @max(geom[i].w, want_w);
             geom[i].h = @max(geom[i].h, want_h);
         },

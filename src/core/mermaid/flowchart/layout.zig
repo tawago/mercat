@@ -22,6 +22,7 @@ const options = @import("layout/options.zig");
 
 pub const FixedSize = options.FixedSize;
 pub const LayoutOptions = options.LayoutOptions;
+pub const CrossingEnd = options.CrossingEnd;
 pub const Justify = options.Justify;
 
 pub const CoordsError = error{
@@ -112,8 +113,9 @@ fn buildSketch(
     const decision = try bundle_decision.decide(a, graph, lg, opts.bundle_permits);
     const fans = try ownFans(a, decision.fans);
     try sizing.sizeNodes(a, graph, lg, geom, opts.node_padding, opts.fixed_sizes, opts.max_label_width, node_lines);
-    sizing.applyPortDemand(graph, lg, geom, decision.attachments);
+    sizing.applyPortDemand(graph, lg, geom, decision.attachments, opts.crossing_ends);
     try back_edges.applyEndDemand(a, graph, lg, geom);
+    port_plan.applyEndLabelDemand(graph, lg, geom, decision.attachments);
     const layer_h = try heights(a, lg, geom);
     const v_sp_per_gap = try gaps(a, graph.direction, lg, opts.v_spacing);
 
@@ -137,7 +139,7 @@ fn buildSketch(
     const predicted_ports = try port_plan.predict(a, graph, lg, geom, decision.attachments, decision.bundles, decision.port_active, node_lines, flip_rules);
     const supers = try a.alloc(gap_rows.Super, opts.fixed_sizes.len);
     for (opts.fixed_sizes, supers) |fixed, *sup| sup.* = .{ .node = fixed.node, .drawn = !fixed.synthetic };
-    const rows = try gap_rows.buildPiece(a, graph, lg, geom, fans, decision.bundles, predicted_ports, v_sp_per_gap, supers, opts.departures, opts.label_room);
+    const rows = try gap_rows.buildPiece(a, graph, lg, geom, fans, decision.bundles, predicted_ports, v_sp_per_gap, supers, opts.departures, opts.label_room, opts.room_denied);
     restack(lg, geom, layer_h, v_sp_per_gap, rows);
 
     mirror.applyDirection(geom, graph.direction);

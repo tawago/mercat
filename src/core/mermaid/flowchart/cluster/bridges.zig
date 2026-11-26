@@ -9,6 +9,7 @@ const requests = @import("bridge_requests.zig");
 const bridge_rails = @import("bridge_rails.zig");
 const types = @import("bridge_types.zig");
 const private = @import("bridge_private.zig");
+const maze = @import("bridge_maze.zig");
 
 pub const Crossing = types.Crossing;
 const Pending = types.Pending;
@@ -40,7 +41,9 @@ pub fn route(
         try bridge_rails.overrideJogs(arena, pends, placements, clusters, full);
     }
     try private.orderJogs(arena, pends);
-    return buildPaths(arena, pends, placements, clusters, try withPortStubs(arena, crossings, obstacles, edge_paths), build == .dodged);
+    const paths = try buildPaths(arena, pends, placements, clusters, try withPortStubs(arena, crossings, obstacles, edge_paths), build == .dodged);
+    try maze.reroute(arena, pends, paths, .{ .placements = placements, .clusters = clusters, .rails = rails, .edge_paths = edge_paths });
+    return paths;
 }
 
 /// For private crossings, the scene's ink plus the cells next to each port of the lines already drawn.

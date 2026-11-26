@@ -403,6 +403,28 @@ test "notes draw as rounded boxes; a class's note hangs on a dashed line with no
     );
 }
 
+test "a long note breaks at more of its spaces before the drawing is clipped" {
+    try expectDrawn(
+        \\classDiagram
+        \\    Animal <|-- Duck
+        \\    note for Animal "This is a very long note text that should wrap somewhere because it is long enough to exceed the width of a terminal of sixty columns"
+    , 58,
+        \\             ┌────────┐
+        \\             │ Animal │
+        \\             └─────┬──┘
+        \\                 △ ┊
+        \\    ┌────────────┘ └╌╌╌╌╌╌╌╌╌╌╌╌┐
+        \\    │                           ┊
+        \\    │                           ┊
+        \\┌───┴──┐  ╭─────────────────────┴────────────────────╮
+        \\│ Duck │  │    This is a very long note text that    │
+        \\└──────┘  │ should wrap somewhere because it is long │
+        \\          │ enough to exceed the width of a terminal │
+        \\          │             of sixty columns             │
+        \\          ╰──────────────────────────────────────────╯
+    );
+}
+
 test "an empty class diagram is not drawn" {
     const result = try render.render(std.testing.allocator, "classDiagram\n", .{});
     try std.testing.expect(result.is_fallback);

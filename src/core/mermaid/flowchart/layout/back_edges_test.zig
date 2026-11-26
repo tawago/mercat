@@ -74,7 +74,7 @@ test "an unshared back edge that hops past a box beside its end still enters its
     const placements = [_]sketch.NodePlacement{ dst, src, beside };
     const from = sketch.Port{ .node = 2, .side = .east, .offset = 1 };
     const to = sketch.Port{ .node = 1, .side = .east, .offset = 1 };
-    const poly = try back_edges.backEdgePolylineAt(a, .TD, src, dst, from, to, 22, &placements, false, true);
+    const poly = try back_edges.backEdgePolylineAt(a, .TD, src, dst, from, to, 22, &placements, false, .plain);
     const last = poly[poly.len - 1];
     const before = poly[poly.len - 2];
     try testing.expectEqual(dst.rect.right(), last.x);

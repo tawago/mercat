@@ -152,7 +152,7 @@ test "an end label is never as near another relation's corner as its own line" {
     }
 }
 
-test "relations crossing a frame never merge their lines, and a frame they cannot cross cleanly is left out" {
+test "relations crossing a frame never merge their lines, and the frame stays" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -167,6 +167,8 @@ test "relations crossing a frame never merge their lines, and a frame they canno
         try std.testing.expectEqual(@as(u32, 0), try meets(a, s));
         try std.testing.expectEqual(@as(u32, 0), s.chosen.report.edge_cells_lost);
         try std.testing.expectEqual(@as(u32, 0), s.chosen.report.crossings.foreign_junction_violation);
+        try std.testing.expect(s.chosen.cand.sketch.clusters.len != 0);
+        try std.testing.expectEqual(s.graph.direction, s.chosen.cand.sketch.direction);
     };
 }
 
@@ -207,26 +209,93 @@ test "each multiplicity is drawn beside its own end or reported with that end" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
+    std.testing.log_level = .err;
     const source =
         \\classDiagram
-        \\    Customer "1" --> "*" Card : holds
-        \\    Ledger "1" o-- "0..1" Auditor
-        \\    Journal "1..*" --> "n" Txn
+        \\    Customer "c1" --> "cs" Card : holds
+        \\    Ledger "l1" o-- "a01" Auditor
+        \\    Journal "jm" --> "tn" Txn
     ;
-    const ends = [_]struct { text: []const u8, at: []const u8 }{
-        .{ .text = "\"1\" at Customer", .at = "1" },      .{ .text = "\"*\" at Card", .at = "*" },
-        .{ .text = "\"1\" at Ledger", .at = "1" },        .{ .text = "\"0..1\" at Auditor", .at = "0..1" },
-        .{ .text = "\"1..*\" at Journal", .at = "1..*" }, .{ .text = "\"n\" at Txn", .at = "n" },
+    const ends = [_]struct { text: []const u8, at: []const u8, other: []const u8 }{
+        .{ .text = "c1", .at = "Customer", .other = "Card" },  .{ .text = "cs", .at = "Card", .other = "Customer" },
+        .{ .text = "l1", .at = "Ledger", .other = "Auditor" }, .{ .text = "a01", .at = "Auditor", .other = "Ledger" },
+        .{ .text = "jm", .at = "Journal", .other = "Txn" },    .{ .text = "tn", .at = "Txn", .other = "Journal" },
     };
     for ([_]u32{ 60, 120 }) |w| {
         const s = try settled(a, source, w);
         const reported = try omissions(a, s);
+        const grid = (try render.render(a, source, .{ .max_width = w })).output;
         var drawn: usize = 0;
-        for (ends) |e| drawn += @intFromBool(std.mem.indexOf(u8, reported, e.text) == null);
-        var placed: usize = 0;
-        for (s.chosen.report.label_plan.ends) |p| placed += @intFromBool(p.omitted == null);
-        try std.testing.expectEqual(drawn, placed);
-        try std.testing.expectEqual(@as(usize, ends.len), s.chosen.report.label_plan.ends.len);
-        try std.testing.expect(placed >= 4);
+        for (ends) |e| {
+            const omitted = std.mem.indexOf(u8, reported, try std.fmt.allocPrint(a, "\"{s}\" at {s}", .{ e.text, e.at })) != null;
+            const label = rowOf(grid, try std.fmt.allocPrint(a, " {s} ", .{e.text}));
+            try std.testing.expectEqual(omitted, label == null);
+            const row = label orelse continue;
+            drawn += 1;
+            const own = rowOf(grid, e.at).?;
+            const other = rowOf(grid, e.other).?;
+            const r: i64 = @intCast(row);
+            try std.testing.expect(@abs(r - @as(i64, @intCast(own))) < @abs(r - @as(i64, @intCast(other))));
+        }
+        try std.testing.expectEqual(ends.len, drawn);
     }
+}
+
+fn rowOf(grid: []const u8, needle: []const u8) ?usize {
+    var lines = std.mem.splitScalar(u8, grid, '\n');
+    var row: usize = 0;
+    while (lines.next()) |line| : (row += 1) {
+        const padded = std.fmt.allocPrint(std.testing.allocator, " {s} ", .{line}) catch return null;
+        defer std.testing.allocator.free(padded);
+        if (std.mem.indexOf(u8, padded, needle) != null) return row;
+    }
+    return null;
+}
+
+test "a decorated back edge into a side port keeps a straight cell before it turns" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const source = "classDiagram\n  A <|-- B\n  A <|-- C\n  B <|.. A\n  B <|.. D\n  B <|.. E\n";
+    for ([_]u32{ 60, 90, 120 }) |w| {
+        const s = try settled(a, source, w);
+        try std.testing.expectEqual(@as(u32, 0), ink_faults.strayHeads(s.chosen.report.lattice));
+    }
+}
+
+test "an undecorated back edge keeps its own lane beside another back edge" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const source =
+        \\classDiagram
+        \\  direction BT
+        \\  A o-- B : uses
+        \\  C .. A
+        \\  A *-- C
+        \\  A --|> C
+        \\  B --> A
+        \\  A .. B
+        \\  H -- C
+        \\  A --> G
+    ;
+    for ([_]u32{ 60, 90, 120 }) |w| try std.testing.expectEqual(@as(u32, 0), try meets(a, try settled(a, source, w)));
+}
+
+test "lines meeting one class each keep room for their multiplicity at its heads" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const source = "classDiagram\n  Order \"*\" --> \"1\" Customer\n  Address \"*\" --> \"1\" Customer\n";
+    for ([_]u32{ 60, 120 }) |w| try std.testing.expectEqualStrings("", try omissions(a, try settled(a, source, w)));
+}
+
+test "a short width gives up the room of the widest multiplicities first, not every one" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const source = "classDiagram\n  direction LR\n  Alpha \"1\" --> \"*\" Beta\n  Beta \"1\" --> \"0..5\" Gamma\n  Gamma \"1..*\" --> \"1\" Delta\n";
+    const s = try settled(a, source, 58);
+    try std.testing.expectEqual(.LR, s.chosen.cand.sketch.direction);
+    try std.testing.expectEqualStrings("mermaid: end label \"0..5\" at Gamma on edge 1 (Beta -> Gamma) has no room and is not drawn\n", try omissions(a, s));
 }

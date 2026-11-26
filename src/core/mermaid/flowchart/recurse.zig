@@ -30,11 +30,13 @@ pub fn layoutClustered(
     if (sr.isFlat()) {
         var flat_opts = opts;
         flat_opts.departures = try departingNodes(arena, inherited.departures, null);
+        flat_opts.crossing_ends = try crossingEnds(arena, inherited, null);
         const s = try coords.layout(arena, sr.pieces[0].graph, flat_opts);
         return .{ .sketch = s, .input_of = try identityMap(arena, s.nodes) };
     }
     var outer_opts = opts;
     outer_opts.departures = try departingNodes(arena, inherited.departures, sr.pieces[0].orig_ids);
+    outer_opts.crossing_ends = try crossingEnds(arena, inherited, sr.pieces[0].orig_ids);
 
     const choices = try arena.alloc(ChildChoice, sr.pieces.len);
     var any_flip = false;
@@ -130,6 +132,22 @@ fn departingNodes(arena: std.mem.Allocator, departures: []const cluster_split.De
         } else try out.append(arena, d.from);
     }
     return out.toOwnedSlice(arena);
+}
+
+/// The inherited ends as the layout's node ids: the graph's own, or `orig_ids`' positions.
+fn crossingEnds(arena: std.mem.Allocator, inherited: cluster_split.Inherited, orig_ids: ?[]const sem_graph.NodeId) RecurseError![]const coords.CrossingEnd {
+    var out: std.ArrayListUnmanaged(coords.CrossingEnd) = .empty;
+    for (inherited.arrivals) |a| try appendEnd(arena, &out, a.to, a.side, a.end_w, orig_ids);
+    for (inherited.departures) |d| try appendEnd(arena, &out, d.from, d.side, d.end_w, orig_ids);
+    return out.toOwnedSlice(arena);
+}
+
+fn appendEnd(arena: std.mem.Allocator, out: *std.ArrayListUnmanaged(coords.CrossingEnd), node: sem_graph.NodeId, side: sketch.Dir4, end_w: u32, orig_ids: ?[]const sem_graph.NodeId) RecurseError!void {
+    const upright = side == .north or side == .south;
+    const extra: u32 = if (end_w == 0) 0 else if (upright) end_w + 2 else 1;
+    if (orig_ids) |ids| {
+        for (ids, 0..) |o, i| if (o == node) try out.append(arena, .{ .node = @intCast(i), .side = side, .extra = extra });
+    } else try out.append(arena, .{ .node = node, .side = side, .extra = extra });
 }
 
 fn identityMap(arena: std.mem.Allocator, nodes: []const sketch.NodePlacement) RecurseError![]sketch.NodeId {
