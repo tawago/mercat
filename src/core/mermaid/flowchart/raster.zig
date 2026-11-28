@@ -18,6 +18,7 @@ pub const RasterizeError = error{
 };
 
 pub const LabelPlan = labels_r.LabelPlan;
+pub const LabelOmission = labels_r.Omission;
 
 pub const RasterReport = struct {
     lattice: lattice.Lattice,
@@ -71,7 +72,7 @@ pub fn rasterize(
         .labels_displaced = label_plan.displaced(),
         .label_plan = label_plan,
         .crossings = edge_report.crossings,
-        .arrow_base = arrow_base_r.validate(&lat),
+        .arrow_base = arrow_base_r.validateShared(&lat, s.sharing),
     };
 }
 

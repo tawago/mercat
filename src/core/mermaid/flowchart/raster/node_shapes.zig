@@ -53,6 +53,31 @@ pub fn rasterizeSubroutineInner(lat: *lattice.Lattice, np: sketch.NodePlacement)
     }
 }
 
+pub fn rasterizeRules(lat: *lattice.Lattice, np: sketch.NodePlacement) void {
+    if (np.rules.len == 0 or np.rect.w < 3) return;
+    if (!geo.rectFitsLattice(np.rect, lat)) return;
+    const x0: u32 = @intCast(np.rect.x);
+    const y0: u32 = @intCast(np.rect.y);
+    const x_last: u32 = x0 + np.rect.w - 1;
+    for (np.rules) |off| {
+        if (off == 0 or off + 1 >= np.rect.h) continue;
+        const y = y0 + off;
+        addNeighbourIfBorder(lat, x0, y, np.id, .{ .e = true });
+        addNeighbourIfBorder(lat, x_last, y, np.id, .{ .w = true });
+        var x: u32 = x0 + 1;
+        while (x < x_last) : (x += 1) {
+            const cell = lat.at(x, y);
+            switch (cell.occupant) {
+                .node_interior => |id| if (id == np.id) {
+                    cell.occupant = .{ .node_border = .{ .node = np.id, .role = .rule } };
+                    cell.neighbours = .{ .e = true, .w = true };
+                },
+                else => {},
+            }
+        }
+    }
+}
+
 fn addNeighbourIfBorder(
     lat: *lattice.Lattice,
     x: u32,

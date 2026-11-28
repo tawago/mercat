@@ -283,3 +283,98 @@ test "a long member of a fan-out and a fan-in gets continuing taps at both ends 
     try std.testing.expectEqual(it.at.y, stroke.polyline[1].y);
     for (s.edges) |e| try std.testing.expect(e.id != 0);
 }
+
+const validate = @import("validate.zig");
+
+fn ruled(id: u32, raw: []const u8, label: []const u8, starts: []const u32) sg.Node {
+    var n = node(id, raw);
+    n.label = label;
+    n.compartment_starts = starts;
+    return n;
+}
+
+fn ruledLayout(a: std.mem.Allocator, direction: sg.Direction, nodes: []const sg.Node, edges: []const sg.Edge) !sk.Sketch {
+    var g = testGraph(nodes, edges);
+    g.direction = direction;
+    const s = try productionLayout(a, g);
+    try std.testing.expectEqual(@as(u32, 0), validate.portsOnRules(s));
+    return s;
+}
+
+fn link(id: u32, from: u32, to: u32) sg.Edge {
+    var e = edge(id, to, .solid);
+    e.from = from;
+    return e;
+}
+
+test "a left-right port whose midpoint is a rule row takes the next free row" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const nodes = [_]sg.Node{ ruled(0, "A", "A\n+x", &.{1}), node(1, "B") };
+    const edges = [_]sg.Edge{link(0, 0, 1)};
+    const s = try ruledLayout(arena.allocator(), .LR, &nodes, &edges);
+    const a_p = sk.placementById(s.nodes, 0).?;
+    try std.testing.expectEqualSlices(u32, &.{2}, a_p.rules);
+    try std.testing.expectEqual(@as(u32, 2), ports.midpoint(a_p.rect.h));
+    const path = pathById(s, 0);
+    try std.testing.expectEqual(sk.Dir4.east, path.port_from.side);
+    try std.testing.expectEqual(@as(u32, 3), path.port_from.offset);
+}
+
+test "a ruled box with several left-right edges keeps every port off its rule rows" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const nodes = [_]sg.Node{ ruled(0, "A", "A\n+x\n+f()", &.{ 1, 2 }), node(1, "B"), node(2, "C"), node(3, "D") };
+    const edges = [_]sg.Edge{ link(0, 0, 1), link(1, 0, 2), link(2, 0, 3), link(3, 1, 0) };
+    _ = try ruledLayout(arena.allocator(), .LR, &nodes, &edges);
+}
+
+test "bottom-up ports avoid the rule rows of the drawn box, not of the box before the mirror" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const nodes = [_]sg.Node{ ruled(0, "A", "A\n+x\n+y", &.{1}), node(1, "B") };
+    const edges = [_]sg.Edge{ link(0, 0, 1), link(1, 0, 0) };
+    const s = try ruledLayout(arena.allocator(), .BT, &nodes, &edges);
+    const a_p = sk.placementById(s.nodes, 0).?;
+    try std.testing.expectEqualSlices(u32, &.{2}, a_p.rules);
+    const loop = pathById(s, 1);
+    try std.testing.expect(loop.port_from.side == .east or loop.port_from.side == .west);
+}
+
+test "back edges and self loops on ruled boxes keep off the rule rows" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const nodes = [_]sg.Node{
+        ruled(0, "A", "A\n+x\n+y\n+f()", &.{ 1, 3 }),
+        ruled(1, "B", "B\n+x", &.{1}),
+        ruled(2, "C", "C\n+g()", &.{1}),
+    };
+    const edges = [_]sg.Edge{ link(0, 0, 1), link(1, 1, 2), link(2, 2, 0), link(3, 1, 0), link(4, 2, 1), link(5, 0, 0), link(6, 2, 2) };
+    _ = try ruledLayout(arena.allocator(), .TD, &nodes, &edges);
+    _ = try ruledLayout(arena.allocator(), .BT, &nodes, &edges);
+}
+
+test "allocated east ports on a ruled placement skip its rule rows and keep their pitch" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const nodes = [_]sg.Node{ node(0, "A"), node(1, "B"), node(2, "C"), node(3, "D") };
+    const edges = [_]sg.Edge{ link(0, 0, 1), link(1, 0, 2), link(2, 0, 3) };
+    const graph = testGraph(&nodes, &edges);
+    var derived: [3]ports.DerivedAttachment = undefined;
+    for (&derived, 0..) |*d, i| d.* = .{
+        .node = 0,
+        .side = .east,
+        .attachment = .{ .key = try ports.edgeAttachmentKey(graph, edges[i], .source_exit), .edge = @intCast(i) },
+    };
+    const placements = [_]sk.NodePlacement{
+        .{ .id = 0, .rect = .{ .x = 0, .y = 0, .w = 7, .h = 9 }, .shape = .rect, .lines = &.{}, .cluster_id = null, .rules = &.{ 3, 6 } },
+        .{ .id = 1, .rect = .{ .x = 12, .y = 0, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
+        .{ .id = 2, .rect = .{ .x = 12, .y = 4, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
+        .{ .id = 3, .rect = .{ .x = 12, .y = 8, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
+    };
+    const plan = try port_plan.allocate(a, graph, &placements, &derived, .{});
+    try std.testing.expectEqual(@as(u32, 1), plan.forEdge(0).?.source.offset);
+    try std.testing.expectEqual(@as(u32, 4), plan.forEdge(1).?.source.offset);
+    try std.testing.expectEqual(@as(u32, 7), plan.forEdge(2).?.source.offset);
+}

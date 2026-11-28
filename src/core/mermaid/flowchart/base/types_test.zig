@@ -55,3 +55,21 @@ test "prim: wrapToWidth never exceeds its cap on text the strict measure rejects
     try std.testing.expectEqualStrings("\u{00AD}e\u{0301}e\u{0301}", three[0]);
     try std.testing.expectEqualStrings("e\u{0301}", three[1]);
 }
+
+test "prim: a diamond end points at nothing" {
+    try std.testing.expect(!prim.directional(.diamond_filled));
+    try std.testing.expect(!prim.directional(.diamond_hollow));
+    try std.testing.expect(!prim.blocks(.diamond_filled, .none));
+    try std.testing.expect(prim.blocks(.diamond_hollow, .filled));
+}
+
+test "wrapAtSpaces breaks only at spaces and keeps a long word whole" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var lines: std.ArrayListUnmanaged([]const u8) = .empty;
+    try prim.wrapAtSpaces(a, &lines, "Big TransactionLedger Of Things", 8);
+    const want = [_][]const u8{ "Big", "TransactionLedger", "Of", "Things" };
+    try std.testing.expectEqual(want.len, lines.items.len);
+    for (want, lines.items) |w, got| try std.testing.expectEqualStrings(w, got);
+}

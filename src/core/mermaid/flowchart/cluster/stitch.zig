@@ -289,6 +289,7 @@ const Stitcher = struct {
             .rails = bar_slice,
             .sharing = sharing,
             .edge_colours = self.outer.edge_colours,
+            .end_labels = try mergedEndLabels(arena, self.sr.end_labels, self.orig_to_merged),
             .diagnostics = self.outer.diagnostics,
             .budget = self.outer.budget,
         };
@@ -314,6 +315,16 @@ pub fn stitch(
     try st.copyChildren();
     try st.copyOuter();
     return st.finish(merge_joins, bridge_build);
+}
+
+/// `labels` with each node as the stitched sketch numbers it.
+fn mergedEndLabels(arena: std.mem.Allocator, labels: []const prim.EndLabels, orig_to_merged: []const sketch.NodeId) error{OutOfMemory}![]const prim.EndLabels {
+    if (labels.len == 0) return labels;
+    const out = try arena.dupe(prim.EndLabels, labels);
+    for (out) |*pair| for (pair) |*maybe| if (maybe.*) |*el| {
+        if (el.node < orig_to_merged.len and orig_to_merged[el.node] != sg.SENTINEL) el.node = orig_to_merged[el.node] else maybe.* = null;
+    };
+    return out;
 }
 
 fn placementOf(placements: []const sketch.NodePlacement, id: sketch.NodeId) sketch.NodePlacement {

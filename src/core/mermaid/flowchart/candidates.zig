@@ -23,7 +23,8 @@ pub const Drawn = struct {
 };
 
 /// Every layout the selection weighs for this graph and width, in the order it weighs them.
-pub fn list(aa: std.mem.Allocator, graph: sem_graph.SemGraph, max_width: u32) ![]const Candidate {
+pub fn list(aa: std.mem.Allocator, graph_in: sem_graph.SemGraph, max_width: u32) ![]const Candidate {
+    const graph = if (graph_in.ink_sharing == .keyed) (try select.settle(aa, graph_in, max_width, .bridge)).graph else graph_in;
     const plan = try aa.create(ledger.BundlePermits);
     plan.* = (try select.resolvePermits(aa, graph)).plan;
     return select.enumerateAll(aa, graph, plan, max_width);
@@ -42,7 +43,7 @@ pub fn choose(
     candidates: []const Candidate,
     subgraph_edges: prim.SubgraphEdges,
 ) !usize {
-    return select.chooseIndex(aa, candidates, graph.direction, subgraph_edges);
+    return select.chooseIndex(aa, graph, candidates, subgraph_edges);
 }
 
 /// The audit counts and the score of `candidates[index]`; its tie-break index is its place in the full list.

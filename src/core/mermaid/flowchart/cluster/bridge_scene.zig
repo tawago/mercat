@@ -4,6 +4,7 @@ const sketch_clearance = @import("../sketch_clearance.zig");
 const clearance = @import("bridge_clearance.zig");
 const corridors = @import("corridors.zig");
 const types = @import("bridge_types.zig");
+const prim = @import("prim");
 
 const Pt = sketch.Point;
 
@@ -164,6 +165,104 @@ pub fn boxScore(
     return score;
 }
 
+/// Cells where a row run passes through a frame's side wall.
+pub fn wallCrossings(poly: []const Pt, clusters: []const sketch.ClusterFrame) u64 {
+    var n: u64 = 0;
+    for (poly[0..poly.len -| 1], poly[@min(1, poly.len)..]) |a, b| {
+        if (a.y != b.y) continue;
+        for (clusters) |c| {
+            if (c.synthetic or c.rect.w == 0 or c.rect.h == 0) continue;
+            if (a.y < c.rect.y or a.y >= c.rect.bottom()) continue;
+            for ([2]i32{ c.rect.x, c.rect.right() - 1 }) |x| {
+                if (x > @min(a.x, b.x) and x < @max(a.x, b.x)) n += 1;
+            }
+        }
+    }
+    return n;
+}
+
+/// Cells where a vertical run of `poly` pierces a frame's title: its name, and the blank on each
+/// side of it.
+pub const TitlePierces = struct { name: u64 = 0, blank: u64 = 0 };
+
+pub fn titlePierces(poly: []const Pt, clusters: []const sketch.ClusterFrame) TitlePierces {
+    var n: TitlePierces = .{};
+    for (poly[0..poly.len -| 1], poly[@min(1, poly.len)..]) |a, b| {
+        if (a.x != b.x) continue;
+        for (clusters) |c| {
+            if (c.synthetic or c.rect.w < 6 or c.rect.h < 2) continue;
+            const y = c.rect.y;
+            if (y <= @min(a.y, b.y) or y >= @max(a.y, b.y)) continue;
+            const lead = c.rect.x + 2;
+            const width: i32 = @intCast(@min(prim.displayWidth(c.label), c.rect.w - 5));
+            if (a.x == lead or a.x == lead + width + 1) n.blank += 1;
+            if (a.x > lead and a.x <= lead + width) n.name += 1;
+        }
+    }
+    return n;
+}
+
+/// The cells a crossing keeps clear next to each of its ports: two cells out from the box.
+pub fn portStubs(poly: []const Pt) [4]Pt {
+    const n = poly.len;
+    return stubs(poly[0], stepDir(poly[0], poly[1]), poly[n - 1], stepDir(poly[n - 1], poly[n - 2]));
+}
+
+pub fn stubs(start: Pt, out_start: ?Step, end: Pt, out_end: ?Step) [4]Pt {
+    const s0 = out_start orelse Step{ .x = 0, .y = 0 };
+    const s1 = out_end orelse Step{ .x = 0, .y = 0 };
+    return .{ stepPt(start, s0), stepPt(stepPt(start, s0), s0), stepPt(end, s1), stepPt(stepPt(end, s1), s1) };
+}
+
+/// Crossings `poly` makes that a reader cannot follow: two side by side along one run (other ink
+/// or a frame side), or one within two cells of its own port.
+pub fn crowdedCrossings(poly: []const Pt, ink: clearance.Obstacles, clusters: []const sketch.ClusterFrame) u64 {
+    if (poly.len < 2) return 0;
+    var n: u64 = 0;
+    var index: usize = 0;
+    var total: usize = 1;
+    for (poly[0 .. poly.len - 1], poly[1..]) |a, b| total += @intCast(@abs(b.x - a.x) + @abs(b.y - a.y));
+    var prev = false;
+    for (poly[0 .. poly.len - 1], poly[1..]) |a, b| {
+        const d = stepDir(a, b) orelse continue;
+        var cell = a;
+        while (true) {
+            const next = stepPt(cell, d);
+            const last = next.x == b.x and next.y == b.y;
+            index += 1;
+            if (last) {
+                prev = false;
+                break;
+            }
+            const by_ink = crossesInk(next, d.x == 0, ink);
+            const crossed = by_ink or crossesFrame(next, d.x == 0, clusters);
+            if ((crossed and prev) or (by_ink and (index <= 2 or total - 1 - index <= 2))) n += 1;
+            prev = crossed;
+            cell = next;
+        }
+    }
+    return n;
+}
+
+fn crossesInk(p: Pt, vertical: bool, ink: clearance.Obstacles) bool {
+    for (ink.runs) |r| {
+        const rv = r[0].x == r[1].x;
+        if (rv == vertical) continue;
+        if (between(p.x, r[0].x, r[1].x) and between(p.y, r[0].y, r[1].y)) return true;
+    }
+    return false;
+}
+
+fn crossesFrame(p: Pt, vertical: bool, clusters: []const sketch.ClusterFrame) bool {
+    for (clusters) |c| {
+        if (c.synthetic or c.rect.w == 0 or c.rect.h == 0) continue;
+        if (vertical) {
+            if ((p.y == c.rect.y or p.y == c.rect.bottom() - 1) and p.x > c.rect.x and p.x < c.rect.right() - 1) return true;
+        } else if ((p.x == c.rect.x or p.x == c.rect.right() - 1) and p.y > c.rect.y and p.y < c.rect.bottom() - 1) return true;
+    }
+    return false;
+}
+
 pub fn polyScore(poly: []const Pt, dyn: clearance.Obstacles) u64 {
     var score: u64 = 0;
     if (poly.len < 2) return 0;
@@ -216,8 +315,31 @@ pub fn between(v: i32, a: i32, b: i32) bool {
     return v >= @min(a, b) and v <= @max(a, b);
 }
 
-pub fn verticalCorridor(
-    arena: std.mem.Allocator,
+const Corridor = struct {
+    src_jog_y: i32,
+    tgt_jog_y: i32,
+    run_col: i32,
+
+    fn points(c: Corridor, start: Pt, end: Pt, buf: *[6]Pt) []const Pt {
+        const pts = [_]Pt{
+            .{ .x = start.x, .y = c.src_jog_y },
+            .{ .x = c.run_col, .y = c.src_jog_y },
+            .{ .x = c.run_col, .y = c.tgt_jog_y },
+            .{ .x = end.x, .y = c.tgt_jog_y },
+            end,
+        };
+        buf[0] = start;
+        var n: usize = 1;
+        for (pts) |p| {
+            if (p.x == buf[n - 1].x and p.y == buf[n - 1].y) continue;
+            buf[n] = p;
+            n += 1;
+        }
+        return buf[0..n];
+    }
+};
+
+fn corridor(
     start: sketch.Point,
     end: sketch.Point,
     to_box: sketch.Rect,
@@ -227,7 +349,9 @@ pub fn verticalCorridor(
     to_id: sketch.NodeId,
     clusters: []const sketch.ClusterFrame,
     obstacles: clearance.Obstacles,
-) error{OutOfMemory}![]sketch.Point {
+    private: bool,
+    search: bool,
+) Corridor {
     const descending = (exit == .south);
     const src_jog_y = if (descending) start.y + 1 else start.y - 1;
     const entry: sketch.Dir4 = if (descending) .north else .south;
@@ -243,27 +367,116 @@ pub fn verticalCorridor(
         types.clampBetween(start.y, end.y, tgt_want)
     else
         types.clampBetween(end.y, start.y, tgt_want);
+    if (!private or !search) return at(end, src_jog_y, tgt_jog_y, placements, from_id, to_id, clusters, if (private) obstacles else .{});
+    return privateCorridor(start, end, src_jog_y, tgt_jog_y, if (descending) 1 else -1, placements, from_id, to_id, clusters, obstacles);
+}
 
+/// A private crossing's corridor: among the jog rows nearest the wanted one and the columns nearest
+/// the clear one whose path crosses no box, the first with the least ink run along, then crowded
+/// crossings, frame side walls pierced, frame title names pierced, cells run along the inside of a
+/// frame side and title blanks pierced.
+fn privateCorridor(
+    start: Pt,
+    end: Pt,
+    src_jog_y: i32,
+    tgt_jog_y: i32,
+    step: i32,
+    placements: []const sketch.NodePlacement,
+    from_id: sketch.NodeId,
+    to_id: sketch.NodeId,
+    clusters: []const sketch.ClusterFrame,
+    ink: clearance.Obstacles,
+) Corridor {
+    var best: ?Corridor = null;
+    var best_key: [6]u64 = undefined;
+    var k: i32 = 0;
+    while (k <= SOURCE_REACH) : (k += 1) {
+        const src = src_jog_y + step * k;
+        if (k > 0 and legBlocked(start, src, placements, from_id, to_id)) break;
+        const reach: i32 = @intCast(@abs(end.y - src));
+        var tried: i32 = 0;
+        var d: i32 = 0;
+        while (d <= reach and tried < ROW_TRIES) : (d += 1) for ([2]i32{ tgt_jog_y + d, tgt_jog_y - d }, 0..) |r, i| {
+            if (d == 0 and i == 1) continue;
+            if ((r - src) * step < 0 or (end.y - r) * step < 3) continue;
+            if (legBlocked(end, r, placements, from_id, to_id)) continue;
+            tried += 1;
+            const first = at(end, src, r, placements, from_id, to_id, clusters, ink);
+            var e: i32 = 0;
+            while (e <= COLUMN_REACH) : (e += 1) for ([2]i32{ first.run_col + e, first.run_col - e }, 0..) |col, j| {
+                if ((e == 0 and j == 1) or col < 0) continue;
+                if (!corridors.columnClear(col, @min(src, r), @max(src, r), placements, from_id, to_id, clusters)) continue;
+                const c: Corridor = .{ .src_jog_y = src, .tgt_jog_y = r, .run_col = col };
+                var buf: [6]Pt = undefined;
+                const poly = c.points(start, end, &buf);
+                if (boxScore(poly, from_id, to_id, placements, clusters) != 0) continue;
+                const title = titlePierces(poly, clusters);
+                const key = [6]u64{ polyScore(poly, ink), crowdedCrossings(poly, ink, clusters), wallCrossings(poly, clusters), title.name, wallHugs(poly, clusters), title.blank };
+                if (std.mem.allEqual(u64, &key, 0)) return c;
+                if (best == null or std.mem.order(u64, &key, &best_key) == .lt) {
+                    best = c;
+                    best_key = key;
+                }
+            };
+        };
+    }
+    return best orelse at(end, src_jog_y, tgt_jog_y, placements, from_id, to_id, clusters, ink);
+}
+
+/// Cells of `poly` that run along the inside of a frame side, one cell in from it.
+pub fn wallHugs(poly: []const Pt, clusters: []const sketch.ClusterFrame) u64 {
+    var n: u64 = 0;
+    for (poly[0..poly.len -| 1], poly[@min(1, poly.len)..]) |a, b| {
+        const vertical = a.x == b.x;
+        for (clusters) |c| {
+            if (c.synthetic or c.rect.w < 3 or c.rect.h < 3) continue;
+            const line = if (vertical) a.x else a.y;
+            const first = if (vertical) c.rect.x + 1 else c.rect.y + 1;
+            const last = if (vertical) c.rect.right() - 2 else c.rect.bottom() - 2;
+            if (line != first and line != last) continue;
+            const lo = @max(if (vertical) c.rect.y + 1 else c.rect.x + 1, if (vertical) @min(a.y, b.y) else @min(a.x, b.x));
+            const hi = @min(if (vertical) c.rect.bottom() - 2 else c.rect.right() - 2, if (vertical) @max(a.y, b.y) else @max(a.x, b.x));
+            if (hi > lo) n += @intCast(hi - lo);
+        }
+    }
+    return n;
+}
+
+const SOURCE_REACH: i32 = 3;
+const COLUMN_REACH: i32 = 32;
+const ROW_TRIES: i32 = 8;
+
+fn at(end: Pt, src_jog_y: i32, tgt_jog_y: i32, placements: []const sketch.NodePlacement, from_id: sketch.NodeId, to_id: sketch.NodeId, clusters: []const sketch.ClusterFrame, ink: clearance.Obstacles) Corridor {
     const lo = @min(src_jog_y, tgt_jog_y);
     const hi = @max(src_jog_y, tgt_jog_y);
-    const run_col = corridors.descentColumn(end.x, lo, hi, placements, from_id, to_id, clusters);
+    return .{ .src_jog_y = src_jog_y, .tgt_jog_y = tgt_jog_y, .run_col = corridors.descentColumn(end.x, lo, hi, placements, from_id, to_id, clusters, ink) };
+}
 
-    var poly: std.ArrayListUnmanaged(sketch.Point) = .empty;
-    var prev = start;
-    try poly.append(arena, prev);
-    const pts = [_]sketch.Point{
-        .{ .x = start.x, .y = src_jog_y },
-        .{ .x = run_col, .y = src_jog_y },
-        .{ .x = run_col, .y = tgt_jog_y },
-        .{ .x = end.x, .y = tgt_jog_y },
-        end,
-    };
-    for (pts) |p| {
-        if (p.x == prev.x and p.y == prev.y) continue;
-        try poly.append(arena, p);
-        prev = p;
-    }
-    return try poly.toOwnedSlice(arena);
+fn legBlocked(end: sketch.Point, jog_y: i32, placements: []const sketch.NodePlacement, from_id: sketch.NodeId, to_id: sketch.NodeId) bool {
+    return sketch_clearance.columnTouchesAny(end.x, @min(jog_y, end.y), @max(jog_y, end.y), placements, from_id, to_id);
+}
+
+/// The column a re-routed crossing descends.
+pub fn corridorColumn(p: types.Pending, placements: []const sketch.NodePlacement, clusters: []const sketch.ClusterFrame, obstacles: clearance.Obstacles) i32 {
+    return corridor(p.start, p.end, p.to_box, p.sides.exit, placements, p.gf, p.gt, clusters, obstacles, p.cross.private, false).run_col;
+}
+
+pub fn verticalCorridor(
+    arena: std.mem.Allocator,
+    start: sketch.Point,
+    end: sketch.Point,
+    to_box: sketch.Rect,
+    exit: sketch.Dir4,
+    placements: []const sketch.NodePlacement,
+    from_id: sketch.NodeId,
+    to_id: sketch.NodeId,
+    clusters: []const sketch.ClusterFrame,
+    obstacles: clearance.Obstacles,
+    private: bool,
+) error{OutOfMemory}![]sketch.Point {
+    const c = corridor(start, end, to_box, exit, placements, from_id, to_id, clusters, obstacles, private, true);
+    var buf: [6]Pt = undefined;
+    return arena.dupe(Pt, c.points(start, end, &buf));
 }
 
 pub fn polyIntrudes(

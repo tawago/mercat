@@ -10,6 +10,10 @@ const NodeGeom = node_geom.NodeGeom;
 
 pub const FixedSize = struct { node: sg.NodeId, w: u32, h: u32, synthetic: bool = false };
 
+/// The end of an edge that leaves this graph's frame: it takes a port of `node` on `side`, and
+/// `extra` face cells more for its end label.
+pub const CrossingEnd = struct { node: sg.NodeId, side: sketch.Dir4, extra: u32 = 0 };
+
 pub const Dims = struct { w: u32, h: u32 };
 
 pub fn shapeMinDims(shape: sg.NodeShape) Dims {
@@ -32,6 +36,45 @@ pub fn labelLines(
     var it = std.mem.splitScalar(u8, label, prim.LINE_BREAK);
     while (it.next()) |seg| try lines.append(a, seg);
     return try lines.toOwnedSlice(a);
+}
+
+pub fn nodeLines(
+    a: std.mem.Allocator,
+    node: sg.Node,
+    max_label_width: ?u32,
+) error{OutOfMemory}![]const []const u8 {
+    const starts = node.compartment_starts;
+    if (starts.len == 0 and node.head_breaks == .anywhere) return labelLines(a, node.label, max_label_width);
+    const head_end = if (starts.len == 0) std.math.maxInt(u32) else starts[0];
+    var lines: std.ArrayListUnmanaged([]const u8) = .empty;
+    var it = std.mem.splitScalar(u8, node.label, prim.LINE_BREAK);
+    var k: u32 = 0;
+    while (it.next()) |seg| : (k += 1) {
+        const cap = max_label_width orelse 0;
+        if (k < head_end and cap != 0) {
+            try prim.wrapAtSpaces(a, &lines, seg, cap);
+        } else try lines.append(a, seg);
+    }
+    return try lines.toOwnedSlice(a);
+}
+
+pub fn headLines(node: sg.Node, lines: []const []const u8) u32 {
+    const starts = node.compartment_starts;
+    if (starts.len == 0) return 0;
+    const features: u32 = @intCast(hardSegmentCount(node.label) - starts[0]);
+    return @as(u32, @intCast(lines.len)) - features;
+}
+
+pub fn ruleOffsets(a: std.mem.Allocator, node: sg.Node, lines: []const []const u8, h: u32, flip: bool) error{OutOfMemory}![]const u32 {
+    const starts = node.compartment_starts;
+    if (starts.len == 0) return &.{};
+    const head = headLines(node, lines);
+    const out = try a.alloc(u32, starts.len);
+    for (starts, out, 0..) |start, *r, j| {
+        const down = 1 + head + (start - starts[0]) + @as(u32, @intCast(j));
+        r.* = if (flip) h - 1 - down else down;
+    }
+    return out;
 }
 
 pub fn dimsFromLines(lines: []const []const u8, shape: sg.NodeShape, node_padding: u32) Dims {
@@ -78,10 +121,9 @@ pub fn sizeNodes(
         switch (n) {
             .real => |nid| {
                 const node = realNode(graph, nid);
-                const lines = try labelLines(a, node.label, max_label_width);
+                const lines = try nodeLines(a, node, max_label_width);
                 node_lines[i] = lines;
-                const dims = fixedSize(fixed_sizes, nid) orelse
-                    dimsFromLines(lines, node.shape, node_padding);
+                const dims = fixedSize(fixed_sizes, nid) orelse ruled(dimsFromLines(lines, node.shape, node_padding), node);
                 const w = if (swap) dims.h else dims.w;
                 const h = if (swap) dims.w else dims.h;
                 geom[i] = .{ .x = 0, .y = 0, .w = w, .h = h, .layer = 0 };
@@ -95,6 +137,10 @@ pub fn sizeNodes(
     for (lg.layers, 0..) |row, layer| {
         for (row) |idx| geom[idx].layer = @intCast(layer);
     }
+}
+
+fn ruled(dims: Dims, node: sg.Node) Dims {
+    return .{ .w = dims.w, .h = dims.h + @as(u32, @intCast(node.compartment_starts.len)) };
 }
 
 pub fn forcedWraps(
@@ -124,14 +170,30 @@ fn hardSegmentCount(label: []const u8) usize {
     return n;
 }
 
-pub fn applyPortDemand(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []NodeGeom, derived: []const ports.DerivedAttachment) void {
+/// Each node grows to give every line at a face a port of its own. In a keyed graph the ends of
+/// edges that leave the graph's frame count too.
+pub fn applyPortDemand(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []NodeGeom, derived: []const ports.DerivedAttachment, crossing_ends: []const CrossingEnd) void {
     const swap = graph.direction == .LR or graph.direction == .RL;
     for (lg.nodes, 0..) |node, i| switch (node) {
         .virtual => {},
         .real => |id| {
-            const min = ports.demandDims(ports.sideDemand(derived, id));
-            const want_w = if (swap) min.h_min else min.w_min;
-            const want_h = if (swap) min.w_min else min.h_min;
+            var demand = ports.sideDemand(derived, id);
+            var extra: ports.SideDemand = .{};
+            if (graph.ink_sharing == .keyed) for (crossing_ends) |end| {
+                if (end.node != id) continue;
+                switch (end.side) {
+                    inline else => |side| {
+                        @field(demand, @tagName(side)) += 1;
+                        @field(extra, @tagName(side)) += end.extra;
+                    },
+                }
+            };
+            const min = ports.demandDims(demand);
+            const rules: u32 = if (@max(demand.east, demand.west) > 0) @intCast(realNode(graph, id).compartment_starts.len) else 0;
+            const across = min.w_min + @max(extra.north, extra.south);
+            const along = min.h_min + rules + @max(extra.east, extra.west);
+            const want_w = if (swap) along else across;
+            const want_h = if (swap) across else along;
             geom[i].w = @max(geom[i].w, want_w);
             geom[i].h = @max(geom[i].h, want_h);
         },
@@ -144,6 +206,7 @@ pub fn buildPlacements(
     lg: sugiyama.LayeredGraph,
     geom: []const NodeGeom,
     node_lines: []const []const []const u8,
+    flip_rules: bool,
 ) error{OutOfMemory}![]sketch.NodePlacement {
     var out: std.ArrayListUnmanaged(sketch.NodePlacement) = .empty;
     for (lg.nodes, 0..) |ln, i| {
@@ -158,6 +221,8 @@ pub fn buildPlacements(
                     .lines = node_lines[i],
                     .cluster_id = null,
                     .outline = node.outline,
+                    .head_lines = headLines(node, node_lines[i]),
+                    .rules = try ruleOffsets(a, node, node_lines[i], g.h, flip_rules),
                 });
             },
             .virtual => {},

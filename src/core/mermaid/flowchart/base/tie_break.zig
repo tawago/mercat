@@ -18,6 +18,8 @@ pub const arrow_end_ordinals = [_]OrdinalEntry{
     .{ .name = "filled", .ordinal = 2 },
     .{ .name = "circle", .ordinal = 3 },
     .{ .name = "cross", .ordinal = 4 },
+    .{ .name = "diamond_filled", .ordinal = 5 },
+    .{ .name = "diamond_hollow", .ordinal = 6 },
 };
 
 pub fn ordinalByName(table: []const OrdinalEntry, name: []const u8) ?u8 {

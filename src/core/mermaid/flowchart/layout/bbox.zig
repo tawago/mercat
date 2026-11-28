@@ -1,3 +1,4 @@
+const std = @import("std");
 const prim = @import("prim");
 const sketch = @import("../sketch.zig");
 const fan_rail = @import("fan_rail.zig");
@@ -5,6 +6,7 @@ const fan_rail = @import("fan_rail.zig");
 pub fn computeBbox(
     placements: []sketch.NodePlacement,
     edges: []sketch.EdgePath,
+    end_labels: []const prim.EndLabels,
     polylines: [][]sketch.Point,
     rails: []fan_rail.Built,
     pressure: bool,
@@ -30,6 +32,7 @@ pub fn computeBbox(
             if (pt.x + 1 > max_x) max_x = pt.x + 1;
             if (pt.y + 1 > max_y) max_y = pt.y + 1;
         }
+        endLabelReach(placements, e, end_labels, min_x, max_width, &max_x, &max_y);
         const relocatable = pressure and e.role == .back_edge;
         if (relocatable) continue;
         if (labelFootprint(e, false, max_width, 0)) |fp| {
@@ -82,6 +85,30 @@ pub fn computeBbox(
         .w = @intCast(max_x - min_x),
         .h = @intCast(max_y - min_y),
     };
+}
+
+/// An end label stands two columns right of a vertical end run, or one row below a horizontal one.
+/// A label that would pass the width is left out, so it widens nothing.
+fn endLabelReach(placements: []const sketch.NodePlacement, e: sketch.EdgePath, end_labels: []const prim.EndLabels, min_x: i32, max_width: u32, max_x: *i32, max_y: *i32) void {
+    const origin = if (e.origin == std.math.maxInt(sketch.EdgeId)) e.id else e.origin;
+    if (origin >= end_labels.len or e.polyline.len < 2 or e.from == e.to) return;
+    const pts = e.polyline;
+    for (end_labels[origin]) |maybe| {
+        const el = maybe orelse continue;
+        if (el.node != e.from and el.node != e.to) continue;
+        const np = sketch.placementById(placements, el.node) orelse continue;
+        const first = gap(np.rect, pts[0]) <= gap(np.rect, pts[pts.len - 1]);
+        const at = if (first) pts[0] else pts[pts.len - 1];
+        const toward = if (first) pts[1] else pts[pts.len - 2];
+        if (at.x == toward.x) {
+            const reach = at.x + 2 + @as(i32, @intCast(prim.displayWidth(el.text)));
+            if (reach - min_x <= @as(i64, max_width)) max_x.* = @max(max_x.*, reach);
+        } else max_y.* = @max(max_y.*, at.y + 2);
+    }
+}
+
+fn gap(r: sketch.Rect, p: sketch.Point) i32 {
+    return @max(@max(r.x - p.x, p.x - (r.right() - 1), 0), @max(r.y - p.y, p.y - (r.bottom() - 1), 0));
 }
 
 fn shiftAll(

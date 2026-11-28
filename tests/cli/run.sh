@@ -148,6 +148,13 @@ check flowchart-colour-truecolor has "${esc}\[38;2;255;0;0m" <<<"$out"
 out=$(EXTRA_ENV="NO_COLOR=1" m colour.md)
 check flowchart-colour-no-color [ "${out#*"$esc"}" = "$out" ]
 check flowchart-colour-plain-unchanged [ "$(m --format plain colour.md)" = "$(m --format plain nocolour.md)" ]
+# A class diagram drawn in a direction other than its declared one says so.
+printf 'classDiagram\ndirection LR\nAlpha --> Beta\nBeta --> Gamma\nGamma --> Delta\n' > turned.mmd
+expect class-direction-turned 0 "mercat: warning: mermaid: direction LR is drawn as TB: the declared direction does not draw cleanly at this width" -- --format plain -w 30 turned.mmd
+# Dependencies into a namespace keep its frame and the declared direction: no warning.
+printf 'classDiagram\ndirection LR\nnamespace Core {\nclass Engine\n}\nA ..> Engine\nB ..> Engine\nC ..> Engine\n' > frames.mmd
+expect class-frames-kept 0 "" -- --format plain frames.mmd
+check class-frames-drawn has "Core" <<<"$(m --format plain frames.mmd)"
 # Diagnostics follow stderr's own state: forcing stdout color never puts
 # escapes into a redirected stderr.
 err=$(m --color=always --bogus 2>&1 >/dev/null)

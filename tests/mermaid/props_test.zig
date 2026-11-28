@@ -197,3 +197,59 @@ test "colour directives never change the drawing, and colour renders determinist
         }
     }
 }
+
+test "a drawn box with compartments reads back as its node in every direction" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const sg = flowchart.sem_graph;
+    const nodes = [_]sg.Node{
+        .{ .id = 0, .raw_id = "Animal", .label = "«abstract»\nAnimal\n+age: Int\n+eat() Bool", .shape = .rect, .classes = &.{}, .cluster = null, .compartment_starts = &.{ 2, 3 } },
+        .{ .id = 1, .raw_id = "Dog", .label = "Dog\n+bark()", .shape = .rect, .classes = &.{}, .cluster = null, .compartment_starts = &.{1} },
+        .{ .id = 2, .raw_id = "Cat", .label = "Cat", .shape = .rect, .classes = &.{}, .cluster = null },
+    };
+    const edges = [_]sg.Edge{
+        .{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
+        .{ .id = 1, .from = 0, .to = 2, .kind = .dotted, .arrow_from = .none, .arrow_to = .filled, .label = null },
+    };
+    const relations = [_]check.Relation{
+        .{ .a = .{ .label = nodes[0].label }, .end_a = .none, .b = .{ .label = nodes[1].label }, .end_b = .filled, .stroke = .solid },
+        .{ .a = .{ .label = nodes[0].label }, .end_a = .none, .b = .{ .label = nodes[2].label }, .end_b = .filled, .stroke = .dotted },
+    };
+    for ([_]sg.Direction{ .TD, .BT }) |d| for (widths) |w| {
+        const graph: sg.SemGraph = .{ .direction = d, .nodes = &nodes, .edges = &edges, .clusters = &.{}, .classes = &.{}, .arena = null };
+        const result = try flowchart.renderGraph(arena, graph, .{ .max_width = w });
+        const j = try check.judge(arena, .{ .labels = &.{ nodes[0].label, nodes[1].label, nodes[2].label }, .edges = &relations }, result.output);
+        try std.testing.expectEqual(check.Verdict.faithful, j.verdict);
+    };
+}
+
+// Seeds whose unshared render does not read back as declared; each also lies
+// when shared, for a reason other than shared ink. This list may only shrink.
+const known_unshared_lying = [_]u64{ 33, 50, 95 };
+
+fn liesUnshared(arena: std.mem.Allocator, seed: u64) !bool {
+    const source = try gen.flowchart(arena, seed, .{});
+    const want = try parsed(arena, source) orelse return false;
+    var graph = try flowchart.parse(arena, source);
+    if (graph.clusters.len != 0) return false;
+    graph.ink_sharing = .keyed;
+    const edges = try arena.dupe(flowchart.sem_graph.Edge, graph.edges);
+    for (edges) |*e| e.share_key = null;
+    graph.edges = edges;
+    var lied = false;
+    for (widths) |w| {
+        std.testing.log_level = .err;
+        const result = try flowchart.renderGraph(arena, graph, .{ .max_width = w });
+        try std.testing.expect(!result.is_fallback);
+        const j = try check.judge(arena, want, try arena.dupe(u8, result.output));
+        try std.testing.expectEqual(@as(usize, 0), j.unknown_boxes.len);
+        lied = lied or j.verdict != .faithful;
+    }
+    return lied;
+}
+
+test "generated flowcharts drawn unshared read back as declared, apart from lies shared drawing also tells" {
+    for (known_unshared_lying) |seed| try std.testing.expect(std.mem.indexOfScalar(u64, &known_lying, seed) != null);
+    try ratchet("unshared readback", &known_unshared_lying, seeds, liesUnshared);
+}

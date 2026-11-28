@@ -70,7 +70,7 @@ const RailDraw = struct {
     }
 
     fn tap(self: RailDraw, t: sketch.Tap) void {
-        const head = if (t.continues) null else tapHead(t, self.fan_in);
+        const head = if (t.continues) null else tapHead(t);
         const colour = colour_mod.ofOrigin(self.lat, t.origin);
         const end: edges.PortEnd = .{ .head = head, .role = self.dropper_role, .colour = colour };
         if (!t.continues) {
@@ -115,14 +115,14 @@ fn pivotHead(rail: sketch.Rail) ?edges.Head {
     return .{ .cell = geo.step(rail.stem[0], dir), .dir = geo.reverse(dir) };
 }
 
-fn tapHead(tap: sketch.Tap, fan_in: bool) ?edges.Head {
+fn tapHead(tap: sketch.Tap) ?edges.Head {
     if (tap.arrow == .none) return null;
     const dir = geo.segmentDir(tap.at, tap.landing) orelse return null;
     const first = geo.step(tap.at, dir);
     if (geo.samePoint(first, tap.landing)) return null;
     return .{
         .cell = geo.step(tap.landing, geo.reverse(dir)),
-        .dir = if (fan_in) geo.reverse(dir) else dir,
+        .dir = dir,
     };
 }
 

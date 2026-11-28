@@ -213,7 +213,7 @@ test "a descent escaping a frame wall leaves the frame instead of stepping insid
     const naive = sketch_clearance.clearLine(false, want, lo, hi, &placements, 0, 1, .{ .margin = true });
     try testing.expectEqual(@as(i32, 11), naive);
 
-    const col = corridors.descentColumn(want, lo, hi, &placements, 0, 1, &frames);
+    const col = corridors.descentColumn(want, lo, hi, &placements, 0, 1, &frames, .{});
     const r = frames[0].rect;
     try testing.expect(col <= r.x or col >= r.right() - 1);
     try testing.expect(col >= 0);
@@ -224,6 +224,6 @@ test "a descent escaping a frame wall leaves the frame instead of stepping insid
         .{ .id = 1, .rect = .{ .x = 13, .y = 8, .w = 6, .h = 3 }, .shape = .rect, .lines = &.{"B"}, .cluster_id = 1 },
         placements[2],
     };
-    const held = corridors.descentColumn(16, lo, hi, &inner, 0, 1, &frames);
+    const held = corridors.descentColumn(16, lo, hi, &inner, 0, 1, &frames, .{});
     try testing.expect(held > r.x and held < r.right() - 1);
 }

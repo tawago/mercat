@@ -6,6 +6,7 @@ const sugiyama = @import("sugiyama.zig");
 const node_geom = @import("node_geom.zig");
 const rt = @import("routing_terminal.zig");
 const lanes = @import("lanes.zig");
+const port_offsets = @import("ports.zig");
 
 pub const BackEdgeRail = struct {
     edge_id: sg.EdgeId,
@@ -157,7 +158,7 @@ fn allocateTrack(
 
 pub fn groupLeader(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, eid: sg.EdgeId) ?sg.EdgeId {
     const e = graph.edgeById(eid) orelse return null;
-    if (!groupable(lg, e)) return null;
+    if (graph.ink_sharing == .keyed or !groupable(lg, e)) return null;
     const upper = isUpper(lg, eid);
     var leader: ?sg.Edge = null;
     var count: u32 = 0;
@@ -261,7 +262,7 @@ const TrackItem = struct {
 
 pub fn backEdgePortFrom(dir: sg.Direction, p: sketch.NodePlacement, upper: bool) sketch.Port {
     return switch (dir) {
-        .TD, .BT => .{ .node = p.id, .side = if (upper) .west else .east, .offset = @divTrunc(p.rect.h, 2) },
+        .TD, .BT => .{ .node = p.id, .side = if (upper) .west else .east, .offset = port_offsets.ruledOffsetAt(p.rect.h, p.rules, 1, 0) },
         .LR, .RL => .{ .node = p.id, .side = if (upper) .north else .south, .offset = @divTrunc(p.rect.w, 2) },
     };
 }
@@ -317,6 +318,13 @@ fn faceLength(dir: sg.Direction, r: sketch.Rect) i32 {
     });
 }
 
+fn faceRules(dir: sg.Direction, p: sketch.NodePlacement) []const u32 {
+    return switch (dir) {
+        .TD, .BT => p.rules,
+        .LR, .RL => &.{},
+    };
+}
+
 fn railDepth(dir: sg.Direction, p: sketch.NodePlacement, rail_pos: i32, upper: bool) i32 {
     const r = if (upper) mirrorRect(dir, p.rect) else p.rect;
     const face = switch (dir) {
@@ -356,10 +364,11 @@ pub fn spreadPorts(
         var j = i + 1;
         while (j < ends.items.len and ends.items[j].node == ends.items[i].node and ends.items[j].upper == ends.items[i].upper) j += 1;
         const p = findPlacementIn(placements, ends.items[i].node).?;
-        const len = faceLength(dir, p.rect);
+        const rules = faceRules(dir, p);
+        const len = faceLength(dir, p.rect) - @as(i32, @intCast(rules.len));
         const k: i32 = @intCast(j - i);
         for (ends.items[i..j], 0..) |end, n| {
-            const offset: u32 = @intCast(1 + @divTrunc((2 * @as(i32, @intCast(n)) + 1) * (len - 2), 2 * k));
+            const offset = port_offsets.onFace(rules, @intCast(1 + @divTrunc((2 * @as(i32, @intCast(n)) + 1) * (len - 2), 2 * k)));
             for (out.items) |*ep| if (ep.edge == end.edge) {
                 if (end.is_from) ep.from.offset = offset else ep.to.offset = offset;
             };
@@ -390,10 +399,18 @@ pub fn applyEndDemand(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.Lay
         };
         if (lg.real_index.get(e.to)) |v| counts[v] += 1;
     }
-    for (geom, lower, upper) |*g, lo, up| {
-        const need = @max(lo, up) + 2;
+    for (geom, lower, upper, lg.nodes) |*g, lo, up, ln| {
+        const need = @max(lo, up) + 2 + ruleCount(graph, ln);
         if (@max(lo, up) >= 2 and g.h < need) g.h = need;
     }
+}
+
+fn ruleCount(graph: sg.SemGraph, ln: sugiyama.LayerNode) u32 {
+    if (graph.direction == .LR or graph.direction == .RL) return 0;
+    return switch (ln) {
+        .real => |id| if (graph.nodeById(id)) |node| @intCast(node.compartment_starts.len) else 0,
+        .virtual => 0,
+    };
 }
 
 pub fn selfLoopFlips(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, node: sg.NodeId) bool {
@@ -455,6 +472,9 @@ fn lowerSide(port: sketch.Port) sketch.Port {
     return out;
 }
 
+/// Whether a back edge keeps its own ink, and if so whether its source end carries a decoration.
+pub const Unshared = enum { shared, plain, decorated_from };
+
 pub fn backEdgePolylineAt(
     a: std.mem.Allocator,
     dir: sg.Direction,
@@ -465,9 +485,10 @@ pub fn backEdgePolylineAt(
     rail_pos: i32,
     placements: []const sketch.NodePlacement,
     upper: bool,
+    unshared: Unshared,
 ) error{OutOfMemory}![]sketch.Point {
-    if (!upper) return lowerPolyline(a, dir, src_p, dst_p, port_from, port_to, rail_pos, placements);
-    const poly = try lowerPolyline(a, dir, mirrorPlacement(dir, src_p), mirrorPlacement(dir, dst_p), lowerSide(port_from), lowerSide(port_to), rail_pos, try mirrorPlacements(a, dir, placements));
+    if (!upper) return lowerPolyline(a, dir, src_p, dst_p, port_from, port_to, rail_pos, placements, unshared);
+    const poly = try lowerPolyline(a, dir, mirrorPlacement(dir, src_p), mirrorPlacement(dir, dst_p), lowerSide(port_from), lowerSide(port_to), rail_pos, try mirrorPlacements(a, dir, placements), unshared);
     for (poly) |*pt| pt.* = mirrorPoint(dir, pt.*);
     return poly;
 }
@@ -481,6 +502,7 @@ fn lowerPolyline(
     port_to: sketch.Port,
     rail_pos: i32,
     placements: []const sketch.NodePlacement,
+    unshared: Unshared,
 ) error{OutOfMemory}![]sketch.Point {
     const sr = src_p.rect;
     const dr = dst_p.rect;
@@ -506,7 +528,7 @@ fn lowerPolyline(
     if (sketch_clearance.lineTouchesAny(rows, src_line, src_out, rail_pos, placements, src_p.id, dst_p.id)) {
         const esc = sketch_clearance.clearLine(rows, src_line, src_out, rail_pos, placements, src_p.id, dst_p.id, .{ .toward = dst_line });
         if (esc != src_line) {
-            if (sketch_clearance.hopPos(rows, src_line, src_out, @min(src_line, esc), @max(src_line, esc), placements, src_p.id, dst_p.id)) |hop| {
+            if (sketch_clearance.hopPos(rows, src_line, if (unshared == .decorated_from) src_out + 1 else src_out, @min(src_line, esc), @max(src_line, esc), placements, src_p.id, dst_p.id)) |hop| {
                 try poly.append(a, pt(rows, hop, src_line));
                 try poly.append(a, pt(rows, hop, esc));
                 rail_start_line = esc;
@@ -518,7 +540,7 @@ fn lowerPolyline(
     if (sketch_clearance.lineTouchesAny(rows, dst_line, dst_out, rail_pos, placements, src_p.id, dst_p.id)) {
         const ent = sketch_clearance.clearLine(rows, dst_line, dst_out, rail_pos, placements, src_p.id, dst_p.id, .{ .toward = src_line });
         if (ent != dst_line) {
-            if (sketch_clearance.hopPos(rows, dst_line, dst_out, @min(dst_line, ent), @max(dst_line, ent), placements, src_p.id, dst_p.id)) |hop| {
+            if (sketch_clearance.hopPos(rows, dst_line, if (unshared != .shared) end_along + 1 else dst_out, @min(dst_line, ent), @max(dst_line, ent), placements, src_p.id, dst_p.id)) |hop| {
                 try poly.append(a, pt(rows, rail_pos, ent));
                 try poly.append(a, pt(rows, hop, ent));
                 try poly.append(a, pt(rows, hop, dst_line));
@@ -542,7 +564,7 @@ pub fn backEdgePolyline(
     placements: []const sketch.NodePlacement,
     upper: bool,
 ) error{OutOfMemory}![]sketch.Point {
-    return backEdgePolylineAt(a, dir, src_p, dst_p, backEdgePortFrom(dir, src_p, upper), backEdgePortTo(dir, dst_p, upper), rail_pos, placements, upper);
+    return backEdgePolylineAt(a, dir, src_p, dst_p, backEdgePortFrom(dir, src_p, upper), backEdgePortTo(dir, dst_p, upper), rail_pos, placements, upper, .shared);
 }
 
 test {

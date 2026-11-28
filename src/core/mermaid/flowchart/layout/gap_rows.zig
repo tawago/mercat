@@ -50,13 +50,13 @@ fn edgeClaims(a: std.mem.Allocator, c: Census, fans: []const fan_mod.Fan, eligib
             if (c.flow_down) if (c.stackedObstacle(si, ti, scol)) |ob| {
                 const entry_gap = c.gapAbove(ob) orelse continue;
                 from_col = c.corridorColumn(si, ti, tcol, true);
-                if (from_col != scol) try claims.append(a, try edgeClaim(a, entry_gap, scol, from_col, .corridor_entry, .entry, e.arrow_from == .none, e.arrow_from != .none, e.id));
+                if (from_col != scol) try claims.append(a, plainBase(c, bundles, e, try edgeClaim(a, entry_gap, scol, from_col, .corridor_entry, .entry, e.arrow_from == .none, e.arrow_from != .none, e.id)));
             };
-            const roomed = label_room and e.labelText() != null and !sharedArrival(c, e, tcol);
+            const roomed = label_room and (e.labelText() != null or c.endLabelled(e)) and !sharedArrival(c, e, tcol);
             if (from_col != tcol) {
                 var claim = try edgeClaim(a, exit_gap, from_col, tcol, if (from_col == scol) .run else .corridor_exit, .exit, e.arrow_to == .none and e.arrow_from == .none and from_col == scol, e.arrow_from != .none and from_col == scol, e.id);
                 if (roomed) claim.base_ok = false;
-                try claims.append(a, claim);
+                try claims.append(a, if (from_col == scol) plainBase(c, bundles, e, claim) else claim);
             } else {
                 if (e.arrow_to != .none or roomed) try posts.append(a, .{ .gap = exit_gap, .x = tcol });
                 if (!roomed and e.arrow_to != .none and e.arrow_from != .none) try claims.append(a, try shaftClaim(a, exit_gap, tcol, e.id));
@@ -66,12 +66,32 @@ fn edgeClaims(a: std.mem.Allocator, c: Census, fans: []const fan_mod.Fan, eligib
         }
         if (!c.flow_down) continue;
         const corridor = c.geom[virtuals[0]].centerX();
-        if (scol != corridor) try claims.append(a, try edgeClaim(a, sl, scol, corridor, .corridor_entry, .entry, e.arrow_from == .none, e.arrow_from != .none, e.id));
+        if (scol != corridor) try claims.append(a, plainBase(c, bundles, e, try edgeClaim(a, sl, scol, corridor, .corridor_entry, .entry, e.arrow_from == .none, e.arrow_from != .none, e.id)));
         if (corridor != tcol) {
             try claims.append(a, try edgeClaim(a, target_gap, corridor, tcol, .corridor_exit, .exit, e.arrow_to == .none, false, e.id));
         } else if (e.arrow_to != .none) try posts.append(a, .{ .gap = target_gap, .x = tcol });
     }
 }
+
+/// In a keyed graph the members of one tree run on one trunk, a decorated source on it keeps one
+/// plain cell before the first turn, and a decorated target one before its last.
+fn plainBase(c: Census, bundles: pb.RealizedBundles, e: sg.Edge, claim: Claim) Claim {
+    if (c.graph.ink_sharing != .keyed) return claim;
+    for (bundles.memberships) |m| if (m.edge == e.id) {
+        var out = claim;
+        inline for (.{ m.source, m.target }) |at| if (at) |d| switch (d) {
+            .selected => |id| out.fuse = tree_fuse + id,
+            .independent => {},
+        };
+        if (out.fuse == null) return claim;
+        if (e.arrow_from != .none) out.height += 1;
+        if (e.arrow_to != .none) out.base_ok = false;
+        return out;
+    };
+    return claim;
+}
+
+const tree_fuse: u32 = 1 << 20;
 
 fn sharedArrival(c: Census, e: sg.Edge, tcol: i32) bool {
     for (c.graph.edges) |o| {
@@ -82,14 +102,15 @@ fn sharedArrival(c: Census, e: sg.Edge, tcol: i32) bool {
 }
 
 fn labelRoom(c: Census, e: sg.Edge, gap: u32, tcol: i32, straight: bool) ?Claim {
-    const label = e.labelText() orelse return null;
-    const w: i32 = @intCast(prim.displayWidth(label));
-    const along: u32 = if (c.graph.direction == .TD) 1 else @intCast(w);
+    const w: i32 = if (e.labelText()) |label| @intCast(prim.displayWidth(label)) else 0;
+    const ends = c.endRoom(e);
+    const mid: u32 = if (c.graph.direction == .TD) @intFromBool(w > 0) else @intCast(w);
     const heads = @as(u32, @intFromBool(e.arrow_to != .none)) + @intFromBool(straight and e.arrow_from != .none);
+    const along = @max(mid + ends.along + @intFromBool(mid > 0 and ends.along > 0), if (straight) ends.half -| (heads + 3) else 0);
     const side: i32 = @intCast(prim.label_side_clearance);
     const lo = if (c.graph.direction == .TD) tcol - @divTrunc(w - 1, 2) - side else tcol;
     const hi = if (c.graph.direction == .TD) tcol + @divTrunc(w, 2) + side else tcol;
-    return .{ .gap = gap, .lo = lo, .hi = hi, .height = prim.labelRunCells(along, heads) - 2 * prim.label_run_margin, .kind = .run, .pin = 0 };
+    return .{ .gap = gap, .lo = lo, .hi = @max(hi, tcol + ends.across), .height = prim.labelRunCells(along, heads) - 2 * prim.label_run_margin, .kind = .run, .pin = 0 };
 }
 
 fn fusedAnywhere(bundles: pb.RealizedBundles, edge: sg.EdgeId) bool {
@@ -148,9 +169,10 @@ pub fn buildPiece(
     supers: []const Super,
     departures: []const sg.NodeId,
     label_room: bool,
+    room_denied: []const sg.EdgeId,
 ) error{OutOfMemory}!Ledger {
     if (bases.len == 0) return .{};
-    const c = try Census.init(a, graph, lg, geom, plan, supers, departures, bases.len);
+    const c = try Census.init(a, graph, lg, geom, plan, supers, departures, room_denied, bases.len);
     const all_bases = try a.alloc(u32, bases.len + c.sub_gaps.len);
     @memcpy(all_bases[0..bases.len], bases);
     for (c.sub_gaps) |s| all_bases[s.gap] = s.base;

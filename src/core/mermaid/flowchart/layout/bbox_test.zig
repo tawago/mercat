@@ -33,7 +33,7 @@ test "computeBbox: a self-loop detour point at the diagram's extreme corner exte
     var polylines = [_][]sketch.Point{&poly};
     var rails = [_]fan_rail.Built{};
 
-    const bbox = bounds.computeBbox(&placements, &edges, &polylines, &rails, false, 200);
+    const bbox = bounds.computeBbox(&placements, &edges, &.{}, &polylines, &rails, false, 200);
 
     try testing.expectEqual(@as(u32, 21), bbox.w);
     try testing.expectEqual(@as(u32, 11), bbox.h);
@@ -57,7 +57,7 @@ test "computeBbox: back-edge rail label relocation depends on the diagram's full
         var polylines = [_][]sketch.Point{&poly_a};
         var rails = [_]fan_rail.Built{};
 
-        _ = bounds.computeBbox(&placements, &edges, &polylines, &rails, true, max_width);
+        _ = bounds.computeBbox(&placements, &edges, &.{}, &polylines, &rails, true, max_width);
         try testing.expect(edges[0].label_left_of_run);
     }
 
@@ -70,7 +70,7 @@ test "computeBbox: back-edge rail label relocation depends on the diagram's full
         var polylines = [_][]sketch.Point{&poly_b};
         var rails = [_]fan_rail.Built{};
 
-        _ = bounds.computeBbox(&placements, &edges, &polylines, &rails, true, max_width);
+        _ = bounds.computeBbox(&placements, &edges, &.{}, &polylines, &rails, true, max_width);
         try testing.expect(!edges[0].label_left_of_run);
     }
 }
@@ -84,7 +84,7 @@ test "computeBbox: back-edge rail lever leaves the label right when the right pl
     var polylines = [_][]sketch.Point{&poly};
     var rails = [_]fan_rail.Built{};
 
-    _ = bounds.computeBbox(&placements, &edges, &polylines, &rails, true, 200);
+    _ = bounds.computeBbox(&placements, &edges, &.{}, &polylines, &rails, true, 200);
     try testing.expect(!edges[0].label_left_of_run);
 }
 
@@ -112,7 +112,7 @@ test "computeBbox: the bbox reserves room for a rail tap label" {
         .taps = &taps,
     }};
 
-    const bbox = bounds.computeBbox(&placements, &edges, &polylines, &rails, false, 200);
+    const bbox = bounds.computeBbox(&placements, &edges, &.{}, &polylines, &rails, false, 200);
 
     // The label row above the crossbar adds one row; without the reservation h would be 8.
     try testing.expectEqual(@as(u32, 16), bbox.w);

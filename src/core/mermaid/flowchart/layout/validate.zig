@@ -63,6 +63,15 @@ fn emit(
     try violations.append(allocator, .{ .kind = kind, .message = msg });
 }
 
+pub fn portsOnRules(s: sketch.Sketch) u32 {
+    var n: u32 = 0;
+    for (s.edges) |edge| for ([2]sketch.Port{ edge.port_from, edge.port_to }) |port| {
+        const p = sketch.placementById(s.nodes, port.node) orelse continue;
+        if (p.isRule(port.side, port.offset)) n += 1;
+    };
+    return n;
+}
+
 pub fn checkUnrouted(
     allocator: std.mem.Allocator,
     s: sketch.Sketch,

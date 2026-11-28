@@ -336,3 +336,21 @@ test "piece plan licenses a fan in piece-local ids; synthetic edges take no part
         try std.testing.expect(m.edge <= 2);
     }
 }
+
+test "rail preparation keeps one share key, and an edge without one never joins" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var edges = [_]sg.Edge{ edge(10, 0, 1), edge(11, 0, 2), edge(12, 0, 3), edge(13, 0, 4) };
+    const local_nodes = [_]sg.Node{ node(0, "P"), node(1, "A"), node(2, "B"), node(3, "C"), node(4, "D") };
+    for (&edges, [_]?u8{ 1, 2, 2, null }) |*e, k| e.share_key = k;
+    var g = graph(&edges);
+    g.nodes = &local_nodes;
+    g.ink_sharing = .keyed;
+
+    try std.testing.expectEqualSlices(pb.EdgeId, &.{ 11, 12 }, try planner.prepareRailMembers(a, g, .out, 0, &.{ 10, 11, 12, 13 }));
+    const plan = (try planner.build(a, g, .joined)).plan;
+    for (plan.groups) |group| try std.testing.expect(!pb.containsEdge(group.members, 13));
+    edges[2].share_key = null;
+    try std.testing.expectEqual(@as(usize, 0), (try planner.prepareRailMembers(a, g, .out, 0, &.{ 10, 11, 12, 13 })).len);
+}

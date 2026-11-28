@@ -193,5 +193,7 @@ fn mapArrow(arrow: sg.ArrowEnd) sketch.ArrowKind {
         .filled => .filled,
         .circle => .circle,
         .cross => .cross,
+        .diamond_filled => .diamond_filled,
+        .diamond_hollow => .diamond_hollow,
     };
 }

@@ -111,7 +111,7 @@ pub fn derive(
         }
         const membership = membershipOf(bundles, edge.id);
         const reversed = pb.containsEdge(reversed_edges, edge.id);
-        if (!reversed and !grouped(plan, edge.id) and (membership == null or (membership.?.source == null and membership.?.target == null))) {
+        if (graph.ink_sharing == .licensed and !reversed and !grouped(plan, edge.id) and (membership == null or (membership.?.source == null and membership.?.target == null))) {
             inline for ([2]pb.EndpointSide{ .source_exit, .target_entry }) |es| {
                 const n = if (es == .source_exit) edge.from else edge.to;
                 const sd = forwardSide(direction, es);
@@ -297,17 +297,39 @@ pub const Assignment = struct { attachment: Attachment, ordinal: u32, offset: u3
 
 pub const Allocation = union(enum) { assigned: []const Assignment, key_collision, capacity_exceeded };
 
+pub fn freeLen(side_len: u32, rules: []const u32) u32 {
+    return side_len -| @as(u32, @intCast(rules.len));
+}
+
+pub fn onFace(rules: []const u32, free_offset: u32) u32 {
+    var seen: u32 = 0;
+    var o: u32 = 0;
+    while (true) : (o += 1) {
+        if (std.mem.indexOfScalar(u32, rules, o) != null) continue;
+        if (seen == free_offset) return o;
+        seen += 1;
+    }
+}
+
+pub fn ruledOffsetAt(side_len: u32, rules: []const u32, demand: u32, i: u32) u32 {
+    return onFace(rules, offsetAt(freeLen(side_len, rules), demand, i));
+}
+
 pub fn allocate(a: std.mem.Allocator, side_len: u32, attachments: []const Attachment) error{OutOfMemory}!Allocation {
+    return allocateRuled(a, side_len, &.{}, attachments);
+}
+
+pub fn allocateRuled(a: std.mem.Allocator, side_len: u32, rules: []const u32, attachments: []const Attachment) error{OutOfMemory}!Allocation {
     if (hasKeyCollision(attachments)) return .key_collision;
     const demand: u32 = @intCast(attachments.len);
-    if (!satisfiable(side_len, demand)) return .capacity_exceeded;
+    if (!satisfiable(freeLen(side_len, rules), demand)) return .capacity_exceeded;
     const sorted = try a.dupe(Attachment, attachments);
     std.mem.sort(Attachment, sorted, {}, attachmentLess);
     const out = try a.alloc(Assignment, sorted.len);
     for (sorted, out, 0..) |att, *slot, i| slot.* = .{
         .attachment = att,
         .ordinal = @intCast(i),
-        .offset = offsetAt(side_len, demand, @intCast(i)),
+        .offset = ruledOffsetAt(side_len, rules, demand, @intCast(i)),
     };
     return .{ .assigned = out };
 }

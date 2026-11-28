@@ -80,3 +80,27 @@ test "entryArrivalInset: a crossing leg's label width becomes run room inside th
     const lr = [_]split_mod.Arrival{.{ .to = 100, .side = .west, .label_w = 8 }};
     try t.expectEqual(@as(u32, 10), entry_inset.entryArrivalInset(&lr, &.{}, super, 0, s, &input_of, &orig).west);
 }
+
+test "entryArrivalInset: an end label gets its run past the mark and one clear cell from the frame" {
+    const t = std.testing;
+    const super: split_mod.SuperNode = .{ .outer_node = 0, .cluster_id = 7, .child_piece = 1, .synthetic = false };
+    const nodes = [_]sketch.NodePlacement{ tNode(0, 0, 0, null), tNode(1, 0, 5, null) };
+    const s = tSketch(&nodes);
+    const input_of = [_]sketch.NodeId{ 0, 1 };
+    const orig = [_]sg.NodeId{ 100, 101 };
+
+    const bare = [_]split_mod.Arrival{.{ .to = 100, .side = .north }};
+    try t.expectEqual(@as(u32, 1), entry_inset.entryArrivalInset(&bare, &.{}, super, 0, s, &input_of, &orig).north);
+    const headed = [_]split_mod.Arrival{.{ .to = 100, .side = .north, .end_w = 2 }};
+    try t.expectEqual(@as(u32, 3), entry_inset.entryArrivalInset(&headed, &.{}, super, 0, s, &input_of, &orig).north);
+    const headless = [_]split_mod.Arrival{.{ .to = 100, .side = .north, .end_w = 2, .head = false }};
+    try t.expectEqual(@as(u32, 1), entry_inset.entryArrivalInset(&headless, &.{}, super, 0, s, &input_of, &orig).north);
+
+    const leave = [_]split_mod.Departure{.{ .from = 101, .side = .south, .end_w = 1 }};
+    try t.expectEqual(@as(u32, 1), entry_inset.entryArrivalInset(&.{}, &leave, super, 0, s, &input_of, &orig).south);
+    const marked = [_]split_mod.Departure{.{ .from = 101, .side = .south, .end_w = 1, .tail = true }};
+    try t.expectEqual(@as(u32, 3), entry_inset.entryArrivalInset(&.{}, &marked, super, 0, s, &input_of, &orig).south);
+
+    const level = [_]split_mod.Arrival{.{ .to = 100, .side = .west, .end_w = 5 }};
+    try t.expectEqual(@as(u32, 5), entry_inset.entryArrivalInset(&level, &.{}, super, 0, s, &input_of, &orig).west);
+}

@@ -28,4 +28,5 @@ pub const Fan = struct {
     rows: u32 = 1,
     lane: u32 = 0,
     labeled: bool = false,
+    share_key: ?u8 = 0,
 };

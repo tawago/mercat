@@ -60,7 +60,7 @@ pub fn assignJogs(
             if (done[j] or pends[j].pref == null) continue;
             const m = pends[j];
             if (m.sides.entry != p0.sides.entry) continue;
-            if (!m.sameAnchor(p0)) continue;
+            if (!m.sameAnchor(p0) and !(m.cross.private and p0.cross.private)) continue;
             done[j] = true;
             try members.append(arena, j);
         }

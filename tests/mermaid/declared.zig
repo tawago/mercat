@@ -35,5 +35,7 @@ fn end(a: flowchart.sem_graph.ArrowEnd) check.End {
         .open => .open,
         .circle => .circle,
         .cross => .cross,
+        .diamond_filled => .diamond_filled,
+        .diamond_hollow => .diamond_hollow,
     };
 }

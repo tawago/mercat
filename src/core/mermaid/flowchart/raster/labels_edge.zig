@@ -67,7 +67,7 @@ fn tryWrite(lat: *lattice.Lattice, run: lw.Run, h: ink.Host, lx: i32, ly: i32) V
     return .placed;
 }
 
-fn faithful(lat: *const lattice.Lattice, h: ink.Host, sx: i32, row: i32, cc: i32) bool {
+pub fn faithful(lat: *const lattice.Lattice, h: ink.Host, sx: i32, row: i32, cc: i32) bool {
     const ex = sx + cc - 1;
     var owned = false;
     switch (h.axis) {

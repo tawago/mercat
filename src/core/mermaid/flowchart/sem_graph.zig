@@ -39,7 +39,12 @@ pub const Node = struct {
     classes: []const ClassId,
     cluster: ?ClusterId,
     outline: ?prim.Rgb = null,
+    compartment_starts: []const u32 = &.{},
+    head_breaks: HeadBreaks = .anywhere,
 };
+
+/// Where the head lines (all lines, without compartments) may break to fit a width.
+pub const HeadBreaks = enum { anywhere, at_spaces };
 
 pub const Edge = struct {
     id: EdgeId,
@@ -52,6 +57,8 @@ pub const Edge = struct {
     stands_for: StandsFor = .arrow_free,
     crossings: u32 = 0,
     origin: EdgeId = SENTINEL,
+    /// Edges share ink only with edges of the same key; null never shares.
+    share_key: ?u8 = 0,
 
     pub fn declaredId(self: Edge) EdgeId {
         return if (self.origin == SENTINEL) self.id else self.origin;
@@ -114,7 +121,11 @@ pub const SemGraph = struct {
     classes: []const ClassDef,
     /// Indexed by declared edge id; empty when no edge is coloured.
     edge_colours: []const ?prim.Rgb = &.{},
+    /// Indexed by declared edge id; empty when no edge has end labels.
+    end_labels: []const prim.EndLabels = &.{},
     skipped_lines: u32 = 0,
+    ink_sharing: prim.InkSharing = .licensed,
+    degradation: prim.Degradation = .scored,
     arena: ?*std.heap.ArenaAllocator,
 
     pub fn nodeById(self: SemGraph, id: NodeId) ?Node {

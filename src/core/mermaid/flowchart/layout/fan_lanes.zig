@@ -156,7 +156,7 @@ pub fn assignLanes(
             if (t.gap == gap) try members.append(a, @intCast(ti));
         }
         if (members.items.len < 2) continue;
-        try processGap(a, rails.items, members.items, fans, pruned_gaps.contains(gap));
+        try processGap(a, rails.items, members.items, fans, pruned_gaps.contains(gap), graph.ink_sharing == .keyed);
     }
 
     if (bundles.memberships.len == 0) {
@@ -273,6 +273,7 @@ fn processGap(
     members: []const u32,
     fans: []Fan,
     gap_pruned: bool,
+    keyed: bool,
 ) error{OutOfMemory}!void {
     const n = members.len;
     const parent = try a.alloc(u32, n);
@@ -306,7 +307,7 @@ fn processGap(
             if (find(parent, @intCast(k)) == r) try group.append(a, @intCast(k));
         }
         if (group.items.len < 2) continue;
-        try laneAssignGroup(a, rails, members, group.items, fans, gap_pruned);
+        try laneAssignGroup(a, rails, members, group.items, fans, gap_pruned, keyed);
     }
 }
 
@@ -317,8 +318,9 @@ fn laneAssignGroup(
     group: []const u32,
     fans: []Fan,
     gap_pruned: bool,
+    keyed: bool,
 ) error{OutOfMemory}!void {
-    if (!fusionForbidden(a, rails, members, group, gap_pruned)) return;
+    if (!keyed and !fusionForbidden(a, rails, members, group, gap_pruned)) return;
 
     var runs: std.ArrayListUnmanaged(u32) = .empty;
     defer runs.deinit(a);

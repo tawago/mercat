@@ -80,11 +80,13 @@ pub const ArrowKind = enum {
     filled,
     circle,
     cross,
+    diamond_filled,
+    diamond_hollow,
 };
 
 pub fn directional(end: ArrowKind) bool {
     return switch (end) {
-        .open, .filled => true,
+        .open, .filled, .diamond_filled, .diamond_hollow => true,
         .none, .circle, .cross => false,
     };
 }
@@ -120,6 +122,19 @@ pub const EdgeKind = enum {
 };
 
 pub const BridgeBuild = enum { plain, dodged, railed };
+
+/// Licensed: every edge may share ink under the licences. Keyed: only edges of one share key may,
+/// and the sharing that needs no key (back-edge trunks, railed bridges, packing) stays off.
+pub const InkSharing = enum { licensed, keyed };
+
+/// How the width ladder is walked: every rung scored together, or one step after another, each
+/// step kept on top of the ones before it and taken only when none before it fits.
+pub const Degradation = enum { scored, in_order };
+
+/// Text that belongs to one end of one edge: the end that meets `node`.
+pub const EndLabel = struct { node: NodeId, text: []const u8 };
+
+pub const EndLabels = [2]?EndLabel;
 
 pub const EdgeRole = enum {
     forward,
@@ -247,9 +262,19 @@ pub fn wrapToWidth(
 
     var seg_it = std.mem.splitScalar(u8, text, LINE_BREAK);
     while (seg_it.next()) |segment| {
-        try wrapSegment(allocator, &lines, segment, width);
+        try wrapSegment(allocator, &lines, segment, width, true);
     }
     return try lines.toOwnedSlice(allocator);
+}
+
+pub fn wrapAtSpaces(
+    allocator: std.mem.Allocator,
+    lines: *std.ArrayListUnmanaged([]const u8),
+    segment: []const u8,
+    width: u32,
+) error{OutOfMemory}!void {
+    if (width == 0) return lines.append(allocator, segment);
+    try wrapSegment(allocator, lines, segment, width, false);
 }
 
 fn wrapSegment(
@@ -257,6 +282,7 @@ fn wrapSegment(
     lines: *std.ArrayListUnmanaged([]const u8),
     segment: []const u8,
     width: u32,
+    split_long: bool,
 ) error{OutOfMemory}!void {
     var line_start: usize = 0;
     var line_end: usize = 0;
@@ -275,7 +301,7 @@ fn wrapSegment(
 
         if (line_end == line_start) {
             if (word_w > width) {
-                try splitLongWord(allocator, lines, word, width);
+                try longWord(allocator, lines, word, width, split_long);
                 emitted_any = true;
                 line_start = cursor;
                 line_end = cursor;
@@ -294,7 +320,7 @@ fn wrapSegment(
         try lines.append(allocator, segment[line_start..line_end]);
         emitted_any = true;
         if (word_w > width) {
-            try splitLongWord(allocator, lines, word, width);
+            try longWord(allocator, lines, word, width, split_long);
             line_start = cursor;
             line_end = cursor;
         } else {
@@ -308,6 +334,17 @@ fn wrapSegment(
     } else if (!emitted_any) {
         try lines.append(allocator, segment[0..0]);
     }
+}
+
+fn longWord(
+    allocator: std.mem.Allocator,
+    lines: *std.ArrayListUnmanaged([]const u8),
+    word: []const u8,
+    width: u32,
+    split_long: bool,
+) error{OutOfMemory}!void {
+    if (split_long) return splitLongWord(allocator, lines, word, width);
+    try lines.append(allocator, word);
 }
 
 fn splitLongWord(

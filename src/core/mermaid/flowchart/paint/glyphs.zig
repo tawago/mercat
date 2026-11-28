@@ -76,6 +76,8 @@ fn arrowhead(kind: lattice.ArrowKind, dir: lattice.Dir4) u21 {
         .open => open_arrow,
         .circle => @splat('○'),
         .cross => @splat('\u{2715}'),
+        .diamond_filled => @splat('◆'),
+        .diamond_hollow => @splat('◇'),
     };
     return row[@intFromEnum(dir)];
 }
@@ -87,6 +89,7 @@ fn shaped(shape: lattice.Shape, role: lattice.BorderRole, n: lattice.Neighbours)
         .edge_w => outline.west,
         .edge_e => outline.east,
         .edge_n, .edge_s => if (outline.lids) lid(role, n) else null,
+        .rule => null,
     };
     return own orelse light[n.toMask()];
 }
@@ -109,6 +112,8 @@ const ink_occupants = [_]lattice.Occupant{
     .{ .arrowhead = .{ .dir = .east, .edge = 0, .arrow = .open } },
     .{ .arrowhead = .{ .dir = .south, .edge = 0, .arrow = .circle } },
     .{ .arrowhead = .{ .dir = .west, .edge = 0, .arrow = .cross } },
+    .{ .arrowhead = .{ .dir = .north, .edge = 0, .arrow = .diamond_filled } },
+    .{ .arrowhead = .{ .dir = .east, .edge = 0, .arrow = .diamond_hollow } },
     .{ .node_border = .{ .node = 0, .role = .corner_nw } },
     .{ .node_border = .{ .node = 0, .role = .corner_ne } },
     .{ .node_border = .{ .node = 0, .role = .corner_se } },
@@ -117,6 +122,7 @@ const ink_occupants = [_]lattice.Occupant{
     .{ .node_border = .{ .node = 0, .role = .edge_e } },
     .{ .node_border = .{ .node = 0, .role = .edge_s } },
     .{ .node_border = .{ .node = 0, .role = .edge_w } },
+    .{ .node_border = .{ .node = 0, .role = .rule } },
     .{ .cluster_border = .{ .cluster = 0, .role = .corner_nw } },
     .{ .cluster_border = .{ .cluster = 0, .role = .edge_n } },
 };
@@ -225,4 +231,24 @@ test "a cylinder's lid and base are double lines that tee where an arm meets the
     try testing.expectEqual(@as(u21, '╤'), borderOf(.cylinder, .edge_s, ews, .solid));
     try testing.expectEqual(@as(u21, '╤'), borderOf(.cylinder, .edge_n, all, .solid));
     try testing.expectEqual(@as(u21, '╧'), borderOf(.cylinder, .edge_s, all, .solid));
+}
+
+test "a diamond end is one glyph in every direction, filled or hollow" {
+    const cases = [_]struct { arrow: lattice.ArrowKind, want: u21 }{
+        .{ .arrow = .diamond_filled, .want = '◆' },
+        .{ .arrow = .diamond_hollow, .want = '◇' },
+    };
+    for (cases) |c| for (std.enums.values(lattice.Dir4)) |dir| {
+        const g = ink(cellOf(.{ .arrowhead = .{ .dir = dir, .edge = 0, .arrow = c.arrow } }, 0, .solid, .rect)).?;
+        try testing.expectEqual(c.want, g);
+        var buf: [4]u8 = undefined;
+        const len = try std.unicode.utf8Encode(g, &buf);
+        try testing.expectEqual(@as(usize, 1), prim.displayWidth(buf[0..len]));
+    };
+}
+
+test "a separator paints a light rule meeting the outline with tees" {
+    try testing.expectEqual(@as(u21, '─'), borderOf(.rect, .rule, nb(.{ .e = true, .w = true }), .solid));
+    try testing.expectEqual(@as(u21, '├'), borderOf(.rect, .edge_w, nb(.{ .n = true, .e = true, .s = true }), .solid));
+    try testing.expectEqual(@as(u21, '┤'), borderOf(.rect, .edge_e, nb(.{ .n = true, .w = true, .s = true }), .solid));
 }

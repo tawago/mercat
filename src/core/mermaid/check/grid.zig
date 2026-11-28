@@ -4,7 +4,7 @@
 const std = @import("std");
 const unicode = @import("unicode");
 
-pub const End = enum { none, filled, open, circle, cross };
+pub const End = enum { none, filled, open, circle, cross, diamond_filled, diamond_hollow };
 
 pub const Finding = struct {
     kind: Kind,
@@ -127,6 +127,8 @@ fn marker(cp: u21) ?Marker {
         '◁' => .{ .end = .open, .dir = 3 },
         '○' => .{ .end = .circle, .dir = null },
         '✕' => .{ .end = .cross, .dir = null },
+        '◆' => .{ .end = .diamond_filled, .dir = null },
+        '◇' => .{ .end = .diamond_hollow, .dir = null },
         else => null,
     };
 }
@@ -244,6 +246,9 @@ const Reader = struct {
             if (in(&across, g)) continue;
             if (in(&top_right, g)) {
                 const bottom = self.closeRect(top, left, c) orelse return null;
+                const corners = [_]u21{ self.cp(top, left), g, self.cp(bottom, c), self.cp(bottom, left) };
+                const diamonds = std.mem.count(u21, &corners, &.{'◇'});
+                if (diamonds != 0 and diamonds != corners.len) return null;
                 return .{ .top = top, .left = left, .bottom = bottom, .right = c, .title = title };
             }
             if (g != ' ' or title != null or c != left + 2) return null;
@@ -261,8 +266,14 @@ const Reader = struct {
         return null;
     }
 
+    fn ruleRow(self: *const Reader, rect: Rect, r: usize) bool {
+        if (self.cp(r, rect.left) != '├' or self.cp(r, rect.right) != '┤') return false;
+        for (rect.left + 1..rect.right) |c| if (self.cp(r, c) != '─') return false;
+        return true;
+    }
+
     fn interiorInk(self: *const Reader, rect: Rect, lo: usize, hi: usize) bool {
-        for (rect.top + 1..rect.bottom) |r| for (lo..hi) |c| {
+        for (rect.top + 1..rect.bottom) |r| if (!self.ruleRow(rect, r)) for (lo..hi) |c| {
             const g = self.cp(r, c);
             if (ink(g) != null or marker(g) != null) return true;
         };
@@ -285,8 +296,11 @@ const Reader = struct {
 
     fn label(self: *const Reader, rect: Rect, lo: usize, hi: usize) ![]const u8 {
         var out: std.ArrayList(u8) = .empty;
+        var first = true;
         for (rect.top + 1..rect.bottom) |r| {
-            if (r > rect.top + 1) try out.append(self.arena, '\n');
+            if (self.ruleRow(rect, r)) continue;
+            if (!first) try out.append(self.arena, '\n');
+            first = false;
             for (lo..hi) |c| if (c < self.rows[r].len) try out.appendSlice(self.arena, self.rows[r][c].text);
         }
         if (self.cp(rect.top, rect.right) == clip) try out.appendSlice(self.arena, "…");

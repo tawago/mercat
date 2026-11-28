@@ -26,7 +26,7 @@ pub fn decide(
     const bundles = try bundle_commit.realize(a, graph, plan, lg.reversed_edges, try longEdges(a, lg));
     const fans = try keepRealizableLong(a, detected, bundles);
     const private_peers = hasPrivatePeers(fans);
-    const port_active = hasPortWork(bundles) or private_peers;
+    const port_active = graph.ink_sharing == .keyed or hasPortWork(bundles) or private_peers;
     return .{
         .fans = fans,
         .bundles = bundles,

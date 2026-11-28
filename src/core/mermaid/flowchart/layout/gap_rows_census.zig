@@ -1,4 +1,5 @@
 const std = @import("std");
+const prim = @import("prim");
 const sg = @import("../sem_graph.zig");
 const pb = @import("../base/ledger.zig");
 const sugiyama = @import("sugiyama.zig");
@@ -8,6 +9,8 @@ const pack_mod = @import("gap_rows_pack.zig");
 const NodeGeom = @import("node_geom.zig").NodeGeom;
 
 const MARGIN_BOUND: i32 = 24;
+
+pub const EndRoom = struct { along: u32, half: u32 = 0, across: i32 };
 
 pub const Super = struct { node: sg.NodeId, drawn: bool = true };
 
@@ -19,6 +22,7 @@ pub const Census = struct {
     sub_gaps: []pack_mod.SubGap,
     supers: []const Super,
     departures: []const sg.NodeId,
+    room_denied: []const sg.EdgeId,
     flow_down: bool,
     ngaps: usize,
 
@@ -30,6 +34,7 @@ pub const Census = struct {
         plan: port_plan.Plan,
         supers: []const Super,
         departures: []const sg.NodeId,
+        room_denied: []const sg.EdgeId,
         ngaps: usize,
     ) error{OutOfMemory}!Census {
         return .{
@@ -40,6 +45,7 @@ pub const Census = struct {
             .sub_gaps = try stackedGaps(a, lg, geom, @intCast(ngaps)),
             .supers = supers,
             .departures = departures,
+            .room_denied = room_denied,
             .flow_down = graph.direction != .RL,
             .ngaps = ngaps,
         };
@@ -91,6 +97,55 @@ pub const Census = struct {
         else
             @intCast(g.w / 2);
         return g.x + offset;
+    }
+
+    pub fn endLabelled(c: Census, e: sg.Edge) bool {
+        const id = e.declaredId();
+        if (std.mem.indexOfScalar(sg.EdgeId, c.room_denied, id) != null) return false;
+        return id < c.graph.end_labels.len and (c.graph.end_labels[id][0] != null or c.graph.end_labels[id][1] != null);
+    }
+
+    /// Room for end labels beside the run: in top-down each takes its row and one spare row; across
+    /// the layers each takes its width and one spare column along the run, and the row below it;
+    /// `half` is the run that leaves each in its own half past its decoration. A decorated
+    /// source end also gives its decoration's base a cell, and a mid label one spare cell, since its
+    /// middle rounds toward one end.
+    pub fn endRoom(c: Census, e: sg.Edge) EndRoom {
+        if (!c.endLabelled(e)) return .{ .along = 0, .half = 0, .across = 0 };
+        var along: u32 = 0;
+        var half: u32 = 0;
+        var widest: u32 = 0;
+        for (c.graph.end_labels[e.declaredId()]) |maybe| if (maybe) |el| {
+            const w: u32 = @intCast(prim.displayWidth(el.text));
+            widest = @max(widest, w);
+            along += (if (c.graph.direction == .TD) 2 else w + 1) + @intFromBool(el.node == e.from and e.arrow_from != .none);
+            const decorated = if (el.node == e.from) e.arrow_from != .none else e.arrow_to != .none;
+            if (c.graph.direction != .TD) half = @max(half, 2 * (w + 2 * @as(u32, @intFromBool(decorated))) + 1);
+        };
+        return .{ .along = along, .half = half, .across = if (c.graph.direction == .TD) @intCast(widest + 1) else 1 };
+    }
+
+    /// Gap rows a fan leaf keeps past its first for its end labels: each label's extent along the
+    /// run, its decoration and that decoration's base, and one cell so each stays in its own half.
+    pub fn endRows(c: Census, e: sg.Edge) u32 {
+        if (!c.endLabelled(e)) return 0;
+        var cells: u32 = 1;
+        for (c.graph.end_labels[e.declaredId()]) |maybe| if (maybe) |el| {
+            const decorated = if (el.node == e.from) e.arrow_from != .none else e.arrow_to != .none;
+            cells += (if (c.graph.direction == .TD) 1 else prim.displayWidth(el.text)) + 2 * @as(u32, @intFromBool(decorated));
+        };
+        return cells -| 1;
+    }
+
+    /// Rows a fan-in keeps between its jog and the head at its target for the end label there:
+    /// past the head and its base, beyond the two the jog leaves already.
+    pub fn headEndRows(c: Census, e: sg.Edge) u32 {
+        if (!c.endLabelled(e) or e.arrow_to == .none) return 0;
+        var rows: u32 = 0;
+        for (c.graph.end_labels[e.declaredId()]) |maybe| if (maybe) |el| if (el.node == e.to) {
+            rows = (if (c.graph.direction == .TD) 1 else @as(u32, @intCast(prim.displayWidth(el.text)))) + 2 -| 2;
+        };
+        return rows;
     }
 
     pub fn gapAbove(self: Census, idx: u32) ?u32 {

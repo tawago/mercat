@@ -16,33 +16,36 @@ pub const BuildResult = struct {
 };
 
 /// The star licence's rail among `source`, all meeting `pivot` at the end `direction` names: the
-/// most common decoration at the pivot, then the most common kind, one member per divergent node
+/// most common decoration at the pivot with its share key, then the most common kind, one member per divergent node
 /// (the first in canonical order). It stands only when every member blocks or none has a
 /// directional end; empty when fewer than two members remain.
 pub fn prepareRailMembers(a: std.mem.Allocator, graph: sg.SemGraph, direction: pb.BundleDirection, pivot: sg.NodeId, source: []const pb.EdgeId) error{OutOfMemory}![]const pb.EdgeId {
     var pool: std.ArrayListUnmanaged(pb.EdgeId) = .empty;
     for (source) |id| {
         const edge = graph.edgeById(id) orelse continue;
-        if (edge.kind == .invisible or edge.from == edge.to or pivotOf(direction, edge) != pivot) continue;
+        if (edge.kind == .invisible or edge.from == edge.to or edge.share_key == null or pivotOf(direction, edge) != pivot) continue;
         if (!pb.containsEdge(pool.items, id)) try pool.append(a, id);
     }
     std.mem.sort(pb.EdgeId, pool.items, EdgeSort{ .graph = graph }, EdgeSort.idLessThan);
 
     var deco: ?sg.ArrowEnd = null;
+    var key: ?u8 = null;
     var widest: usize = 0;
     for (pool.items) |id| {
-        const end = pivotArrow(direction, graph.edgeById(id).?);
-        const width = (try firstPerLeaf(a, graph, direction, pool.items, end, null)).len;
+        const seed = graph.edgeById(id).?;
+        const end = pivotArrow(direction, seed);
+        const width = (try firstPerLeaf(a, graph, direction, pool.items, end, null, seed.share_key)).len;
         if (width > widest) {
             deco = end;
+            key = seed.share_key;
             widest = width;
         }
     }
     var rail: []const pb.EdgeId = &.{};
     for (pool.items) |id| {
         const edge = graph.edgeById(id).?;
-        if (pivotArrow(direction, edge) != deco) continue;
-        const kept = try firstPerLeaf(a, graph, direction, pool.items, deco, edge.kind);
+        if (pivotArrow(direction, edge) != deco or edge.share_key != key) continue;
+        const kept = try firstPerLeaf(a, graph, direction, pool.items, deco, edge.kind, key);
         if (kept.len > rail.len) rail = kept;
     }
     if (rail.len < 2) return &.{};
@@ -56,19 +59,31 @@ pub fn prepareRailMembers(a: std.mem.Allocator, graph: sg.SemGraph, direction: p
     return if (all_free or all_block) rail else &.{};
 }
 
-fn firstPerLeaf(a: std.mem.Allocator, graph: sg.SemGraph, direction: pb.BundleDirection, pool: []const pb.EdgeId, deco: ?sg.ArrowEnd, kind: ?sg.EdgeKind) error{OutOfMemory}![]const pb.EdgeId {
+fn firstPerLeaf(a: std.mem.Allocator, graph: sg.SemGraph, direction: pb.BundleDirection, pool: []const pb.EdgeId, deco: ?sg.ArrowEnd, kind: ?sg.EdgeKind, key: ?u8) error{OutOfMemory}![]const pb.EdgeId {
     var out: std.ArrayListUnmanaged(pb.EdgeId) = .empty;
     var leaves: std.ArrayListUnmanaged(sg.NodeId) = .empty;
     defer leaves.deinit(a);
     for (pool) |id| {
         const edge = graph.edgeById(id).?;
-        if (pivotArrow(direction, edge) != deco or (kind != null and edge.kind != kind.?)) continue;
+        if (pivotArrow(direction, edge) != deco or edge.share_key != key or (kind != null and edge.kind != kind.?)) continue;
         const leaf = if (direction == .out) edge.to else edge.from;
         if (std.mem.indexOfScalar(sg.NodeId, leaves.items, leaf) != null) continue;
+        if (graph.ink_sharing == .keyed and relatedToAny(graph, leaf, leaves.items, key)) continue;
         try leaves.append(a, leaf);
         try out.append(a, id);
     }
     return out.toOwnedSlice(a);
+}
+
+/// In a keyed graph two leaves of one rail are related only by an undecorated edge of the rail's
+/// key, which the closure licence judges: any other relation would read as the rail.
+fn relatedToAny(graph: sg.SemGraph, leaf: sg.NodeId, kept: []const sg.NodeId, key: ?u8) bool {
+    for (graph.edges) |e| {
+        if (e.kind == .invisible or (e.share_key == key and sg.arrowFree(e))) continue;
+        const other = if (e.from == leaf) e.to else if (e.to == leaf) e.from else continue;
+        if (std.mem.indexOfScalar(sg.NodeId, kept, other) != null) return true;
+    }
+    return false;
 }
 
 fn pivotOf(direction: pb.BundleDirection, edge: sg.Edge) sg.NodeId {
@@ -103,7 +118,7 @@ pub fn build(
         const from = nodeIndex(graph, edge.from) orelse return error.InvalidSemGraph;
         const to = nodeIndex(graph, edge.to) orelse return error.InvalidSemGraph;
         for (graph.edges[0..i]) |prior| if (prior.id == edge.id) return error.InvalidSemGraph;
-        if (edge.from == edge.to) continue;
+        if (edge.from == edge.to or edge.share_key == null) continue;
         try incidence[from].outgoing.append(allocator, edge.id);
         try incidence[to].incoming.append(allocator, edge.id);
     }
@@ -164,12 +179,27 @@ fn appendGroup(
 ) BuildError!void {
     if (members.items.len < 2) return;
     std.mem.sort(pb.EdgeId, members.items, EdgeSort{ .graph = graph }, EdgeSort.idLessThan);
-    try groups.append(allocator, .{
-        .id = 0,
-        .direction = direction,
-        .pivot = pivot,
-        .members = try members.toOwnedSlice(allocator),
-    });
+    var keys: std.ArrayListUnmanaged(?u8) = .empty;
+    defer keys.deinit(allocator);
+    for (members.items) |id| {
+        const key = graph.edgeById(id).?.share_key;
+        if (std.mem.indexOfScalar(?u8, keys.items, key) == null) try keys.append(allocator, key);
+    }
+    for (keys.items) |key| {
+        var keyed: std.ArrayListUnmanaged(pb.EdgeId) = .empty;
+        for (members.items) |id| if (graph.edgeById(id).?.share_key == key) try keyed.append(allocator, id);
+        if (keyed.items.len < 2) continue;
+        try groups.append(allocator, .{
+            .id = 0,
+            .direction = direction,
+            .pivot = pivot,
+            .members = try keyed.toOwnedSlice(allocator),
+        });
+    }
+}
+
+fn groupKey(graph: sg.SemGraph, group: pb.CandidateBundle) u8 {
+    return graph.edgeById(group.members[0]).?.share_key orelse 0;
 }
 
 const GroupSort = struct {
@@ -181,7 +211,9 @@ const GroupSort = struct {
         if (ad != bd) return ad < bd;
         const ak = self.graph.nodeById(a.pivot).?.raw_id;
         const bk = self.graph.nodeById(b.pivot).?.raw_id;
-        return tie_break.nodeKeyOrder(ak, bk) == .lt;
+        const order = tie_break.nodeKeyOrder(ak, bk);
+        if (order != .eq) return order == .lt;
+        return groupKey(self.graph, a) < groupKey(self.graph, b);
     }
 };
 

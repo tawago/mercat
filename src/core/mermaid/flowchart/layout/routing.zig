@@ -107,11 +107,13 @@ pub fn selfLoop(
     placements: []const sketch.NodePlacement,
     edge_ports: []const port_plan.EdgePorts,
     bundles: ledger.RealizedBundles,
+    unshared: bool,
 ) error{OutOfMemory}!self_loops.SelfLoop {
     const straight = rp.Straight.forEdge(edge);
     var step: u32 = 0;
-    while (try self_loops.loopCandidate(a, direction, node_p, ep.source, ep.target, step)) |cand| : (step += 1) {
+    while (try self_loops.loopCandidate(a, direction, node_p, ep.source, ep.target, step, unshared)) |cand| : (step += 1) {
         if (route_clearance.touchesForeignNode(cand.polyline, placements, edge.from, edge.to)) continue;
+        if (unshared and route_clearance.loopTouchesForeignNode(cand.polyline, placements, edge.from)) continue;
         if (try accepts(a, edge, cand.polyline, straight, existing, bar_views, placements, edge_ports, bundles)) return cand;
     }
     return .{ .polyline = try unrouted(a), .port_from = ep.source, .port_to = ep.target };
@@ -146,6 +148,8 @@ pub const EdgesResult = struct {
     claims: []const rail_star.RailClaim,
 };
 
+/// In a graph that refuses shared ink, a stroke left unrouted is routed again ahead of the others,
+/// and that order is kept when it leaves fewer strokes unrouted.
 pub fn buildEdgesWithPlan(
     a: std.mem.Allocator,
     graph: sg.SemGraph,
@@ -156,6 +160,29 @@ pub fn buildEdgesWithPlan(
     bundles: ledger.RealizedBundles,
     allocated_ports: port_plan.Plan,
     rows: gap_rows.Ledger,
+) error{OutOfMemory}!EdgesResult {
+    const first = try buildEdgesOrdered(a, graph, lg, geom, placements, fans, bundles, allocated_ports, rows, &.{});
+    if (graph.ink_sharing == .licensed) return first;
+    var stuck: std.ArrayListUnmanaged(sg.EdgeId) = .empty;
+    for (first.edges) |e| if (!e.routed()) try stuck.append(a, e.id);
+    if (stuck.items.len == 0) return first;
+    const again = try buildEdgesOrdered(a, graph, lg, geom, placements, fans, bundles, allocated_ports, rows, stuck.items);
+    var left: usize = 0;
+    for (again.edges) |e| left += @intFromBool(!e.routed());
+    return if (left < stuck.items.len) again else first;
+}
+
+fn buildEdgesOrdered(
+    a: std.mem.Allocator,
+    graph: sg.SemGraph,
+    lg: sugiyama.LayeredGraph,
+    geom: []const NodeGeom,
+    placements: []const sketch.NodePlacement,
+    fans: []const fan_mod.Fan,
+    bundles: ledger.RealizedBundles,
+    allocated_ports: port_plan.Plan,
+    rows: gap_rows.Ledger,
+    ahead: []const sg.EdgeId,
 ) error{OutOfMemory}!EdgesResult {
     const rail_alloc = try back_edges.allocateBackEdgeRails(a, graph, lg, geom, placements);
     defer a.free(rail_alloc);
@@ -177,6 +204,11 @@ pub fn buildEdgesWithPlan(
         for (graph.edges) |edge| if (edge.kind == .invisible and !rows.isProxy(edge.id)) try routing_edges.append(a, edge);
     }
     for (graph.edges) |edge| if (rows.isProxy(edge.id)) try routing_edges.append(a, edge);
+    var front: usize = 0;
+    for (routing_edges.items, 0..) |edge, i| if (std.mem.indexOfScalar(sg.EdgeId, ahead, edge.id) != null) {
+        std.mem.rotate(sg.Edge, routing_edges.items[front .. i + 1], i - front);
+        front += 1;
+    };
     for (routing_edges.items) |orig| {
         const proxy = rows.isProxy(orig.id);
         if (rail_closure.contains(bundles.discharged, orig.id)) continue;
@@ -196,7 +228,7 @@ pub fn buildEdgesWithPlan(
                 const routed_role: fan_mod.ChildRole = if (hit.peer.role == .center and source_x != target_x) .middle else hit.peer.role;
                 var poly: []sketch.Point = undefined;
                 var routed_fan = hit.fan.*;
-                routed_fan.labeled = orig.label != null and orig.label.?.len != 0;
+                routed_fan.labeled = orig.labelText() != null or headedEndLabel(graph, orig);
                 const straight = rp.Straight.forEdge(orig);
                 while (true) {
                     const lane = ladder.lane;
@@ -236,8 +268,9 @@ pub fn buildEdgesWithPlan(
             const loop: self_loops.SelfLoop = if (bundles.memberships.len == 0)
                 try self_loops.selfLoop(a, graph.direction, node_p, placements)
             else
-                try selfLoop(a, graph.direction, orig, node_p, allocated_ports.forEdge(orig.id) orelse unreachable, out.items, bar_views, placements, allocated_ports.edges, bundles);
-            const sl = if (loop.polyline.len > 0 and back_edges.selfLoopFlips(graph, lg, orig.from)) try self_loops.mirrored(a, graph.direction, node_p, loop) else loop;
+                try selfLoop(a, graph.direction, orig, node_p, allocated_ports.forEdge(orig.id) orelse unreachable, out.items, bar_views, placements, allocated_ports.edges, bundles, graph.ink_sharing == .keyed);
+            const flipped = if (loop.polyline.len > 0 and back_edges.selfLoopFlips(graph, lg, orig.from)) try self_loops.mirrored(a, graph.direction, node_p, loop) else loop;
+            const sl = if (graph.ink_sharing == .keyed and route_clearance.loopTouchesForeignNode(flipped.polyline, placements, orig.from)) loop else flipped;
             try out.append(a, .{
                 .id = orig.id,
                 .from = orig.from,
@@ -268,8 +301,8 @@ pub fn buildEdgesWithPlan(
             const spread = back_edges.endPortsOf(back_ports, orig.id).?;
             const port_from = if (bundles.memberships.len == 0) spread.from else ep.source;
             const port_to = if (bundles.memberships.len == 0) spread.to else ep.target;
-            const poly = try back_edges.backEdgePolylineAt(a, graph.direction, src_p, dst_p, port_from, port_to, rail, guarded, upper);
-            _ = rp.ensureBaseStub(poly, placements, orig.from, orig.to);
+            const poly = try back_edges.backEdgePolylineAt(a, graph.direction, src_p, dst_p, port_from, port_to, rail, guarded, upper, if (graph.ink_sharing != .keyed) .shared else if (orig.arrow_from != .none) .decorated_from else .plain);
+            if (graph.ink_sharing != .keyed or !sg.arrowFree(orig)) _ = rp.ensureBaseStub(poly, placements, orig.from, orig.to);
             try out.append(a, .{
                 .id = orig.id,
                 .from = orig.from,
@@ -303,7 +336,7 @@ pub fn buildEdgesWithPlan(
         const eff_port_from = ep.source;
         const eff_port_to = ep.target;
 
-        const lanes: rp.Lanes = .{ .entry = rows.laneOfEdge(orig.id, .entry), .exit = rows.laneOfEdge(orig.id, .exit) };
+        const lanes: rp.Lanes = .{ .entry = rows.laneOfEdge(orig.id, .entry), .exit = rows.laneOfEdge(orig.id, .exit) + treeWall(graph, lg, placements, bundles, orig, eff_to_p, eff_port_to.side) };
         var ladder = LaneLadder{ .planned = lanes.exit, .lane = lanes.exit };
         const straight = rp.Straight.forEdge(orig);
         var poly: []sketch.Point = undefined;
@@ -353,6 +386,37 @@ pub fn buildEdgesWithPlan(
     };
 }
 
+/// How far a tree member's target box stands back from its layer's wall on the arriving side, so
+/// every member of one tree turns on one trunk line.
+fn treeWall(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, placements: []const sketch.NodePlacement, bundles: ledger.RealizedBundles, edge: sg.Edge, to_p: sketch.NodePlacement, side: sketch.Dir4) u32 {
+    if (graph.ink_sharing != .keyed or !selectedAnywhere(bundles, edge.id)) return 0;
+    const ti = lg.real_index.get(edge.to) orelse return 0;
+    for (lg.layers) |layer| {
+        if (std.mem.indexOfScalar(u32, layer, ti) == null) continue;
+        var back: i32 = 0;
+        for (layer) |ni| switch (lg.nodes[ni]) {
+            .real => |id| {
+                const r = findPlacement(placements, id).rect;
+                const t = to_p.rect;
+                back = @max(back, switch (side) {
+                    .east => r.right() - t.right(),
+                    .west => t.x - r.x,
+                    .south => r.bottom() - t.bottom(),
+                    .north => t.y - r.y,
+                });
+            },
+            .virtual => {},
+        };
+        return @intCast(back);
+    }
+    return 0;
+}
+
+fn selectedAnywhere(bundles: ledger.RealizedBundles, edge: sg.EdgeId) bool {
+    for (bundles.selected_bundles) |sel| if (ledger.containsEdge(sel.members, edge)) return true;
+    return false;
+}
+
 fn dodgeRow(rows: gap_rows.Ledger, lg: sugiyama.LayeredGraph, geom: []const NodeGeom, edge: sg.Edge) ?i32 {
     const c = rows.claimOfEdge(edge.id, .entry) orelse return null;
     const real: u32 = @intCast(rows.gaps.len - rows.sub_gaps.len);
@@ -378,4 +442,12 @@ pub fn buildEdges(
 
 test {
     _ = @import("routing_test.zig");
+}
+
+/// A labelled head at the target end needs the head, its base and the label below the rail.
+fn headedEndLabel(graph: sg.SemGraph, edge: sg.Edge) bool {
+    const id = edge.declaredId();
+    if (edge.arrow_to == .none or id >= graph.end_labels.len) return false;
+    for (graph.end_labels[id]) |maybe| if (maybe) |el| if (el.node == edge.to) return true;
+    return false;
 }

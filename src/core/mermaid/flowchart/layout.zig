@@ -22,6 +22,7 @@ const options = @import("layout/options.zig");
 
 pub const FixedSize = options.FixedSize;
 pub const LayoutOptions = options.LayoutOptions;
+pub const CrossingEnd = options.CrossingEnd;
 pub const Justify = options.Justify;
 
 pub const CoordsError = error{
@@ -61,7 +62,20 @@ pub fn layout(
     }
     const a = arena.allocator();
 
-    var result = try buildSketch(a, layout_graph, lg, opts);
+    var result = try buildSketch(a, layout_graph, lg, opts, use_bt_mirror);
+    if (layout_graph.ink_sharing == .keyed and layout_graph.direction == .TD) {
+        var keyed = layout_graph;
+        for (0..4) |_| {
+            const stray = try railless(a, keyed, result);
+            if (stray.len == 0) break;
+            const edges = try a.dupe(sg.Edge, keyed.edges);
+            for (edges) |*e| if (std.mem.indexOfScalar(sg.EdgeId, stray, e.id) != null) {
+                e.share_key = null;
+            };
+            keyed.edges = edges;
+            result = try buildSketch(a, keyed, lg, opts, use_bt_mirror);
+        }
+    }
     if (use_bt_mirror) result = try mirror.vertical(a, result, .BT);
     return result;
 }
@@ -90,6 +104,7 @@ fn buildSketch(
     graph: sg.SemGraph,
     lg: sugiyama.LayeredGraph,
     opts: LayoutOptions,
+    flip_rules: bool,
 ) error{OutOfMemory}!sketch.Sketch {
     const total = lg.nodes.len;
     const geom = try a.alloc(NodeGeom, total);
@@ -98,8 +113,9 @@ fn buildSketch(
     const decision = try bundle_decision.decide(a, graph, lg, opts.bundle_permits);
     const fans = try ownFans(a, decision.fans);
     try sizing.sizeNodes(a, graph, lg, geom, opts.node_padding, opts.fixed_sizes, opts.max_label_width, node_lines);
-    sizing.applyPortDemand(graph, lg, geom, decision.attachments);
+    sizing.applyPortDemand(graph, lg, geom, decision.attachments, opts.crossing_ends);
     try back_edges.applyEndDemand(a, graph, lg, geom);
+    port_plan.applyEndLabelDemand(graph, lg, geom, decision.attachments);
     const layer_h = try heights(a, lg, geom);
     const v_sp_per_gap = try gaps(a, graph.direction, lg, opts.v_spacing);
 
@@ -120,15 +136,15 @@ fn buildSketch(
     if (fans.len > 0) fan_mod.assignRoles(fans, try x_assign.centersX(a, geom));
     foldLayerOffsets(lg, geom, layer_h);
 
-    const predicted_ports = try port_plan.predict(a, graph, lg, geom, decision.attachments, decision.bundles, decision.port_active);
+    const predicted_ports = try port_plan.predict(a, graph, lg, geom, decision.attachments, decision.bundles, decision.port_active, node_lines, flip_rules);
     const supers = try a.alloc(gap_rows.Super, opts.fixed_sizes.len);
     for (opts.fixed_sizes, supers) |fixed, *sup| sup.* = .{ .node = fixed.node, .drawn = !fixed.synthetic };
-    const rows = try gap_rows.buildPiece(a, graph, lg, geom, fans, decision.bundles, predicted_ports, v_sp_per_gap, supers, opts.departures, opts.label_room);
+    const rows = try gap_rows.buildPiece(a, graph, lg, geom, fans, decision.bundles, predicted_ports, v_sp_per_gap, supers, opts.departures, opts.label_room, opts.room_denied);
     restack(lg, geom, layer_h, v_sp_per_gap, rows);
 
     mirror.applyDirection(geom, graph.direction);
 
-    const placements = try sizing.buildPlacements(a, graph, lg, geom, node_lines);
+    const placements = try sizing.buildPlacements(a, graph, lg, geom, node_lines, flip_rules);
     const allocated_ports = try port_plan.allocate(a, graph, placements, decision.attachments, decision.bundles);
     const edges_result = if (decision.port_active)
         try routing.buildEdgesWithPlan(a, graph, lg, geom, placements, fans, decision.bundles, allocated_ports, rows)
@@ -138,7 +154,9 @@ fn buildSketch(
 
     const rail_lever = (opts.spacing_scale > 0) and
         (graph.direction == .TD) and !opts.is_direction_rotated;
-    const bbox = bounds.computeBbox(placements, edges_out, edges_result.polylines, edges_result.rails, rail_lever, opts.max_width);
+    var bbox = bounds.computeBbox(placements, edges_out, graph.end_labels, edges_result.polylines, edges_result.rails, rail_lever, opts.max_width);
+    if (graph.ink_sharing == .keyed and dropCutLoops(edges_out, placements, bbox, opts.max_width))
+        bbox = bounds.computeBbox(placements, edges_out, graph.end_labels, edges_result.polylines, edges_result.rails, rail_lever, opts.max_width);
     var diagnostics: std.ArrayListUnmanaged(sketch.Diagnostic) = .empty;
     if (bbox.w > opts.max_width) {
         try diagnostics.append(a, .width_overflow);
@@ -167,9 +185,68 @@ fn buildSketch(
             .claims = edges_result.claims,
         },
         .edge_colours = graph.edge_colours,
+        .end_labels = graph.end_labels,
         .diagnostics = try diagnostics.toOwnedSlice(a),
         .budget = .{ .max_width = opts.max_width, .rung = opts.rung },
     };
+}
+
+/// For each selected bundle that no drawn rail carries, the keyed edges of its key at its pivot
+/// that it leaves out, so the rest may form the rail; when it leaves none out, its members, which
+/// are drawn again as strokes of their own.
+fn railless(a: std.mem.Allocator, graph: sg.SemGraph, s: sketch.Sketch) error{OutOfMemory}![]const sg.EdgeId {
+    var out: std.ArrayListUnmanaged(sg.EdgeId) = .empty;
+    for (s.sharing.realized.selected_bundles) |sel| {
+        var carried = true;
+        for (sel.members) |m| {
+            if (std.mem.indexOfScalar(sg.EdgeId, s.sharing.realized.discharged, m) != null) continue;
+            var on_rail = false;
+            for (s.rails) |rail| for (rail.taps) |t| {
+                on_rail = on_rail or t.edge == m;
+            };
+            carried = carried and on_rail;
+        }
+        if (carried) continue;
+        const left_out = try outsiders(a, graph, sel.members, s.sharing.realized.discharged);
+        try out.appendSlice(a, if (left_out.len != 0) left_out else sel.members);
+    }
+    return out.toOwnedSlice(a);
+}
+
+fn outsiders(a: std.mem.Allocator, graph: sg.SemGraph, members: []const sg.EdgeId, discharged: []const sg.EdgeId) error{OutOfMemory}![]const sg.EdgeId {
+    if (members.len < 2) return &.{};
+    const first = graph.edgeById(members[0]) orelse return &.{};
+    const second = graph.edgeById(members[1]) orelse return &.{};
+    const out_pivot = first.from == second.from;
+    const pivot = if (out_pivot) first.from else first.to;
+    var out: std.ArrayListUnmanaged(sg.EdgeId) = .empty;
+    for (graph.edges) |e| {
+        if (e.share_key == null or e.share_key != first.share_key or (if (out_pivot) e.from else e.to) != pivot) continue;
+        if (std.mem.indexOfScalar(sg.EdgeId, members, e.id) != null or std.mem.indexOfScalar(sg.EdgeId, discharged, e.id) != null) continue;
+        try out.append(a, e.id);
+    }
+    return out.items;
+}
+
+/// Leaves undrawn every self loop that rises above the top row where the width would cut it; true when one was.
+pub fn dropCutLoops(edges: []sketch.EdgePath, placements: []const sketch.NodePlacement, bbox: sketch.Rect, max_width: u32) bool {
+    if (bbox.w <= max_width or placements.len == 0) return false;
+    var top = placements[0].rect.y;
+    for (placements) |p| top = @min(top, p.rect.y);
+    var dropped = false;
+    for (edges) |*e| {
+        if (e.role != .self_loop) continue;
+        var above = false;
+        var cut = false;
+        for (e.polyline) |pt| {
+            above = above or pt.y < top;
+            cut = cut or pt.x >= @as(i32, @intCast(max_width)) - 1;
+        }
+        if (!above or !cut) continue;
+        e.polyline = &.{};
+        dropped = true;
+    }
+    return dropped;
 }
 
 fn ownFans(a: std.mem.Allocator, fans: []const fan_mod.Fan) error{OutOfMemory}![]fan_mod.Fan {

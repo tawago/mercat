@@ -230,3 +230,25 @@ test "RL: sugiyama's own layer reversal plus applyDirection's axis swap alone yi
     const idx_c = lg.real_index.get(2).?;
     try std.testing.expect(geom[idx_a].x > geom[idx_c].x);
 }
+
+test "vertical mirror flips a placement's rule rows within its own height" {
+    const nodes = [_]sketch.NodePlacement{
+        .{ .id = 0, .rect = .{ .x = 0, .y = 0, .w = 9, .h = 8 }, .shape = .rect, .lines = &.{}, .cluster_id = null, .rules = &.{ 2, 5 } },
+        .{ .id = 1, .rect = .{ .x = 0, .y = 10, .w = 9, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
+    };
+    const s: sketch.Sketch = .{
+        .bbox = .{ .x = 0, .y = 0, .w = 9, .h = 13 },
+        .direction = .TD,
+        .nodes = &nodes,
+        .clusters = &.{},
+        .edges = &.{},
+        .diagnostics = &.{},
+        .budget = .{ .max_width = 40, .rung = 0 },
+    };
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const out = try mirror.vertical(arena.allocator(), s, .BT);
+    try testing.expectEqualSlices(u32, &.{ 5, 2 }, out.nodes[0].rules);
+    try testing.expectEqual(@as(usize, 0), out.nodes[1].rules.len);
+    try testing.expectEqualSlices(u32, &.{ 2, 5 }, nodes[0].rules);
+}

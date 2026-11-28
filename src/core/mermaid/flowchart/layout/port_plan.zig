@@ -1,10 +1,12 @@
 const std = @import("std");
+const prim = @import("prim");
 const pb = @import("../base/ledger.zig");
 const sg = @import("../sem_graph.zig");
 const sk = @import("../sketch.zig");
 const sugiyama = @import("sugiyama.zig");
 const NodeGeom = @import("node_geom.zig").NodeGeom;
 const ports = @import("ports.zig");
+const sizing = @import("sizing.zig");
 
 pub const EdgePorts = struct {
     edge: pb.EdgeId,
@@ -14,6 +16,7 @@ pub const EdgePorts = struct {
     target_ordinal: u32,
     source_decorated: bool = false,
     target_decorated: bool = false,
+    unshared: bool = false,
 };
 
 pub const Plan = struct {
@@ -45,6 +48,8 @@ pub fn predict(
     derived: []const ports.DerivedAttachment,
     bundles: pb.RealizedBundles,
     active: bool,
+    node_lines: []const []const []const u8,
+    flip_rules: bool,
 ) error{OutOfMemory}!Plan {
     const top_of = try a.alloc(i32, lg.nodes.len);
     @memset(top_of, 0);
@@ -60,16 +65,20 @@ pub fn predict(
     const transposed = graph.direction == .LR or graph.direction == .RL;
     var placements: std.ArrayListUnmanaged(sk.NodePlacement) = .empty;
     for (lg.nodes, 0..) |ln, i| switch (ln) {
-        .real => |nid| try placements.append(a, .{
-            .id = nid,
-            .rect = if (transposed)
-                .{ .x = top_of[i], .y = geom[i].x, .w = geom[i].h, .h = geom[i].w }
-            else
-                .{ .x = geom[i].x, .y = top_of[i], .w = geom[i].w, .h = geom[i].h },
-            .shape = .rect,
-            .lines = &.{},
-            .cluster_id = null,
-        }),
+        .real => |nid| {
+            const h = if (transposed) geom[i].w else geom[i].h;
+            try placements.append(a, .{
+                .id = nid,
+                .rect = if (transposed)
+                    .{ .x = top_of[i], .y = geom[i].x, .w = geom[i].h, .h = geom[i].w }
+                else
+                    .{ .x = geom[i].x, .y = top_of[i], .w = geom[i].w, .h = geom[i].h },
+                .shape = .rect,
+                .lines = &.{},
+                .cluster_id = null,
+                .rules = try sizing.ruleOffsets(a, sizing.realNode(graph, nid), node_lines[i], h, flip_rules),
+            });
+        },
         .virtual => {},
     };
     if (placements.items.len == 0) return .{};
@@ -108,7 +117,8 @@ pub fn allocate(
             .north, .south => placement.rect.w,
             .east, .west => placement.rect.h,
         };
-        const items = try allocateFace(a, placement.id, side, len, attachments);
+        const items = try allocateFace(a, placement.id, side, len, faceRules(placement, side), attachments);
+        if (graph.ink_sharing == .keyed and faceRules(placement, side).len == 0) spread(graph, placement.id, side, len, items);
         try faces.append(a, .{ .node = placement.id, .side = side, .items = items });
     };
 
@@ -124,21 +134,29 @@ pub fn allocate(
             .target_ordinal = target.ordinal,
             .source_decorated = edge.arrow_from != .none,
             .target_decorated = edge.arrow_to != .none,
+            .unshared = graph.ink_sharing == .keyed,
         };
     }
     return .{ .edges = edge_ports };
 }
 
-fn allocateFace(a: std.mem.Allocator, node: pb.NodeId, side: sk.Dir4, side_len: u32, attachments: []const ports.Attachment) error{OutOfMemory}![]const ports.Assignment {
-    return switch (try ports.allocate(a, side_len, attachments)) {
+fn faceRules(placement: sk.NodePlacement, side: sk.Dir4) []const u32 {
+    return switch (side) {
+        .north, .south => &.{},
+        .east, .west => placement.rules,
+    };
+}
+
+fn allocateFace(a: std.mem.Allocator, node: pb.NodeId, side: sk.Dir4, side_len: u32, rules: []const u32, attachments: []const ports.Attachment) error{OutOfMemory}![]const ports.Assignment {
+    return switch (try ports.allocateRuled(a, side_len, rules, attachments)) {
         .assigned => |items| items,
-        .key_collision => allocateCollidingClaims(a, node, side, side_len, attachments),
+        .key_collision => allocateCollidingClaims(a, node, side, side_len, rules, attachments),
         .capacity_exceeded => portCapacityInvariant(node, side, side_len, attachments.len),
     };
 }
 
-fn allocateCollidingClaims(a: std.mem.Allocator, node: pb.NodeId, side: sk.Dir4, side_len: u32, attachments: []const ports.Attachment) error{OutOfMemory}![]const ports.Assignment {
-    if (!ports.satisfiable(side_len, @intCast(attachments.len)))
+fn allocateCollidingClaims(a: std.mem.Allocator, node: pb.NodeId, side: sk.Dir4, side_len: u32, rules: []const u32, attachments: []const ports.Attachment) error{OutOfMemory}![]const ports.Assignment {
+    if (!ports.satisfiable(ports.freeLen(side_len, rules), @intCast(attachments.len)))
         portCapacityInvariant(node, side, side_len, attachments.len);
     const sorted = try a.dupe(ports.Attachment, attachments);
     std.mem.sort(ports.Attachment, sorted, {}, ports.attachmentLess);
@@ -146,7 +164,7 @@ fn allocateCollidingClaims(a: std.mem.Allocator, node: pb.NodeId, side: sk.Dir4,
     for (sorted, out, 0..) |attachment, *assignment, i| assignment.* = .{
         .attachment = attachment,
         .ordinal = @intCast(i),
-        .offset = ports.offsetAt(side_len, @intCast(sorted.len), @intCast(i)),
+        .offset = ports.ruledOffsetAt(side_len, rules, @intCast(sorted.len), @intCast(i)),
     };
     return out;
 }
@@ -210,7 +228,7 @@ fn midpointPort(direction: sg.Direction, placement: sk.NodePlacement, edge: sg.E
         .north, .south => placement.rect.w,
         .east, .west => placement.rect.h,
     };
-    return .{ .port = .{ .node = placement.id, .side = side, .offset = ports.midpoint(len) }, .ordinal = 0 };
+    return .{ .port = .{ .node = placement.id, .side = side, .offset = ports.ruledOffsetAt(len, faceRules(placement, side), 1, 0) }, .ordinal = 0 };
 }
 
 fn selectedGroup(bundles: pb.RealizedBundles, edge: pb.EdgeId, endpoint: pb.EndpointSide) ?pb.CandidateBundleId {
@@ -225,4 +243,66 @@ fn selectedGroup(bundles: pb.RealizedBundles, edge: pb.EdgeId, endpoint: pb.Endp
         for (bundles.selected_bundles) |sel| if (sel.id == jid) return sel.candidate_bundle;
     }
     return null;
+}
+
+/// Ports on one face spaced so an end label at this class fits beside its own line before the
+/// next: right of a vertical line its width and four cells, below a horizontal one three rows.
+/// Left as they are when the face is too short.
+fn spread(graph: sg.SemGraph, node: pb.NodeId, side: sk.Dir4, side_len: u32, items: []const ports.Assignment) void {
+    if (items.len < 2 or items.len > 16) return;
+    const out: []ports.Assignment = @constCast(items);
+    var gaps: [16]u32 = undefined;
+    var widened = false;
+    var span: u32 = 0;
+    for (out[0 .. out.len - 1], out[1..], 0..) |x, y, i| {
+        const want = room(graph, node, side, x.attachment.edge);
+        gaps[i] = @max(want, y.offset -| x.offset);
+        span += gaps[i];
+        widened = widened or want > y.offset -| x.offset;
+    }
+    if (!widened or span + 2 >= side_len) return;
+    var at: u32 = std.math.clamp(ports.midpoint(side_len) -| span / 2, 1, side_len - 2 - span);
+    for (out, 0..) |*x, i| {
+        x.offset = at;
+        if (i + 1 < out.len) at += gaps[i];
+    }
+}
+
+fn room(graph: sg.SemGraph, node: pb.NodeId, side: sk.Dir4, edge_id: ?pb.EdgeId) u32 {
+    const e = graph.edgeById(edge_id orelse return 2) orelse return 2;
+    const id = e.declaredId();
+    if (id >= graph.end_labels.len) return 2;
+    for (graph.end_labels[id]) |maybe| if (maybe) |el| if (el.node == node) return switch (side) {
+        .north, .south => @as(u32, @intCast(prim.displayWidth(el.text))) + 4,
+        .east, .west => 3,
+    };
+    return 2;
+}
+
+/// In a keyed graph a face whose lines carry end labels at its class grows until `spread` can
+/// space them: every gap but the smallest at full room, and a cell clear at each corner.
+pub fn applyEndLabelDemand(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []NodeGeom, derived: []const ports.DerivedAttachment) void {
+    if (graph.ink_sharing != .keyed) return;
+    const swap = graph.direction == .LR or graph.direction == .RL;
+    for (lg.nodes, 0..) |node, i| switch (node) {
+        .virtual => {},
+        .real => |id| for ([_]sk.Dir4{ .north, .south, .east, .west }) |side| {
+            var count: u32 = 0;
+            var sum: u32 = 0;
+            var least: u32 = std.math.maxInt(u32);
+            var labelled = false;
+            for (derived) |d| if (d.node == id and d.side == side) {
+                const r = room(graph, id, side, d.attachment.edge);
+                count += 1;
+                sum += r;
+                least = @min(least, r);
+                labelled = labelled or r > 2;
+            };
+            if (count < 2 or !labelled) continue;
+            const need = sum - least + 3;
+            const across = side == .north or side == .south;
+            const len = if (across != swap) &geom[i].w else &geom[i].h;
+            len.* = @max(len.*, need);
+        },
+    };
 }

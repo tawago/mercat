@@ -4,10 +4,12 @@ const select = @import("select.zig");
 const raster = @import("raster.zig");
 const sketch = @import("sketch.zig");
 const paint = @import("paint.zig");
+const BundlePermits = @import("base/ledger.zig").BundlePermits;
 
 pub const parse = @import("parse.zig").parse;
 
 pub const sem_graph = @import("sem_graph.zig");
+pub const labelBreaks = @import("parse/scanner.zig").breaks;
 
 pub const NodeId = sem_graph.NodeId;
 pub const EdgeId = sem_graph.EdgeId;
@@ -24,6 +26,8 @@ pub const RenderResult = struct {
     height: u32,
     is_fallback: bool,
     fallback_reason: ?[]const u8 = null,
+    /// The drawing is wider than the budget and cut at it; the render logs this.
+    clipped: bool = false,
 };
 
 pub const RenderOptions = struct {
@@ -38,9 +42,8 @@ pub fn render(allocator: std.mem.Allocator, source: []const u8, options: RenderO
 pub fn renderFlowchart(allocator: std.mem.Allocator, source: []const u8, options: RenderOptions) !RenderResult {
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
-    const aa = arena.allocator();
 
-    const graph = parse(aa, source) catch |err| {
+    const graph = parse(arena.allocator(), source) catch |err| {
         std.log.warn("mermaid parse failed: {s}", .{@errorName(err)});
         return fallback(source, "v2 pipeline error: parse");
     };
@@ -48,21 +51,43 @@ pub fn renderFlowchart(allocator: std.mem.Allocator, source: []const u8, options
         std.log.warn("mermaid parse: skipped {d} unparseable non-edge line(s); rendering the rest", .{graph.skipped_lines});
     }
 
+    var result = try renderGraph(allocator, graph, options);
+    if (result.is_fallback) result.output = source;
+    return result;
+}
+
+fn axisName(d: sem_graph.Direction) []const u8 {
+    return if (d == .TD) "TB" else @tagName(d);
+}
+
+fn turnedAxis(declared: sem_graph.Direction, drawn: sem_graph.Direction) bool {
+    return (declared == .LR or declared == .RL) != (drawn == .LR or drawn == .RL);
+}
+
+pub fn renderGraph(allocator: std.mem.Allocator, graph: sem_graph.SemGraph, options: RenderOptions) !RenderResult {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const aa = arena.allocator();
+
     const branch_result = select.resolvePermits(aa, graph) catch |err| {
         std.log.warn("mermaid branch plan failed: {s}", .{@errorName(err)});
-        return fallback(source, "v2 pipeline error: branch plan");
+        return fallback("", "v2 pipeline error: branch plan");
     };
     const bundle_permits = branch_result.plan;
 
-    const chosen = select.choose(aa, graph, &bundle_permits, options.max_width, options.subgraph_edges) catch |err| {
+    const chosen = chooseFor(aa, graph, &bundle_permits, options) catch |err| {
         std.log.warn("mermaid/entry: ladder failed: {s}", .{@errorName(err)});
-        return fallback(source, "v2 ladder error");
+        return fallback("", "v2 ladder error");
     };
     const sketch_val = chosen.cand.sketch;
     const raster_report = chosen.report;
 
     var warnings: std.Io.Writer.Allocating = .init(aa);
     writeOmissions(&warnings.writer, graph, sketch_val, raster_report.label_plan) catch {};
+    if (graph.ink_sharing == .keyed and graph.clusters.len != 0 and sketch_val.clusters.len == 0)
+        warnings.writer.print("mermaid: no frame is drawn: a relation would cross a frame in ink that does not read back\n", .{}) catch {};
+    if (graph.degradation == .in_order and turnedAxis(graph.direction, sketch_val.direction))
+        warnings.writer.print("mermaid: direction {s} is drawn as {s}: the declared direction does not draw cleanly at this width\n", .{ axisName(graph.direction), axisName(sketch_val.direction) }) catch {};
     var lines = std.mem.tokenizeScalar(u8, warnings.written(), '\n');
     while (lines.next()) |line| std.log.warn("{s}", .{line});
 
@@ -70,12 +95,11 @@ pub fn renderFlowchart(allocator: std.mem.Allocator, source: []const u8, options
     const true_width = raster_report.lattice.width;
     const painted = paint.paintColoured(allocator, raster_report.lattice, budget) catch |err| {
         std.log.warn("mermaid paint failed: {s}", .{@errorName(err)});
-        return fallback(source, "v2 paint error");
+        return fallback("", "v2 paint error");
     };
 
-    if (true_width > budget) {
-        std.log.warn("mermaid: diagram clipped: true width {d} > budget {d}", .{ true_width, budget });
-    }
+    const clipped = true_width > budget;
+    if (clipped) std.log.warn("mermaid: diagram clipped: true width {d} > budget {d}", .{ true_width, budget });
 
     return .{
         .output = painted.text,
@@ -84,7 +108,13 @@ pub fn renderFlowchart(allocator: std.mem.Allocator, source: []const u8, options
         .height = raster_report.lattice.height,
         .is_fallback = false,
         .fallback_reason = null,
+        .clipped = clipped,
     };
+}
+
+fn chooseFor(aa: std.mem.Allocator, graph: sem_graph.SemGraph, bundle_permits: *const BundlePermits, options: RenderOptions) !select.Chosen {
+    if (graph.ink_sharing == .keyed) return (try select.settle(aa, graph, options.max_width, options.subgraph_edges)).chosen;
+    return select.choose(aa, graph, bundle_permits, options.max_width, options.subgraph_edges);
 }
 
 pub fn writeOmissions(w: *std.Io.Writer, graph: sem_graph.SemGraph, s: sketch.Sketch, plan: raster.LabelPlan) std.Io.Writer.Error!void {
@@ -93,15 +123,27 @@ pub fn writeOmissions(w: *std.Io.Writer, graph: sem_graph.SemGraph, s: sketch.Sk
         try w.print("mermaid: edge {d} ({s} -> {s}) could not be routed without illegal ink and is not drawn\n", .{ e.origin, ends[0], ends[1] });
     };
     for (plan.edges) |el| {
-        const why = switch (el.omitted orelse continue) {
-            .unrouted_host => continue,
-            .no_room => "has no room",
-            .no_faithful_place => "has no faithful place",
-        };
+        const o = el.omitted orelse continue;
+        if (o == .unrouted_host) continue;
+        const why = omissionWhy(o);
         const ends = declaredEnds(graph, el.origin);
         const text = if (graph.edgeById(el.origin)) |d| d.label orelse "" else "";
         try w.print("mermaid: label \"{s}\" on edge {d} ({s} -> {s}) {s} and is not drawn\n", .{ text, el.origin, ends[0], ends[1], why });
     }
+    for (plan.ends) |ep| {
+        const why = if (ep.omitted) |o| omissionWhy(o) else continue;
+        const el = graph.end_labels[ep.origin][ep.end].?;
+        const ends = declaredEnds(graph, ep.origin);
+        try w.print("mermaid: end label \"{s}\" at {s} on edge {d} ({s} -> {s}) {s} and is not drawn\n", .{ el.text, nodeRawId(graph, el.node), ep.origin, ends[0], ends[1], why });
+    }
+}
+
+fn omissionWhy(o: raster.LabelOmission) []const u8 {
+    return switch (o) {
+        .unrouted_host => "has no drawn edge",
+        .no_room => "has no room",
+        .no_faithful_place => "has no faithful place",
+    };
 }
 
 fn declaredEnds(graph: sem_graph.SemGraph, origin: EdgeId) [2][]const u8 {
@@ -168,6 +210,7 @@ test {
     _ = @import("grapheme_width_test.zig");
     _ = @import("candidates.zig");
     _ = @import("candidates_test.zig");
+    _ = @import("unshared_test.zig");
     _ = @import("entry_test.zig");
     _ = @import("layout/sketch_props_test.zig");
 }

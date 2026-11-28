@@ -483,3 +483,51 @@ test "an occupied middle cell moves a beside label to the next faithful position
     try testing.expectEqual(@as(u21, 0), cellChar(lat, 1, 2));
     try testing.expectEqual(@as(u21, 'x'), cellChar(lat, 3, 2));
 }
+
+fn ruledBox(alloc: std.mem.Allocator, w: u32) !lattice.Lattice {
+    var lat = try makeLattice(alloc, w + 2, 6);
+    const rect: sketch.Rect = .{ .x = 0, .y = 0, .w = w, .h = 6 };
+    fillNodeInterior(&lat, rect, 1);
+    var x: u32 = 1;
+    while (x + 1 < w) : (x += 1) lat.at(x, 2).occupant = .{ .node_border = .{ .node = 1, .role = .rule } };
+    const nodes = try alloc.alloc(sketch.NodePlacement, 1);
+    nodes[0] = .{
+        .id = 1,
+        .rect = rect,
+        .shape = .rect,
+        .lines = &.{ "Pet", "+age", "+name: Str" },
+        .cluster_id = null,
+        .head_lines = 1,
+        .rules = &.{2},
+    };
+    var s = emptySketch(w + 2, 6, .TD);
+    s.nodes = nodes;
+    const plan = try labels.rasterizeLabels(alloc, &lat, s);
+    try testing.expectEqual(@as(u32, 0), plan.dropped());
+    return lat;
+}
+
+test "a head line is centred, feature lines start one column in, and the rule row is skipped" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const lat = try ruledBox(arena.allocator(), 13);
+    try testing.expectEqual(@as(u21, 'P'), cellChar(lat, 5, 1));
+    try testing.expectEqual(@as(u21, 0), cellChar(lat, 4, 1));
+    var x: u32 = 1;
+    while (x < 12) : (x += 1) try testing.expectEqual(@as(u21, 0), cellChar(lat, x, 2));
+    try testing.expectEqual(@as(u21, 0), cellChar(lat, 1, 3));
+    try testing.expectEqual(@as(u21, '+'), cellChar(lat, 2, 3));
+    try testing.expectEqual(@as(u21, 'a'), cellChar(lat, 3, 3));
+    try testing.expectEqual(@as(u21, '+'), cellChar(lat, 2, 4));
+    try testing.expectEqual(@as(u21, 'r'), cellChar(lat, 11, 4));
+}
+
+test "with no padding left, feature lines start at the outline and are never cut" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const lat = try ruledBox(arena.allocator(), 12);
+    try testing.expectEqual(@as(u21, '+'), cellChar(lat, 1, 3));
+    try testing.expectEqual(@as(u21, '+'), cellChar(lat, 1, 4));
+    try testing.expectEqual(@as(u21, 'r'), cellChar(lat, 10, 4));
+    try testing.expectEqual(@as(u21, 'P'), cellChar(lat, 4, 1));
+}

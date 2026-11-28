@@ -338,3 +338,58 @@ test "V-D-PORT-06: realized Km1 fan-IN derives one north pivot attachment and ke
         try std.testing.expectEqual(pb.EndpointSide.source_exit, exits[0].key.endpoint_side);
     }
 }
+
+fn distinctAttachments(a: std.mem.Allocator, n: u32) ![]const ports.Attachment {
+    const out = try a.alloc(ports.Attachment, n);
+    for (out, 0..) |*slot, i| slot.* = att(try std.fmt.allocPrint(a, "n{d:0>3}", .{i}), .source_exit, @intCast(i), 0);
+    return out;
+}
+
+test "with no rule rows a face allocates exactly the unruled offsets" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var len: u32 = 3;
+    while (len <= 40) : (len += 1) {
+        var d: u32 = 1;
+        while (d <= (len - 1) / 2) : (d += 1) {
+            const atts = try distinctAttachments(a, d);
+            const ruled = try assigned(try ports.allocateRuled(a, len, &.{}, atts));
+            const plain = try assigned(try ports.allocate(a, len, atts));
+            for (ruled, plain, 0..) |r, p, i| {
+                try std.testing.expectEqual(ports.offsetAt(len, d, @intCast(i)), r.offset);
+                try std.testing.expectEqual(p.offset, r.offset);
+            }
+        }
+    }
+}
+
+test "a ruled face keeps every port off its rule rows, apart and inside the corners, up to its free capacity" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var len: u32 = 8;
+    while (len <= 30) : (len += 1) {
+        const rule_sets = [_][]const u32{
+            &.{2},
+            &.{ 2, 5 },
+            &.{len - 3},
+            &.{ len - 3, len - 6 },
+            &.{ 1, len - 2 },
+        };
+        for (rule_sets) |rules| {
+            if (std.mem.max(u32, rules) >= len - 1) continue;
+            const free = ports.freeLen(len, rules);
+            var d: u32 = 1;
+            while (ports.satisfiable(free, d)) : (d += 1) {
+                const out = try assigned(try ports.allocateRuled(a, len, rules, try distinctAttachments(a, d)));
+                for (out, 0..) |assignment, i| {
+                    try std.testing.expect(std.mem.indexOfScalar(u32, rules, assignment.offset) == null);
+                    try std.testing.expect(assignment.offset >= 1 and assignment.offset <= len - 2);
+                    if (i > 0) try std.testing.expect(assignment.offset >= out[i - 1].offset + 2);
+                }
+            }
+            try std.testing.expect(try ports.allocateRuled(a, len, rules, try distinctAttachments(a, d)) == .capacity_exceeded);
+        }
+    }
+}
