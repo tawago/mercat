@@ -261,7 +261,10 @@ test "a stand-in edge backs no pair of a piece's rail" {
     const graph = try parse(a, "flowchart TD\n  A --- Z\n  B --- Z\n  A --- B\n");
     const pair = edgeIdOf(graph, "A", "B");
     const edges = try a.dupe(@TypeOf(graph.edges[0]), graph.edges);
-    for (edges) |*e| e.origin = if (e.id == pair) std.math.maxInt(u32) else e.id;
+    for (edges) |*e| {
+        e.origin = e.id;
+        if (e.id == pair) e.stands_for_edges = &.{9};
+    }
     var piece = graph;
     piece.edges = edges;
 
@@ -294,7 +297,10 @@ test "the backers of a piece are its declared edges; a flat graph's are all its 
     try std.testing.expectEqual(back, flat[1].edge);
 
     const edges = try a.dupe(@TypeOf(graph.edges[0]), graph.edges);
-    for (edges) |*e| e.origin = if (e.id == pair) std.math.maxInt(u32) else e.id;
+    for (edges) |*e| {
+        e.origin = e.id;
+        if (e.id == pair) e.stands_for_edges = &.{9};
+    }
     var piece = graph;
     piece.edges = edges;
     const declared = try bundle_commit.backersOf(a, piece, &members);

@@ -17,15 +17,13 @@ pub fn effectivePlan(a: std.mem.Allocator, graph: sg.SemGraph, root: ?*const pb.
 }
 
 /// The declared edges that may back a pair a rail of `members` connects: those under the rail's
-/// share key. In a cluster piece the stand-ins for crossings declare nothing and back nothing.
+/// share key. A pre-stitching edge declares nothing and backs nothing.
 pub fn backersOf(a: std.mem.Allocator, graph: sg.SemGraph, members: []const rc.Member) error{OutOfMemory}![]rc.Backer {
-    var piece = false;
-    for (graph.edges) |edge| piece = piece or edge.origin != sg.SENTINEL;
     const keyed = graph.ink_sharing == .keyed;
     const key = if (members.len == 0) null else if (graph.edgeById(members[0].edge)) |e| e.share_key else null;
     var out: std.ArrayListUnmanaged(rc.Backer) = .empty;
     outer: for (graph.edges) |edge| {
-        if (edge.from == edge.to or (piece and edge.origin == sg.SENTINEL) or (keyed and (edge.share_key == null or edge.share_key != key))) continue;
+        if (edge.from == edge.to or edge.isStandIn() or (keyed and (edge.share_key == null or edge.share_key != key))) continue;
         for (members) |m| if (m.edge == edge.id) continue :outer;
         try out.append(a, .{
             .edge = edge.id,

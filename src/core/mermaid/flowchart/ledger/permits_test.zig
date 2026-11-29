@@ -314,7 +314,7 @@ test "rail preparation ignores an invisible plurality" {
     try std.testing.expectEqualSlices(pb.EdgeId, &.{ 10, 11 }, prepared);
 }
 
-test "piece plan licenses a fan in piece-local ids; synthetic edges take no part" {
+test "piece plan licenses a fan in piece-local ids; pre-stitching edges take no part" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -323,6 +323,7 @@ test "piece plan licenses a fan in piece-local ids; synthetic edges take no part
     edges[0].origin = 9;
     edges[1].origin = 5;
     edges[2].origin = 7;
+    edges[3].stands_for_edges = &.{8};
 
     const result = try planner.buildPiece(a, graph(&edges));
     try std.testing.expectEqual(pb.BundlePermits.Scope.piece, result.plan.scope);

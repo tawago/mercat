@@ -150,7 +150,7 @@ pub fn buildPiece(allocator: std.mem.Allocator, graph: sg.SemGraph) BuildError!B
     std.debug.assert(graph.clusters.len == 0);
     var edges: std.ArrayListUnmanaged(sg.Edge) = .empty;
     for (graph.edges) |e| {
-        if (e.origin == sg.SENTINEL) continue;
+        if (e.isStandIn()) continue;
         try edges.append(allocator, e);
     }
     var shadow = graph;

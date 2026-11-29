@@ -55,13 +55,18 @@ pub const Edge = struct {
     arrow_to: ArrowEnd,
     label: ?[]const u8,
     stands_for: StandsFor = .arrow_free,
-    crossings: u32 = 0,
+    /// The declared edges a pre-stitching edge stands for; empty for every other edge.
+    stands_for_edges: []const EdgeId = &.{},
     origin: EdgeId = SENTINEL,
     /// Edges share ink only with edges of the same key; null never shares.
     share_key: ?u8 = 0,
 
     pub fn declaredId(self: Edge) EdgeId {
         return if (self.origin == SENTINEL) self.id else self.origin;
+    }
+
+    pub fn isStandIn(self: Edge) bool {
+        return self.stands_for_edges.len != 0;
     }
 
     pub fn labelText(self: Edge) ?[]const u8 {

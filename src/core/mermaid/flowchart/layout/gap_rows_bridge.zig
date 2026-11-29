@@ -44,7 +44,7 @@ pub fn jogClaims(a: std.mem.Allocator, c: Census, claims: *std.ArrayListUnmanage
         };
         var lo = @min(u_col, arr);
         var hi = @max(u_col, arr);
-        const bundled = pin == -1 and e.crossings > 1 and c.isSuper(e.from);
+        const bundled = pin == -1 and e.stands_for_edges.len > 1 and c.isSuper(e.from);
         if (bundled) {
             lo = @min(lo, c.geom[ui].x);
             hi = @max(hi, c.geom[ui].right() - 1);

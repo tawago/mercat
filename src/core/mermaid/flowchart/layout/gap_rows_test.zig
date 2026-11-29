@@ -614,9 +614,10 @@ test "a placement edge that stands for two crossings into a plain node claims th
     const aa = arena.allocator();
     const bases = [_]u32{2};
     const supers = [_]gap_rows.Super{.{ .node = 0, .drawn = true }};
+    const declared = [_]sg.EdgeId{ 7, 9 };
     for ([_]u32{ 1, 2 }) |crossings| {
         var graph_edges = [_]sg.Edge{
-            .{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .none, .label = null, .stands_for = .forward_one_way, .crossings = crossings },
+            .{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .none, .label = null, .stands_for = .forward_one_way, .stands_for_edges = declared[0..crossings] },
         };
         const graph: sg.SemGraph = .{ .direction = .TD, .nodes = &.{}, .edges = &graph_edges, .clusters = &.{}, .classes = &.{}, .arena = null };
         const ledger = try flt.buildPiece(aa, graph, lg, &geom, &.{}, .{}, .{}, &bases, &supers, &.{});

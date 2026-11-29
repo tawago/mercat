@@ -1,6 +1,7 @@
 const std = @import("std");
 const sg = @import("../sem_graph.zig");
 const split = @import("split.zig");
+const bundle_commit = @import("../layout/bundle_commit.zig");
 
 fn crossingGraph(
     nodes: *[3]sg.Node,
@@ -57,7 +58,7 @@ test "a placement edge records the directedness of the crossings it stands for" 
     }
 }
 
-test "every piece edge carries its root origin; placement edges carry none" {
+test "every piece edge carries its root origin; pre-stitching edges carry none" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -82,7 +83,8 @@ test "every piece edge carries its root origin; placement edges carry none" {
     const sr = try split.split(a, g, .{});
     for (sr.pieces) |p| {
         for (p.graph.edges) |e| {
-            if (e.origin == sg.SENTINEL) {
+            if (e.isStandIn()) {
+                try std.testing.expectEqual(sg.SENTINEL, e.origin);
                 try std.testing.expect(p.cluster_id == null);
                 try std.testing.expect(split.idAt(p.orig_ids, e.from) == sg.SENTINEL or
                     split.idAt(p.orig_ids, e.to) == sg.SENTINEL);
@@ -314,4 +316,61 @@ test "every labelled crossing of a keyed graph gets its label room, also two int
     const keyed = try split.giveRoom(a, g, try split.split(a, g, .{}), .{}, &flow);
     try std.testing.expectEqual(@as(u32, 4), keyed.arrivals[0].label_w);
     try std.testing.expectEqual(@as(u32, 7), keyed.arrivals[1].label_w);
+}
+
+test "a pre-stitching edge lists the declared names of the crossings it stands for, and a real edge lists none" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    var nodes: [3]sg.Node = undefined;
+    var edges: [2]sg.Edge = undefined;
+    var members: [2]sg.NodeId = undefined;
+    var clusters: [1]sg.Cluster = undefined;
+    const g = crossingGraph(&nodes, &edges, &members, &clusters, .filled, .none);
+    edges[0].origin = 5;
+    edges[1].origin = 9;
+    const sr = try split.split(a, g, .{});
+    const outer = outerEdges(sr);
+    try std.testing.expectEqual(@as(usize, 1), outer.len);
+    try std.testing.expectEqualSlices(sg.EdgeId, &.{ 5, 9 }, outer[0].stands_for_edges);
+    for (sr.pieces) |p| for (p.graph.edges) |e| {
+        if (p.cluster_id != null) try std.testing.expect(!e.isStandIn());
+    };
+}
+
+test "an outer part made only of pre-stitching edges still keeps them out of closure backers" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    const nodes = [_]sg.Node{
+        .{ .id = 0, .raw_id = "a", .label = "a", .shape = .rect, .classes = &.{}, .cluster = 0 },
+        .{ .id = 1, .raw_id = "b", .label = "b", .shape = .rect, .classes = &.{}, .cluster = 1 },
+        .{ .id = 2, .raw_id = "c", .label = "c", .shape = .rect, .classes = &.{}, .cluster = 2 },
+    };
+    const edges = [_]sg.Edge{
+        .{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .none, .label = null },
+        .{ .id = 1, .from = 1, .to = 2, .kind = .solid, .arrow_from = .none, .arrow_to = .none, .label = null },
+        .{ .id = 2, .from = 0, .to = 2, .kind = .solid, .arrow_from = .none, .arrow_to = .none, .label = null },
+    };
+    const in_s = [_]sg.NodeId{0};
+    const in_t = [_]sg.NodeId{1};
+    const in_u = [_]sg.NodeId{2};
+    const clusters = [_]sg.Cluster{
+        .{ .id = 0, .raw_id = "S", .label = "S", .parent = null, .members = &in_s, .sub_clusters = &.{} },
+        .{ .id = 1, .raw_id = "T", .label = "T", .parent = null, .members = &in_t, .sub_clusters = &.{} },
+        .{ .id = 2, .raw_id = "U", .label = "U", .parent = null, .members = &in_u, .sub_clusters = &.{} },
+    };
+    const g: sg.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &clusters, .classes = &.{}, .arena = null };
+
+    const sr = try split.split(a, g, .{});
+    var outer: ?sg.SemGraph = null;
+    for (sr.pieces) |p| if (p.cluster_id == null) {
+        outer = p.graph;
+    };
+    try std.testing.expectEqual(@as(usize, 3), outer.?.edges.len);
+    for (outer.?.edges) |e| try std.testing.expect(e.isStandIn());
+    try std.testing.expectEqual(@as(usize, 0), (try bundle_commit.backersOf(a, outer.?, &.{})).len);
+    try std.testing.expectEqual(@as(usize, 3), (try bundle_commit.backersOf(a, g, &.{})).len);
 }
