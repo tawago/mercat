@@ -22,6 +22,10 @@ All notable changes to this project will be documented in this file.
 - A straight edge with a head at each end (`A <--> B`, `o--o`, `x--x`) now
   shows a line between its heads, so a dotted or thick edge shows its kind.
 
+### CLI
+
+- The terminal-output error names the flag you typed (`-o` or `--output`).
+
 ## [0.3.8]
 
 ### Flowcharts
