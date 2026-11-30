@@ -270,13 +270,11 @@ fn spread(graph: sg.SemGraph, node: pb.NodeId, side: sk.Dir4, side_len: u32, ite
 
 fn room(graph: sg.SemGraph, node: pb.NodeId, side: sk.Dir4, edge_id: ?pb.EdgeId) u32 {
     const e = graph.edgeById(edge_id orelse return 2) orelse return 2;
-    const id = e.declaredId();
-    if (id >= graph.end_labels.len) return 2;
-    for (graph.end_labels[id]) |maybe| if (maybe) |el| if (el.node == node) return switch (side) {
+    const el = e.endLabelOf(graph.end_labels, node) orelse return 2;
+    return switch (side) {
         .north, .south => @as(u32, @intCast(prim.displayWidth(el.text))) + 4,
         .east, .west => 3,
     };
-    return 2;
 }
 
 /// In a keyed graph a face whose lines carry end labels at its class grows until `spread` can

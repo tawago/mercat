@@ -257,7 +257,7 @@ fn buildEdgesOrdered(
                     .label = orig.label,
                     .kind = orig.kind,
                     .role = role,
-                    .origin = orig.declaredId(),
+                    .origin = orig.answersAs() orelse sg.SENTINEL,
                 });
                 try polys.append(a, poly);
                 continue;
@@ -283,7 +283,7 @@ fn buildEdgesOrdered(
                 .label = orig.label,
                 .kind = orig.kind,
                 .role = .self_loop,
-                .origin = orig.declaredId(),
+                .origin = orig.answersAs() orelse sg.SENTINEL,
             });
             try polys.append(a, sl.polyline);
             continue;
@@ -315,7 +315,7 @@ fn buildEdgesOrdered(
                 .label = orig.label,
                 .kind = orig.kind,
                 .role = .back_edge,
-                .origin = orig.declaredId(),
+                .origin = orig.answersAs() orelse sg.SENTINEL,
             });
             try polys.append(a, poly);
             continue;
@@ -372,7 +372,7 @@ fn buildEdgesOrdered(
             .label = orig.label,
             .kind = orig.kind,
             .role = .forward,
-            .origin = orig.declaredId(),
+            .origin = orig.answersAs() orelse sg.SENTINEL,
         });
         try polys.append(a, poly);
     }
@@ -446,8 +446,5 @@ test {
 
 /// A labelled head at the target end needs the head, its base and the label below the rail.
 fn headedEndLabel(graph: sg.SemGraph, edge: sg.Edge) bool {
-    const id = edge.declaredId();
-    if (edge.arrow_to == .none or id >= graph.end_labels.len) return false;
-    for (graph.end_labels[id]) |maybe| if (maybe) |el| if (el.node == edge.to) return true;
-    return false;
+    return edge.arrow_to != .none and edge.endLabelOf(graph.end_labels, edge.to) != null;
 }

@@ -854,3 +854,26 @@ test "multiplicities at one class on relations across frames each stand under th
         \\                  └───────────┘
     );
 }
+
+test "moving a relation in the source moves nothing in a drawing whose relations cross a namespace" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    std.testing.log_level = .err;
+    const Pair = struct { first: []const u8, second: []const u8 };
+    const pairs = [_]Pair{
+        .{
+            .first = "classDiagram\nnamespace N {\n  class A\n  class B\n}\nA <|-- B\nX \"manymanymany\" --> \"n\" Y\nX --> A\nX --> Z\n",
+            .second = "classDiagram\nnamespace N {\n  class A\n  class B\n}\nX \"manymanymany\" --> \"n\" Y\nX --> A\nX --> Z\nA <|-- B\n",
+        },
+        .{
+            .first = "classDiagram\nnamespace N {\n  class A\n  class B\n}\nA <|-- B\nX \"qqqqqqqqqq\" --> \"1\" A\nX --> Z\n",
+            .second = "classDiagram\nnamespace N {\n  class A\n  class B\n}\nX \"qqqqqqqqqq\" --> \"1\" A\nX --> Z\nA <|-- B\n",
+        },
+    };
+    for (pairs) |p| for ([_]u32{ 60, 90, 120 }) |w| {
+        const first = try render.render(a, p.first, .{ .max_width = w });
+        const second = try render.render(a, p.second, .{ .max_width = w });
+        try std.testing.expectEqualStrings(first.output, second.output);
+    };
+}

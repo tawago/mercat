@@ -2,6 +2,8 @@ const std = @import("std");
 const sg = @import("../sem_graph.zig");
 const split = @import("split.zig");
 const bundle_commit = @import("../layout/bundle_commit.zig");
+const prim = @import("prim");
+const census = @import("../layout/gap_rows_census.zig");
 
 fn crossingGraph(
     nodes: *[3]sg.Node,
@@ -422,4 +424,64 @@ test "a pre-stitching edge holds only a sharing group its members hold" {
         };
         for (sr.crossings, keys) |c, k| try std.testing.expectEqual(k, c.share_key);
     }
+}
+
+test "a pre-stitching edge answers as the one edge it stands for, and as none when it stands for several" {
+    const labels = [_]prim.EndLabels{
+        .{ .{ .node = 0, .text = "zero" }, null },
+        .{ .{ .node = 0, .text = "m" }, .{ .node = 5, .text = "n" } },
+    };
+    const real: sg.Edge = .{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .none, .label = null };
+    var one = real;
+    one.to = 9;
+    one.stands_for_edges = &.{1};
+    var several = one;
+    several.stands_for_edges = &.{ 0, 1 };
+
+    try std.testing.expectEqual(@as(?sg.EdgeId, 0), real.answersAs());
+    try std.testing.expectEqual(@as(?sg.EdgeId, 1), one.answersAs());
+    try std.testing.expectEqual(@as(?sg.EdgeId, null), several.answersAs());
+
+    try std.testing.expectEqualStrings("m", one.endLabelOf(&labels, 0).?.text);
+    try std.testing.expect(one.endLabelsOf(&labels)[1] == null);
+    try std.testing.expect(several.endLabelOf(&labels, 0) == null);
+}
+
+test "a room denial on a declared edge never reaches the pre-stitching edge that bears its number in the part" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    const nodes = [_]sg.Node{
+        .{ .id = 0, .raw_id = "A", .label = "A", .shape = .rect, .classes = &.{}, .cluster = 7 },
+        .{ .id = 1, .raw_id = "B", .label = "B", .shape = .rect, .classes = &.{}, .cluster = 7 },
+        .{ .id = 2, .raw_id = "X", .label = "X", .shape = .rect, .classes = &.{}, .cluster = null },
+        .{ .id = 3, .raw_id = "Z", .label = "Z", .shape = .rect, .classes = &.{}, .cluster = null },
+    };
+    const edges = [_]sg.Edge{
+        .{ .id = 0, .from = 1, .to = 0, .kind = .solid, .arrow_from = .none, .arrow_to = .open, .label = null },
+        .{ .id = 1, .from = 2, .to = 0, .kind = .solid, .arrow_from = .none, .arrow_to = .open, .label = null, .share_key = null },
+        .{ .id = 2, .from = 2, .to = 3, .kind = .solid, .arrow_from = .none, .arrow_to = .open, .label = null },
+    };
+    const end_labels = [_]prim.EndLabels{ .{ null, null }, .{ .{ .node = 2, .text = "qqqq" }, .{ .node = 0, .text = "1" } }, .{ null, null } };
+    const members = [_]sg.NodeId{ 0, 1 };
+    const clusters = [_]sg.Cluster{
+        .{ .id = 7, .raw_id = "N", .label = "N", .parent = null, .members = &members, .sub_clusters = &.{} },
+    };
+    const g: sg.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &clusters, .classes = &.{}, .end_labels = &end_labels, .ink_sharing = .keyed, .arena = null };
+    const sr = try split.split(a, g, .{});
+    var outer: sg.SemGraph = undefined;
+    for (sr.pieces) |p| if (p.cluster_id == null) {
+        outer = p.graph;
+    };
+    const pre = outer.edges[0];
+    try std.testing.expectEqualSlices(sg.EdgeId, &.{1}, pre.stands_for_edges);
+    try std.testing.expectEqual(@as(sg.EdgeId, 0), pre.id);
+    try std.testing.expectEqualStrings("qqqq", pre.endLabelOf(outer.end_labels, pre.from).?.text);
+    try std.testing.expect(pre.endLabelOf(outer.end_labels, pre.to) == null);
+
+    var c: census.Census = .{ .graph = outer, .lg = undefined, .geom = &.{}, .plan = undefined, .sub_gaps = &.{}, .supers = &.{}, .departures = &.{}, .room_denied = &.{0}, .flow_down = true, .ngaps = 0 };
+    try std.testing.expect(c.endLabelled(pre));
+    c.room_denied = &.{1};
+    try std.testing.expect(!c.endLabelled(pre));
 }

@@ -100,9 +100,10 @@ pub const Census = struct {
     }
 
     pub fn endLabelled(c: Census, e: sg.Edge) bool {
-        const id = e.declaredId();
+        const id = e.answersAs() orelse return false;
         if (std.mem.indexOfScalar(sg.EdgeId, c.room_denied, id) != null) return false;
-        return id < c.graph.end_labels.len and (c.graph.end_labels[id][0] != null or c.graph.end_labels[id][1] != null);
+        const labels = e.endLabelsOf(c.graph.end_labels);
+        return labels[0] != null or labels[1] != null;
     }
 
     /// Room for end labels beside the run: in top-down each takes its row and one spare row; across
@@ -115,7 +116,7 @@ pub const Census = struct {
         var along: u32 = 0;
         var half: u32 = 0;
         var widest: u32 = 0;
-        for (c.graph.end_labels[e.declaredId()]) |maybe| if (maybe) |el| {
+        for (e.endLabelsOf(c.graph.end_labels)) |maybe| if (maybe) |el| {
             const w: u32 = @intCast(prim.displayWidth(el.text));
             widest = @max(widest, w);
             along += (if (c.graph.direction == .TD) 2 else w + 1) + @intFromBool(el.node == e.from and e.arrow_from != .none);
@@ -130,7 +131,7 @@ pub const Census = struct {
     pub fn endRows(c: Census, e: sg.Edge) u32 {
         if (!c.endLabelled(e)) return 0;
         var cells: u32 = 1;
-        for (c.graph.end_labels[e.declaredId()]) |maybe| if (maybe) |el| {
+        for (e.endLabelsOf(c.graph.end_labels)) |maybe| if (maybe) |el| {
             const decorated = if (el.node == e.from) e.arrow_from != .none else e.arrow_to != .none;
             cells += (if (c.graph.direction == .TD) 1 else prim.displayWidth(el.text)) + 2 * @as(u32, @intFromBool(decorated));
         };
@@ -142,7 +143,7 @@ pub const Census = struct {
     pub fn headEndRows(c: Census, e: sg.Edge) u32 {
         if (!c.endLabelled(e) or e.arrow_to == .none) return 0;
         var rows: u32 = 0;
-        for (c.graph.end_labels[e.declaredId()]) |maybe| if (maybe) |el| if (el.node == e.to) {
+        for (e.endLabelsOf(c.graph.end_labels)) |maybe| if (maybe) |el| if (el.node == e.to) {
             rows = (if (c.graph.direction == .TD) 1 else @as(u32, @intCast(prim.displayWidth(el.text)))) + 2 -| 2;
         };
         return rows;

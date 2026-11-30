@@ -69,6 +69,31 @@ pub const Edge = struct {
         return self.stands_for_edges.len != 0;
     }
 
+    /// The declared edge this edge answers as: itself, or the one edge it stands for; null when it stands for several.
+    pub fn answersAs(self: Edge) ?EdgeId {
+        return switch (self.stands_for_edges.len) {
+            0 => self.declaredId(),
+            1 => self.stands_for_edges[0],
+            else => null,
+        };
+    }
+
+    /// The end labels of the edge it answers as, at the ends this edge holds.
+    pub fn endLabelsOf(self: Edge, end_labels: []const prim.EndLabels) prim.EndLabels {
+        const id = self.answersAs() orelse return .{ null, null };
+        if (id >= end_labels.len) return .{ null, null };
+        var out = end_labels[id];
+        for (&out) |*maybe| if (maybe.*) |el| {
+            if (el.node != self.from and el.node != self.to) maybe.* = null;
+        };
+        return out;
+    }
+
+    pub fn endLabelOf(self: Edge, end_labels: []const prim.EndLabels, node: NodeId) ?prim.EndLabel {
+        for (self.endLabelsOf(end_labels)) |maybe| if (maybe) |el| if (el.node == node) return el;
+        return null;
+    }
+
     pub fn labelText(self: Edge) ?[]const u8 {
         const label = self.label orelse return null;
         return if (label.len == 0) null else label;

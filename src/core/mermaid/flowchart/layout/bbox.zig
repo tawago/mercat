@@ -90,10 +90,9 @@ pub fn computeBbox(
 /// An end label stands two columns right of a vertical end run, or one row below a horizontal one.
 /// A label that would pass the width is left out, so it widens nothing.
 fn endLabelReach(placements: []const sketch.NodePlacement, e: sketch.EdgePath, end_labels: []const prim.EndLabels, min_x: i32, max_width: u32, max_x: *i32, max_y: *i32) void {
-    const origin = if (e.origin == std.math.maxInt(sketch.EdgeId)) e.id else e.origin;
-    if (origin >= end_labels.len or e.polyline.len < 2 or e.from == e.to) return;
+    if (e.origin >= end_labels.len or e.polyline.len < 2 or e.from == e.to) return;
     const pts = e.polyline;
-    for (end_labels[origin]) |maybe| {
+    for (end_labels[e.origin]) |maybe| {
         const el = maybe orelse continue;
         if (el.node != e.from and el.node != e.to) continue;
         const np = sketch.placementById(placements, el.node) orelse continue;
