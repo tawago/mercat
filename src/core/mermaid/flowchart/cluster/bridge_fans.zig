@@ -8,7 +8,7 @@ fn pivotOf(c: types.Crossing, end: rail_star.Endpoint) sg.NodeId {
 }
 
 fn joinable(c: types.Crossing) bool {
-    return c.from != c.to and c.kind != .invisible;
+    return c.from != c.to and c.kind != .invisible and c.share_key != null;
 }
 
 pub fn groups(
@@ -23,7 +23,7 @@ pub fn groups(
         if (grouped[i] or !joinable(first)) continue;
         var members: std.ArrayListUnmanaged(usize) = .empty;
         for (crossings[i..], i..) |c, j| {
-            if (!joinable(c) or pivotOf(c, end) != pivotOf(first, end)) continue;
+            if (!joinable(c) or pivotOf(c, end) != pivotOf(first, end) or c.share_key != first.share_key) continue;
             grouped[j] = true;
             try members.append(arena, j);
         }

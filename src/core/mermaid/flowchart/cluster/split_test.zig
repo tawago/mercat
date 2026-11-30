@@ -292,6 +292,7 @@ test "a keyed graph's crossing with no head still arrives; a licensed graph's do
     var g = crossingGraph(&nodes, &edges, &members, &clusters, .filled, .none);
     try std.testing.expectEqual(@as(usize, 1), (try split.split(a, g, .{})).arrivals.len);
     g.ink_sharing = .keyed;
+    for (&edges) |*e| e.share_key = null;
     const keyed = try split.split(a, g, .{});
     try std.testing.expectEqual(@as(usize, 2), keyed.arrivals.len);
     try std.testing.expect(keyed.arrivals[0].head);
@@ -313,6 +314,7 @@ test "every labelled crossing of a keyed graph gets its label room, also two int
     const licensed = try split.giveRoom(a, g, try split.split(a, g, .{}), .{}, &flow);
     for (licensed.arrivals) |arr| try std.testing.expectEqual(@as(u32, 0), arr.label_w);
     g.ink_sharing = .keyed;
+    for (&edges) |*e| e.share_key = null;
     const keyed = try split.giveRoom(a, g, try split.split(a, g, .{}), .{}, &flow);
     try std.testing.expectEqual(@as(u32, 4), keyed.arrivals[0].label_w);
     try std.testing.expectEqual(@as(u32, 7), keyed.arrivals[1].label_w);
@@ -373,4 +375,51 @@ test "an outer part made only of pre-stitching edges still keeps them out of clo
     for (outer.?.edges) |e| try std.testing.expect(e.isStandIn());
     try std.testing.expectEqual(@as(usize, 0), (try bundle_commit.backersOf(a, outer.?, &.{})).len);
     try std.testing.expectEqual(@as(usize, 3), (try bundle_commit.backersOf(a, g, &.{})).len);
+}
+
+fn foldedByKeys(a: std.mem.Allocator, first: ?u8, second: ?u8) !split.SplitResult {
+    const nodes = try a.create([3]sg.Node);
+    const edges = try a.create([2]sg.Edge);
+    const members = try a.create([2]sg.NodeId);
+    const clusters = try a.create([1]sg.Cluster);
+    const g = crossingGraph(nodes, edges, members, clusters, .filled, .filled);
+    edges[0].share_key = first;
+    edges[1].share_key = second;
+    return split.split(a, g, .{});
+}
+
+test "two crossings in no sharing group on one pair get a pre-stitching edge each" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const sr = try foldedByKeys(arena.allocator(), null, null);
+    const outer = outerEdges(sr);
+    try std.testing.expectEqual(@as(usize, 2), outer.len);
+    try std.testing.expectEqualSlices(sg.EdgeId, &.{0}, outer[0].stands_for_edges);
+    try std.testing.expectEqualSlices(sg.EdgeId, &.{1}, outer[1].stands_for_edges);
+    for (sr.crossings) |c| try std.testing.expect(c.private);
+}
+
+test "two crossings of one sharing group on one pair fold into one pre-stitching edge" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const sr = try foldedByKeys(arena.allocator(), 0, 0);
+    const outer = outerEdges(sr);
+    try std.testing.expectEqual(@as(usize, 1), outer.len);
+    try std.testing.expectEqualSlices(sg.EdgeId, &.{ 0, 1 }, outer[0].stands_for_edges);
+    for (sr.crossings) |c| try std.testing.expect(!c.private);
+}
+
+test "a pre-stitching edge holds only a sharing group its members hold" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const Row = struct { first: ?u8, second: ?u8 };
+    for ([_]Row{ .{ .first = 0, .second = 0 }, .{ .first = 1, .second = 2 }, .{ .first = null, .second = 3 }, .{ .first = null, .second = null } }) |row| {
+        const sr = try foldedByKeys(a, row.first, row.second);
+        const keys = [2]?u8{ row.first, row.second };
+        for (outerEdges(sr)) |e| for (e.stands_for_edges) |m| {
+            try std.testing.expectEqual(keys[m], e.share_key);
+        };
+        for (sr.crossings, keys) |c, k| try std.testing.expectEqual(k, c.share_key);
+    }
 }

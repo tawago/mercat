@@ -30,3 +30,24 @@ test "groups are the pivot's crossings in input order, two or more, without self
     try std.testing.expectEqual(@as(usize, 1), into.len);
     try std.testing.expectEqualSlices(usize, &.{ 0, 6 }, into[0]);
 }
+
+test "a fan groups crossings of one sharing group, and a crossing in none joins no fan" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    var crossings = [_]types.Crossing{
+        crossing(0, 1, 5, .solid),
+        crossing(1, 1, 6, .solid),
+        crossing(2, 1, 7, .solid),
+        crossing(3, 1, 8, .solid),
+        crossing(4, 1, 9, .solid),
+    };
+    crossings[1].share_key = 2;
+    crossings[2].share_key = null;
+    crossings[3].share_key = 2;
+    crossings[4].share_key = null;
+    const out = try bridge_fans.groups(a, &crossings, .source);
+    try std.testing.expectEqual(@as(usize, 1), out.len);
+    try std.testing.expectEqualSlices(usize, &.{ 1, 3 }, out[0]);
+}

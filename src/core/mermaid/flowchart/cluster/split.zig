@@ -393,14 +393,15 @@ fn buildOuter(arena: std.mem.Allocator, graph: sg.SemGraph, tops: []const usize,
                 .arrow_to = e.arrow_to,
                 .label = e.label,
                 .origin = e.declaredId(),
-                .private = graph.ink_sharing == .keyed,
+                .private = e.share_key == null,
+                .share_key = e.share_key,
                 .end_w = endWidths(graph, e),
             });
             const rf = outerRepr(graph, supers, orig.items, e.from);
             const rt = outerRepr(graph, supers, orig.items, e.to);
             if (rf == rt) continue;
             const class = sg.standsForClass(e.arrow_from, e.arrow_to);
-            if (seenIndex(seen.items, rf, rt)) |i| {
+            if (seenIndex(seen.items, rf, rt, e.share_key)) |i| {
                 const pair = &seen.items[i];
                 edges.items[pair.edge].stands_for =
                     sg.mergeStandsFor(edges.items[pair.edge].stands_for, class);
@@ -409,7 +410,7 @@ fn buildOuter(arena: std.mem.Allocator, graph: sg.SemGraph, tops: []const usize,
             }
             var members: std.ArrayListUnmanaged(sg.EdgeId) = .empty;
             try members.append(arena, e.declaredId());
-            try seen.append(arena, .{ .from = rf, .to = rt, .edge = @intCast(edges.items.len), .members = members });
+            try seen.append(arena, .{ .from = rf, .to = rt, .key = e.share_key, .edge = @intCast(edges.items.len), .members = members });
             try edges.append(arena, .{
                 .id = @intCast(edges.items.len),
                 .from = rf,
@@ -419,6 +420,7 @@ fn buildOuter(arena: std.mem.Allocator, graph: sg.SemGraph, tops: []const usize,
                 .arrow_to = .none,
                 .label = null,
                 .stands_for = class,
+                .share_key = e.share_key,
             });
         }
     }
@@ -477,11 +479,12 @@ fn pieceEdge(e: sg.Edge, id: sg.EdgeId, from: sg.NodeId, to: sg.NodeId) sg.Edge 
     };
 }
 
-const SeenPair = struct { from: sg.NodeId, to: sg.NodeId, edge: u32, members: std.ArrayListUnmanaged(sg.EdgeId) };
+const SeenPair = struct { from: sg.NodeId, to: sg.NodeId, key: ?u8, edge: u32, members: std.ArrayListUnmanaged(sg.EdgeId) };
 
-fn seenIndex(seen: []const SeenPair, f: sg.NodeId, t: sg.NodeId) ?u32 {
+fn seenIndex(seen: []const SeenPair, f: sg.NodeId, t: sg.NodeId, key: ?u8) ?u32 {
+    const k = key orelse return null;
     for (seen, 0..) |p, i| {
-        if (p.from == f and p.to == t) return @intCast(i);
+        if (p.from == f and p.to == t and p.key == k) return @intCast(i);
     }
     return null;
 }
