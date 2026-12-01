@@ -19,9 +19,10 @@ pub fn decide(
     graph: sg.SemGraph,
     lg: sugiyama.LayeredGraph,
     permits: ?*const ledger.BundlePermits,
+    part_of_flat_plan: bool,
 ) error{OutOfMemory}!BundleDecision {
     const detected: []fan_mod.Fan = if (graph.direction == .TD) try fan_mod.detect(a, graph, lg) else &.{};
-    const effective = try bundle_commit.effectivePlan(a, graph, permits);
+    const effective = try bundle_commit.effectivePlan(a, graph, permits, part_of_flat_plan);
     const plan: ?*const ledger.BundlePermits = if (effective) |*p| p else null;
     const bundles = try bundle_commit.realize(a, graph, plan, lg.reversed_edges, try longEdges(a, lg));
     const fans = try keepRealizableLong(a, detected, bundles);

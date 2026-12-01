@@ -3,13 +3,17 @@ const prim = @import("prim");
 const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");
 const bridge_types = @import("bridge_types.zig");
+const part_index = @import("part_index.zig");
 
 pub const Crossing = bridge_types.Crossing;
+pub const PartIndex = part_index.PartIndex;
 
 /// `end_w` is the display width of the end label at this end, 0 for none.
-pub const Arrival = struct { to: sg.NodeId, side: sketch.Dir4, label_w: u32 = 0, end_w: u32 = 0, head: bool = true };
+/// `edge` is the boundary-crossing edge's name; an arrival is its target end.
+pub const Arrival = struct { to: sg.NodeId, side: sketch.Dir4, label_w: u32 = 0, end_w: u32 = 0, head: bool = true, edge: sg.EdgeId };
 
-pub const Departure = struct { from: sg.NodeId, side: sketch.Dir4, label_w: u32 = 0, tail: bool = false, end_w: u32 = 0 };
+/// `edge` is the boundary-crossing edge's name; a departure is its source end.
+pub const Departure = struct { from: sg.NodeId, side: sketch.Dir4, label_w: u32 = 0, tail: bool = false, end_w: u32 = 0, edge: sg.EdgeId };
 
 pub const Inherited = struct {
     arrivals: []const Arrival = &.{},
@@ -37,7 +41,7 @@ pub fn entrySide(dir: sg.Direction) sketch.Dir4 {
 pub const Piece = struct {
     graph: sg.SemGraph,
     cluster_id: ?sg.ClusterId,
-    orig_ids: []const sg.NodeId,
+    index: PartIndex,
 };
 
 pub const SuperNode = struct {
@@ -53,35 +57,20 @@ pub const SplitResult = struct {
     crossings: []const Crossing,
     arrivals: []const Arrival,
     departures: []const Departure,
+    /// One past the largest node name of the cut graph.
     orig_node_count: usize,
-    /// The cut graph's end labels, their nodes as that graph numbers them.
+    /// The cut graph's end labels.
     end_labels: []const prim.EndLabels = &.{},
 
     pub fn childArrivals(self: SplitResult, arena: std.mem.Allocator, piece_idx: usize) error{OutOfMemory}![]const Arrival {
         var out: std.ArrayListUnmanaged(Arrival) = .empty;
-        for (self.arrivals) |a| {
-            for (self.pieces[piece_idx].orig_ids, 0..) |o, i| {
-                if (o == a.to) {
-                    var local = a;
-                    local.to = @intCast(i);
-                    try out.append(arena, local);
-                }
-            }
-        }
+        for (self.arrivals) |a| if (self.pieces[piece_idx].index.holds(a.to)) try out.append(arena, a);
         return out.toOwnedSlice(arena);
     }
 
     pub fn childDepartures(self: SplitResult, arena: std.mem.Allocator, piece_idx: usize) error{OutOfMemory}![]const Departure {
         var out: std.ArrayListUnmanaged(Departure) = .empty;
-        for (self.departures) |d| {
-            for (self.pieces[piece_idx].orig_ids, 0..) |o, i| {
-                if (o == d.from) {
-                    var local = d;
-                    local.from = @intCast(i);
-                    try out.append(arena, local);
-                }
-            }
-        }
+        for (self.departures) |d| if (self.pieces[piece_idx].index.holds(d.from)) try out.append(arena, d);
         return out.toOwnedSlice(arena);
     }
 
@@ -117,7 +106,7 @@ pub fn giveRoom(arena: std.mem.Allocator, graph: sg.SemGraph, sr: SplitResult, i
         .crossings = sr.crossings,
         .inherited = inherited,
         .supers = sr.supers,
-        .outer_ids = sr.pieces[0].orig_ids,
+        .outer = sr.pieces[0].index,
         .ranks = ranks,
     });
     out.arrivals = legs.arrivals;
@@ -127,8 +116,8 @@ pub fn giveRoom(arena: std.mem.Allocator, graph: sg.SemGraph, sr: SplitResult, i
 
 fn identity(arena: std.mem.Allocator, graph: sg.SemGraph, inherited: Inherited) error{OutOfMemory}!SplitResult {
     const pieces = try arena.alloc(Piece, 1);
-    pieces[0] = .{ .graph = graph, .cluster_id = null, .orig_ids = &.{} };
-    return .{ .pieces = pieces, .supers = &.{}, .crossings = &.{}, .arrivals = inherited.arrivals, .departures = inherited.departures, .orig_node_count = graph.nodes.len };
+    pieces[0] = .{ .graph = graph, .cluster_id = null, .index = .{} };
+    return .{ .pieces = pieces, .supers = &.{}, .crossings = &.{}, .arrivals = inherited.arrivals, .departures = inherited.departures, .orig_node_count = part_index.nameSpan(graph.nodes) };
 }
 
 fn cuttable(graph: sg.SemGraph) bool {
@@ -201,19 +190,9 @@ fn cut(arena: std.mem.Allocator, graph: sg.SemGraph, inherited: Inherited) error
         .crossings = ob.crossings,
         .arrivals = legs.arrivals,
         .departures = legs.departures,
-        .orig_node_count = graph.nodes.len,
+        .orig_node_count = part_index.nameSpan(graph.nodes),
         .end_labels = graph.end_labels,
     };
-}
-
-/// `labels` with each node as the piece numbers it; an end whose node the piece does not hold is dropped.
-fn pieceEndLabels(arena: std.mem.Allocator, labels: []const prim.EndLabels, orig: []const sg.NodeId) error{OutOfMemory}![]const prim.EndLabels {
-    if (labels.len == 0) return labels;
-    const out = try arena.dupe(prim.EndLabels, labels);
-    for (out) |*pair| for (pair) |*maybe| if (maybe.*) |*el| {
-        if (std.mem.indexOfScalar(sg.NodeId, orig, el.node)) |local| el.node = @intCast(local) else maybe.* = null;
-    };
-    return out;
 }
 
 const LegLists = struct { arrivals: []const Arrival, departures: []const Departure };
@@ -242,11 +221,11 @@ fn legsOf(arena: std.mem.Allocator, graph: sg.SemGraph, crossings: []const Cross
         const entry = if (against) exitSide(graph.direction) else entrySide(graph.direction);
         const exit = if (against) entrySide(graph.direction) else exitSide(graph.direction);
         if (c.arrow_to != .none) {
-            try arrivals.append(arena, .{ .to = c.to, .side = entry, .label_w = at_arrival, .end_w = c.end_w[1] });
+            try arrivals.append(arena, .{ .to = c.to, .side = entry, .label_w = at_arrival, .end_w = c.end_w[1], .edge = c.id });
         } else if (c.private and topClusterOf(graph, c.to) != null) {
-            try arrivals.append(arena, .{ .to = c.to, .side = entry, .end_w = c.end_w[1], .head = false });
+            try arrivals.append(arena, .{ .to = c.to, .side = entry, .end_w = c.end_w[1], .head = false, .edge = c.id });
         }
-        if (from_top != null) try departures.append(arena, .{ .from = c.from, .side = exit, .label_w = at_departure, .tail = c.arrow_from != .none, .end_w = c.end_w[0] });
+        if (from_top != null) try departures.append(arena, .{ .from = c.from, .side = exit, .label_w = at_departure, .tail = c.arrow_from != .none, .end_w = c.end_w[0], .edge = c.id });
     }
     return .{ .arrivals = try arrivals.toOwnedSlice(arena), .departures = try departures.toOwnedSlice(arena) };
 }
@@ -256,20 +235,20 @@ const Legs = struct {
     crossings: []const Crossing,
     inherited: Inherited,
     supers: []const SuperNode,
-    outer_ids: []const sg.NodeId,
+    outer: PartIndex,
     ranks: []const u32,
 
+    fn rank(self: Legs, node: sg.NodeId) u32 {
+        return self.ranks[self.outer.slotOf(outerRepr(self.graph, self.supers, node)).?];
+    }
+
     fn forward(self: Legs, c: Crossing) bool {
-        const rf = outerRepr(self.graph, self.supers, self.outer_ids, c.from);
-        const rt = outerRepr(self.graph, self.supers, self.outer_ids, c.to);
-        return self.ranks[rt] > self.ranks[rf];
+        return self.rank(c.to) > self.rank(c.from);
     }
 
     /// The crossing runs against the flow: its target stands in an earlier layer than its source.
     fn backward(self: Legs, c: Crossing) bool {
-        const rf = outerRepr(self.graph, self.supers, self.outer_ids, c.from);
-        const rt = outerRepr(self.graph, self.supers, self.outer_ids, c.to);
-        return self.ranks[rt] < self.ranks[rf];
+        return self.rank(c.to) < self.rank(c.from);
     }
 
     fn lone(self: Legs, member: sg.NodeId, arrival: bool) bool {
@@ -308,24 +287,20 @@ fn buildChild(arena: std.mem.Allocator, graph: sg.SemGraph, c: sg.Cluster) error
     const k = ids.items.len;
 
     const nodes = try arena.alloc(sg.Node, k);
-    const orig = try arena.alloc(sg.NodeId, k);
-    for (ids.items, 0..) |oid, new_id| {
-        const src = graph.nodeById(oid) orelse graph.nodes[0];
-        orig[new_id] = oid;
-        nodes[new_id] = pieceNode(src, @intCast(new_id), withoutRoot(src.cluster, c.id));
+    for (ids.items, nodes) |name, *n| {
+        const src = graph.nodeById(name).?;
+        n.* = pieceNode(src, withoutRoot(src.cluster, c.id));
     }
 
     var child_clusters: std.ArrayListUnmanaged(sg.Cluster) = .empty;
     for (graph.clusters) |d| {
         if (!isDescendant(graph, d.id, c.id)) continue;
-        const new_members = try arena.alloc(sg.NodeId, d.members.len);
-        for (d.members, 0..) |m, i| new_members[i] = localId(orig, m);
         try child_clusters.append(arena, .{
             .id = d.id,
             .raw_id = d.raw_id,
             .label = d.label,
             .parent = withoutRoot(d.parent, c.id),
-            .members = new_members,
+            .members = d.members,
             .sub_clusters = d.sub_clusters,
             .direction = d.direction,
             .synthetic = d.synthetic,
@@ -335,7 +310,7 @@ fn buildChild(arena: std.mem.Allocator, graph: sg.SemGraph, c: sg.Cluster) error
     var edges: std.ArrayListUnmanaged(sg.Edge) = .empty;
     for (graph.edges) |e| {
         if (inSubtree(graph, e.from, c.id) and inSubtree(graph, e.to, c.id)) {
-            try edges.append(arena, pieceEdge(e, @intCast(edges.items.len), localId(orig, e.from), localId(orig, e.to)));
+            try edges.append(arena, pieceEdge(e));
         }
     }
 
@@ -344,25 +319,25 @@ fn buildChild(arena: std.mem.Allocator, graph: sg.SemGraph, c: sg.Cluster) error
     child_graph.nodes = nodes;
     child_graph.edges = try edges.toOwnedSlice(arena);
     child_graph.clusters = try child_clusters.toOwnedSlice(arena);
-    child_graph.end_labels = try pieceEndLabels(arena, graph.end_labels, orig);
     child_graph.arena = null;
-    return .{ .graph = child_graph, .cluster_id = c.id, .orig_ids = orig };
+    return .{ .graph = child_graph, .cluster_id = c.id, .index = .{ .names = ids.items } };
 }
 
 fn buildOuter(arena: std.mem.Allocator, graph: sg.SemGraph, tops: []const usize, supers: []SuperNode) error{OutOfMemory}!OuterBuild {
     var nodes: std.ArrayListUnmanaged(sg.Node) = .empty;
-    var orig: std.ArrayListUnmanaged(sg.NodeId) = .empty;
+    var names: std.ArrayListUnmanaged(sg.NodeId) = .empty;
 
     for (graph.nodes) |n| {
         if (n.cluster != null) continue;
-        try orig.append(arena, n.id);
-        try nodes.append(arena, pieceNode(n, @intCast(nodes.items.len), null));
+        try names.append(arena, n.id);
+        try nodes.append(arena, pieceNode(n, null));
     }
 
+    const first_free: sg.NodeId = @intCast(part_index.nameSpan(graph.nodes));
     for (tops, 0..) |ci, k| {
         const c = graph.clusters[ci];
-        const super_id: sg.NodeId = @intCast(nodes.items.len);
-        try orig.append(arena, sg.SENTINEL);
+        const super_id: sg.NodeId = first_free + @as(sg.NodeId, @intCast(k));
+        try names.append(arena, super_id);
         try nodes.append(arena, .{
             .id = super_id,
             .raw_id = c.raw_id,
@@ -382,10 +357,10 @@ fn buildOuter(arena: std.mem.Allocator, graph: sg.SemGraph, tops: []const usize,
         const fa = topClusterOf(graph, e.from);
         const ta = topClusterOf(graph, e.to);
         if (fa == null and ta == null) {
-            try edges.append(arena, pieceEdge(e, @intCast(edges.items.len), localId(orig.items, e.from), localId(orig.items, e.to)));
+            try edges.append(arena, pieceEdge(e));
         } else if (sameCluster(fa, ta)) {} else {
             try crossings.append(arena, .{
-                .id = @intCast(crossings.items.len),
+                .id = e.declaredId(),
                 .from = e.from,
                 .to = e.to,
                 .kind = e.kind,
@@ -397,8 +372,8 @@ fn buildOuter(arena: std.mem.Allocator, graph: sg.SemGraph, tops: []const usize,
                 .share_key = e.share_key,
                 .end_w = endWidths(graph, e),
             });
-            const rf = outerRepr(graph, supers, orig.items, e.from);
-            const rt = outerRepr(graph, supers, orig.items, e.to);
+            const rf = outerRepr(graph, supers, e.from);
+            const rt = outerRepr(graph, supers, e.to);
             if (rf == rt) continue;
             const class = sg.standsForClass(e.arrow_from, e.arrow_to);
             if (seenIndex(seen.items, rf, rt, e.share_key)) |i| {
@@ -412,7 +387,7 @@ fn buildOuter(arena: std.mem.Allocator, graph: sg.SemGraph, tops: []const usize,
             try members.append(arena, e.declaredId());
             try seen.append(arena, .{ .from = rf, .to = rt, .key = e.share_key, .edge = @intCast(edges.items.len), .members = members });
             try edges.append(arena, .{
-                .id = @intCast(edges.items.len),
+                .id = e.declaredId(),
                 .from = rf,
                 .to = rt,
                 .kind = e.kind,
@@ -430,10 +405,9 @@ fn buildOuter(arena: std.mem.Allocator, graph: sg.SemGraph, tops: []const usize,
     outer_graph.nodes = try nodes.toOwnedSlice(arena);
     outer_graph.edges = try edges.toOwnedSlice(arena);
     outer_graph.clusters = &.{};
-    outer_graph.end_labels = try pieceEndLabels(arena, graph.end_labels, orig.items);
     outer_graph.arena = null;
     return .{
-        .piece = .{ .graph = outer_graph, .cluster_id = null, .orig_ids = try orig.toOwnedSlice(arena) },
+        .piece = .{ .graph = outer_graph, .cluster_id = null, .index = .{ .names = try names.toOwnedSlice(arena) } },
         .crossings = try crossings.toOwnedSlice(arena),
     };
 }
@@ -456,18 +430,17 @@ fn withoutRoot(cluster: ?sg.ClusterId, root: sg.ClusterId) ?sg.ClusterId {
     return if (cluster == root) null else cluster;
 }
 
-fn pieceNode(src: sg.Node, id: sg.NodeId, cluster: ?sg.ClusterId) sg.Node {
+fn pieceNode(src: sg.Node, cluster: ?sg.ClusterId) sg.Node {
     var n = src;
-    n.id = id;
     n.cluster = cluster;
     return n;
 }
 
-fn pieceEdge(e: sg.Edge, id: sg.EdgeId, from: sg.NodeId, to: sg.NodeId) sg.Edge {
+fn pieceEdge(e: sg.Edge) sg.Edge {
     return .{
-        .id = id,
-        .from = from,
-        .to = to,
+        .id = e.declaredId(),
+        .from = e.from,
+        .to = e.to,
         .kind = e.kind,
         .arrow_from = e.arrow_from,
         .arrow_to = e.arrow_to,
@@ -489,25 +462,13 @@ fn seenIndex(seen: []const SeenPair, f: sg.NodeId, t: sg.NodeId, key: ?u8) ?u32 
     return null;
 }
 
-fn outerRepr(graph: sg.SemGraph, supers: []const SuperNode, orig: []const sg.NodeId, id: sg.NodeId) sg.NodeId {
+fn outerRepr(graph: sg.SemGraph, supers: []const SuperNode, id: sg.NodeId) sg.NodeId {
     if (topClusterOf(graph, id)) |cid| {
         for (supers) |s| {
             if (s.cluster_id == cid) return s.outer_node;
         }
     }
-    return localId(orig, id);
-}
-
-fn localId(orig: []const sg.NodeId, original: sg.NodeId) sg.NodeId {
-    for (orig, 0..) |o, i| {
-        if (o == original) return @intCast(i);
-    }
-    return 0;
-}
-
-pub fn pieceId(piece_orig_ids: []const sg.NodeId, child_input_of: []const sketch.NodeId, sketch_id: sketch.NodeId) sketch.NodeId {
-    const child_graph_id = idAt(child_input_of, sketch_id);
-    return idAt(piece_orig_ids, child_graph_id);
+    return id;
 }
 
 pub fn idAt(map: []const sketch.NodeId, i: sketch.NodeId) sketch.NodeId {

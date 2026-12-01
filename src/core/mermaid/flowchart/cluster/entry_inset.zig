@@ -47,12 +47,11 @@ pub fn entryArrivalInset(
     scale: u32,
     child_sketch: sketch.Sketch,
     child_input_of: []const sketch.NodeId,
-    piece_orig_ids: []const sg.NodeId,
 ) EntryInset {
     var out: EntryInset = .{};
     if (super.synthetic) return out;
     const pad: Pad = .{ .x = prim.framePadX(scale), .y = prim.framePadY(scale) };
-    const piece: Piece = .{ .sketch = child_sketch, .input_of = child_input_of, .orig_ids = piece_orig_ids };
+    const piece: Piece = .{ .sketch = child_sketch, .input_of = child_input_of };
     for (child_sketch.nodes) |cp| {
         if (cp.cluster_id != null) continue;
         const pid = piece.id(cp);
@@ -109,10 +108,9 @@ fn raiseForEndLabel(out: *EntryInset, s: sketch.Sketch, rect: sketch.Rect, leg: 
 const Piece = struct {
     sketch: sketch.Sketch,
     input_of: []const sketch.NodeId,
-    orig_ids: []const sg.NodeId,
 
     fn id(self: Piece, p: sketch.NodePlacement) sg.NodeId {
-        return split_mod.pieceId(self.orig_ids, self.input_of, p.id);
+        return split_mod.idAt(self.input_of, p.id);
     }
 };
 

@@ -80,6 +80,7 @@ pub fn layout(
     return result;
 }
 
+/// Each node's layer, by the node's place in `graph.nodes`.
 pub fn flowRanks(allocator: std.mem.Allocator, graph: sg.SemGraph) CoordsError![]u32 {
     var flow = graph;
     flow.direction = .TD;
@@ -91,8 +92,8 @@ pub fn flowRanks(allocator: std.mem.Allocator, graph: sg.SemGraph) CoordsError![
     const ranks = try allocator.alloc(u32, graph.nodes.len);
     @memset(ranks, 0);
     for (lg.layers, 0..) |layer, li| for (layer) |v| switch (lg.nodes[v]) {
-        .real => |id| if (id < ranks.len) {
-            ranks[id] = @intCast(li);
+        .real => |id| for (graph.nodes, ranks) |n, *r| if (n.id == id) {
+            r.* = @intCast(li);
         },
         .virtual => {},
     };
@@ -110,7 +111,7 @@ fn buildSketch(
     const geom = try a.alloc(NodeGeom, total);
     const node_lines = try a.alloc([]const []const u8, total);
 
-    const decision = try bundle_decision.decide(a, graph, lg, opts.bundle_permits);
+    const decision = try bundle_decision.decide(a, graph, lg, opts.bundle_permits, opts.part_of_flat_plan);
     const fans = try ownFans(a, decision.fans);
     try sizing.sizeNodes(a, graph, lg, geom, opts.node_padding, opts.fixed_sizes, opts.max_label_width, node_lines);
     sizing.applyPortDemand(graph, lg, geom, decision.attachments, opts.crossing_ends);

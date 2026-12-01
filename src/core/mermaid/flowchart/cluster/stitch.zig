@@ -37,7 +37,6 @@ pub fn entryInsetFor(
         scale,
         child.sketch,
         child.input_of,
-        sr.pieces[super.child_piece].orig_ids,
     );
 }
 
@@ -103,8 +102,8 @@ const Stitcher = struct {
         scale: u32,
     ) error{OutOfMemory}!Stitcher {
         const global_of = try arena.alloc([]sketch.NodeId, sr.pieces.len);
-        global_of[0] = try arena.alloc(sketch.NodeId, outer.nodes.len);
-        for (children[1..], global_of[1..]) |c, *map| map.* = try arena.alloc(sketch.NodeId, c.sketch.nodes.len);
+        global_of[0] = try arena.alloc(sketch.NodeId, idRange(outer.nodes));
+        for (children[1..], global_of[1..]) |c, *map| map.* = try arena.alloc(sketch.NodeId, idRange(c.sketch.nodes));
         for (global_of) |map| @memset(map, sg.SENTINEL);
         const orig_to_merged = try arena.alloc(sketch.NodeId, sr.orig_node_count);
         @memset(orig_to_merged, sg.SENTINEL);
@@ -138,7 +137,7 @@ const Stitcher = struct {
             } else {
                 var plain = p;
                 plain.cluster_id = null;
-                try self.addNode(0, split_mod.idAt(self.sr.pieces[0].orig_ids, p.id), plain);
+                try self.addNode(0, p.id, plain);
             }
         }
     }
@@ -147,14 +146,13 @@ const Stitcher = struct {
         const arena = self.arena;
         const super = self.sr.supers[si];
         const child = self.children[super.child_piece];
-        const piece = self.sr.pieces[super.child_piece];
         const off = self.offsets[si];
 
         for (child.sketch.nodes) |cp| {
             var moved = cp;
             moved.rect = off.rect(cp.rect);
             moved.cluster_id = cp.cluster_id orelse super.cluster_id;
-            try self.addNode(super.child_piece, split_mod.pieceId(piece.orig_ids, child.input_of, cp.id), moved);
+            try self.addNode(super.child_piece, split_mod.idAt(child.input_of, cp.id), moved);
         }
         for (child.sketch.clusters) |cf| {
             try self.clusters.append(arena, .{
@@ -332,6 +330,12 @@ fn placementOf(placements: []const sketch.NodePlacement, id: sketch.NodeId) sket
         if (p.id == id) return p;
     }
     return placements[0];
+}
+
+fn idRange(nodes: []const sketch.NodePlacement) usize {
+    var span: usize = 0;
+    for (nodes) |n| span = @max(span, @as(usize, n.id) + 1);
+    return span;
 }
 
 fn idSpan(s: sketch.Sketch) sketch.EdgeId {

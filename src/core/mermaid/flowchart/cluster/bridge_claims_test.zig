@@ -34,20 +34,20 @@ fn emptyGraph() sg.SemGraph {
 
 fn twoTargetSplit(crossings: []const split_mod.Crossing) split_mod.SplitResult {
     const S = struct {
-        const outer_ids = [_]sg.NodeId{ 0, sg.SENTINEL, sg.SENTINEL };
+        const outer_ids = [_]sg.NodeId{ 0, 3, 4 };
         const left_ids = [_]sg.NodeId{1};
         const right_ids = [_]sg.NodeId{2};
         const pieces = [_]split_mod.Piece{
-            .{ .graph = emptyGraph(), .cluster_id = null, .orig_ids = &outer_ids },
-            .{ .graph = emptyGraph(), .cluster_id = 10, .orig_ids = &left_ids },
-            .{ .graph = emptyGraph(), .cluster_id = 20, .orig_ids = &right_ids },
+            .{ .graph = emptyGraph(), .cluster_id = null, .index = .{ .names = &outer_ids } },
+            .{ .graph = emptyGraph(), .cluster_id = 10, .index = .{ .names = &left_ids } },
+            .{ .graph = emptyGraph(), .cluster_id = 20, .index = .{ .names = &right_ids } },
         };
         const supers = [_]split_mod.SuperNode{
-            .{ .outer_node = 1, .cluster_id = 10, .child_piece = 1 },
-            .{ .outer_node = 2, .cluster_id = 20, .child_piece = 2 },
+            .{ .outer_node = 3, .cluster_id = 10, .child_piece = 1 },
+            .{ .outer_node = 4, .cluster_id = 20, .child_piece = 2 },
         };
     };
-    return .{ .pieces = &S.pieces, .supers = &S.supers, .crossings = crossings, .arrivals = &.{}, .departures = &.{}, .orig_node_count = 3 };
+    return .{ .pieces = &S.pieces, .supers = &S.supers, .crossings = crossings, .arrivals = &.{}, .departures = &.{}, .orig_node_count = 5 };
 }
 
 fn outerPath(id: sketch.EdgeId, from: sketch.NodeId, to: sketch.NodeId) sketch.EdgePath {
@@ -112,7 +112,7 @@ test "many routed crossings behind one placement do not make a structural fan" {
         .{ .id = 1, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
     const sr = twoTargetSplit(&crossings);
-    const outer_edges = [_]sketch.EdgePath{outerPath(5, 0, 1)};
+    const outer_edges = [_]sketch.EdgePath{outerPath(5, 0, 3)};
     const sets = [_]bundle_mod.Bundle{.{ .origin = .fan_rail, .members = &.{5} }};
     const outer = outerSketch(&outer_edges, &sets);
     const bridges = [_]sketch.EdgePath{
@@ -135,7 +135,7 @@ test "bridge members contribute no structural authority; the licence tier owns t
         .{ .id = 1, .from = 0, .to = 2, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
     const sr = twoTargetSplit(&crossings);
-    const outer_edges = [_]sketch.EdgePath{ outerPath(5, 0, 1), outerPath(6, 0, 2) };
+    const outer_edges = [_]sketch.EdgePath{ outerPath(5, 0, 3), outerPath(6, 0, 4) };
     const sets = [_]bundle_mod.Bundle{.{ .origin = .fan_rail, .members = &.{ 5, 6 } }};
     const outer = outerSketch(&outer_edges, &sets);
     const bridges = [_]sketch.EdgePath{
@@ -160,13 +160,13 @@ test "super-splitting contributors rebuild no sets; per-pivot claims still expan
     const a = arena.allocator();
 
     const S = struct {
-        const outer_ids = [_]sg.NodeId{ sg.SENTINEL, 4, 5 };
+        const outer_ids = [_]sg.NodeId{ 6, 4, 5 };
         const child_ids = [_]sg.NodeId{ 0, 1 };
         const pieces = [_]split_mod.Piece{
-            .{ .graph = emptyGraph(), .cluster_id = null, .orig_ids = &outer_ids },
-            .{ .graph = emptyGraph(), .cluster_id = 10, .orig_ids = &child_ids },
+            .{ .graph = emptyGraph(), .cluster_id = null, .index = .{ .names = &outer_ids } },
+            .{ .graph = emptyGraph(), .cluster_id = 10, .index = .{ .names = &child_ids } },
         };
-        const supers = [_]split_mod.SuperNode{.{ .outer_node = 0, .cluster_id = 10, .child_piece = 1 }};
+        const supers = [_]split_mod.SuperNode{.{ .outer_node = 6, .cluster_id = 10, .child_piece = 1 }};
         const crossings = [_]split_mod.Crossing{
             .{ .id = 0, .from = 0, .to = 4, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
             .{ .id = 1, .from = 1, .to = 4, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
@@ -174,8 +174,8 @@ test "super-splitting contributors rebuild no sets; per-pivot claims still expan
             .{ .id = 3, .from = 1, .to = 5, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
         };
     };
-    const sr: split_mod.SplitResult = .{ .pieces = &S.pieces, .supers = &S.supers, .crossings = &S.crossings, .arrivals = &.{}, .departures = &.{}, .orig_node_count = 6 };
-    const outer_edges = [_]sketch.EdgePath{ outerPath(5, 0, 1), outerPath(6, 0, 2) };
+    const sr: split_mod.SplitResult = .{ .pieces = &S.pieces, .supers = &S.supers, .crossings = &S.crossings, .arrivals = &.{}, .departures = &.{}, .orig_node_count = 7 };
+    const outer_edges = [_]sketch.EdgePath{ outerPath(5, 6, 4), outerPath(6, 6, 5) };
     const sets = [_]bundle_mod.Bundle{.{ .origin = .fan_rail, .members = &.{ 5, 6 } }};
     const outer = outerSketch(&outer_edges, &sets);
     const routed = [_]sketch.EdgePath{
@@ -207,17 +207,17 @@ test "a mixed survivor-and-bridge set rebuilds nothing once the bridge member is
     const a = arena.allocator();
 
     const S = struct {
-        const outer_ids = [_]sg.NodeId{ 0, 2, sg.SENTINEL };
+        const outer_ids = [_]sg.NodeId{ 0, 2, 3 };
         const child_ids = [_]sg.NodeId{1};
         const pieces = [_]split_mod.Piece{
-            .{ .graph = emptyGraph(), .cluster_id = null, .orig_ids = &outer_ids },
-            .{ .graph = emptyGraph(), .cluster_id = 10, .orig_ids = &child_ids },
+            .{ .graph = emptyGraph(), .cluster_id = null, .index = .{ .names = &outer_ids } },
+            .{ .graph = emptyGraph(), .cluster_id = 10, .index = .{ .names = &child_ids } },
         };
-        const supers = [_]split_mod.SuperNode{.{ .outer_node = 2, .cluster_id = 10, .child_piece = 1 }};
+        const supers = [_]split_mod.SuperNode{.{ .outer_node = 3, .cluster_id = 10, .child_piece = 1 }};
         const crossings = [_]split_mod.Crossing{.{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null }};
     };
-    const sr: split_mod.SplitResult = .{ .pieces = &S.pieces, .supers = &S.supers, .crossings = &S.crossings, .arrivals = &.{}, .departures = &.{}, .orig_node_count = 3 };
-    const outer_edges = [_]sketch.EdgePath{ outerPath(5, 0, 1), outerPath(6, 0, 2) };
+    const sr: split_mod.SplitResult = .{ .pieces = &S.pieces, .supers = &S.supers, .crossings = &S.crossings, .arrivals = &.{}, .departures = &.{}, .orig_node_count = 4 };
+    const outer_edges = [_]sketch.EdgePath{ outerPath(5, 0, 2), outerPath(6, 0, 3) };
     const sets = [_]bundle_mod.Bundle{.{ .origin = .fan_rail, .members = &.{ 5, 6 } }};
     const outer = outerSketch(&outer_edges, &sets);
     const final = [_]sketch.EdgePath{
@@ -239,7 +239,7 @@ test "missing routed bridge leaves the proven claim member unresolved" {
         .{ .id = 1, .from = 0, .to = 2, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
     const sr = twoTargetSplit(&crossings);
-    const outer_edges = [_]sketch.EdgePath{ outerPath(5, 0, 1), outerPath(6, 0, 2) };
+    const outer_edges = [_]sketch.EdgePath{ outerPath(5, 0, 3), outerPath(6, 0, 4) };
     const outer = outerSketch(&outer_edges, &.{});
     const routed = [_]sketch.EdgePath{path(100, 10, 20, .{ .x = 1, .y = 1 }, .{ .x = 1, .y = 8 })};
     const members = [_]rail_star.RailClaimMember{ pending(55, 10, null), pending(56, 10, null) };
@@ -274,7 +274,7 @@ test "bridge-native claim uses exact final endpoint and site" {
         .{ .id = 1, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
     const sr = twoTargetSplit(&crossings);
-    const outer_edges = [_]sketch.EdgePath{outerPath(5, 0, 1)};
+    const outer_edges = [_]sketch.EdgePath{outerPath(5, 0, 3)};
     const outer = outerSketch(&outer_edges, &.{});
     const first = [_]sketch.Point{ .{ .x = 3, .y = 1 }, .{ .x = 3, .y = 5 }, .{ .x = 1, .y = 8 } };
     const second = [_]sketch.Point{ .{ .x = 3, .y = 1 }, .{ .x = 3, .y = 5 }, .{ .x = 2, .y = 8 } };
@@ -302,7 +302,7 @@ test "bridge-native claims reject empty paths and immediate divergence" {
         .{ .id = 1, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
     const sr = twoTargetSplit(&crossings);
-    const outer_edges = [_]sketch.EdgePath{outerPath(5, 0, 1)};
+    const outer_edges = [_]sketch.EdgePath{outerPath(5, 0, 3)};
     const outer = outerSketch(&outer_edges, &.{});
     const empty = [_]sketch.EdgePath{
         path(100, 10, 20, .{ .x = 3, .y = 1 }, .{ .x = 1, .y = 8 }),
@@ -326,7 +326,7 @@ test "bridge-native fan-in requires a genuine shared suffix" {
         .{ .id = 1, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
     const sr = twoTargetSplit(&crossings);
-    const outer_edges = [_]sketch.EdgePath{outerPath(5, 0, 1)};
+    const outer_edges = [_]sketch.EdgePath{outerPath(5, 0, 3)};
     const outer = outerSketch(&outer_edges, &.{});
     const first = [_]sketch.Point{ .{ .x = 1, .y = 1 }, .{ .x = 3, .y = 5 }, .{ .x = 3, .y = 8 } };
     const second = [_]sketch.Point{ .{ .x = 5, .y = 1 }, .{ .x = 3, .y = 5 }, .{ .x = 3, .y = 8 } };

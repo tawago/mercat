@@ -230,7 +230,7 @@ test "in a keyed graph the ends of edges that leave the frame take ports too, an
     defer arena.deinit();
     const a = arena.allocator();
     const nodes = [_]sg.Node{.{ .id = 0, .raw_id = "A", .label = "A", .shape = .rect, .classes = &.{}, .cluster = null }};
-    const ends = [_]sizing.CrossingEnd{ .{ .node = 0, .side = .west }, .{ .node = 0, .side = .west }, .{ .node = 0, .side = .west, .extra = 1 }, .{ .node = 0, .side = .north, .extra = 4 } };
+    const ends = [_]sizing.CrossingEnd{ .{ .node = 0, .side = .west, .edge = 0, .end = .target }, .{ .node = 0, .side = .west, .edge = 0, .end = .target }, .{ .node = 0, .side = .west, .extra = 1, .edge = 0, .end = .target }, .{ .node = 0, .side = .north, .extra = 4, .edge = 0, .end = .target } };
     for ([_]sg.Direction{ .TD, .LR }) |dir| {
         var graph = classGraph(&nodes, dir);
         var lg = try sugiyama.assignLayers(a, graph);

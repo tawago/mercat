@@ -307,3 +307,30 @@ test "the backers of a piece are its declared edges; a flat graph's are all its 
     try std.testing.expectEqual(@as(usize, 1), declared.len);
     try std.testing.expectEqual(back, declared[0].edge);
 }
+
+test "a part cut from a graph whose plan is flat reads that plan by place, not by name" {
+    var arena2 = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena2.deinit();
+    const a = arena2.allocator();
+    const graph = try parse(a, "flowchart TD\n  E --- B\n  C --> A\n  E <--> B\n");
+    const plan = (try permits.build(a, graph, .joined)).plan;
+    try std.testing.expect(plan.isFlat());
+    try std.testing.expect(plan.groups.len != 0);
+
+    const whole = (try bundle_commit.effectivePlan(a, graph, &plan, false)).?;
+    try std.testing.expectEqualDeep(plan.groups, whole.groups);
+
+    const ca = edgeIdOf(graph, "C", "A");
+    var part = graph;
+    const nodes = [_]@TypeOf(graph.nodes[0]){ graph.nodes[nodeId(graph, "C")], graph.nodes[nodeId(graph, "A")] };
+    const edges = [_]@TypeOf(graph.edges[0]){graph.edges[ca]};
+    part.nodes = &nodes;
+    part.edges = &edges;
+    const read = (try bundle_commit.effectivePlan(a, part, &plan, true)).?;
+    for (plan.groups, read.groups) |want, got| for (want.members, got.members) |m, r| {
+        if (m == 0) try std.testing.expectEqual(ca, r) else try std.testing.expect(part.edgeById(r) == null);
+    };
+    for (plan.memberships, read.memberships) |want, got| {
+        if (want.edge == 0) try std.testing.expectEqual(ca, got.edge) else try std.testing.expect(part.edgeById(got.edge) == null);
+    }
+}

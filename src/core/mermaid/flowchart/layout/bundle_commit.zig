@@ -6,14 +6,43 @@ const sg = @import("../sem_graph.zig");
 const permit_mod = @import("../ledger/permits.zig");
 
 /// The plan a layout realizes: a flat render's plan as it stands, a cluster piece's own.
-pub fn effectivePlan(a: std.mem.Allocator, graph: sg.SemGraph, root: ?*const pb.BundlePermits) error{OutOfMemory}!?pb.BundlePermits {
+/// A part cut from a graph whose plan is flat reads that plan by place.
+pub fn effectivePlan(a: std.mem.Allocator, graph: sg.SemGraph, root: ?*const pb.BundlePermits, part_of_flat_plan: bool) error{OutOfMemory}!?pb.BundlePermits {
     const rp = root orelse return null;
-    if (rp.isFlat()) return rp.*;
+    if (rp.isFlat()) return if (part_of_flat_plan) try byPlace(a, graph, rp.*) else rp.*;
     const piece = permit_mod.buildPiece(a, graph) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.InvalidSemGraph => return null,
     };
     return piece.plan;
+}
+
+/// `plan` with each edge and node it names read as the edge or node standing at that place in
+/// `graph`; a place past the end names nothing the graph holds.
+pub fn byPlace(a: std.mem.Allocator, graph: sg.SemGraph, plan: pb.BundlePermits) error{OutOfMemory}!pb.BundlePermits {
+    var edge_span: pb.EdgeId = 0;
+    for (graph.edges) |e| edge_span = @max(edge_span, e.id +| 1);
+    var node_span: pb.NodeId = 0;
+    for (graph.nodes) |n| node_span = @max(node_span, n.id +| 1);
+    const groups = try a.alloc(pb.CandidateBundle, plan.groups.len);
+    for (plan.groups, groups) |g, *out| {
+        const members = try a.alloc(pb.EdgeId, g.members.len);
+        for (g.members, members) |m, *o| o.* = edgeAt(graph, m, edge_span);
+        out.* = g;
+        out.members = members;
+        out.pivot = if (g.pivot < graph.nodes.len) graph.nodes[g.pivot].id else node_span +| (g.pivot - @as(pb.NodeId, @intCast(graph.nodes.len)));
+    }
+    const memberships = try a.dupe(pb.BundleMembership, plan.memberships);
+    for (memberships) |*m| m.edge = edgeAt(graph, m.edge, edge_span);
+    var out = plan;
+    out.groups = groups;
+    out.memberships = memberships;
+    return out;
+}
+
+fn edgeAt(graph: sg.SemGraph, place: pb.EdgeId, span: pb.EdgeId) pb.EdgeId {
+    if (place < graph.edges.len) return graph.edges[place].id;
+    return span +| (place - @as(pb.EdgeId, @intCast(graph.edges.len)));
 }
 
 /// The declared edges that may back a pair a rail of `members` connects: those under the rail's

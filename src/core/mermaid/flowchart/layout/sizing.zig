@@ -5,6 +5,7 @@ const sketch = @import("../sketch.zig");
 const sugiyama = @import("sugiyama.zig");
 const node_geom = @import("node_geom.zig");
 const ports = @import("ports.zig");
+const rail_star = @import("../base/rail_star.zig");
 
 const NodeGeom = node_geom.NodeGeom;
 
@@ -12,7 +13,8 @@ pub const FixedSize = struct { node: sg.NodeId, w: u32, h: u32, synthetic: bool 
 
 /// The end of an edge that leaves this graph's frame: it takes a port of `node` on `side`, and
 /// `extra` face cells more for its end label.
-pub const CrossingEnd = struct { node: sg.NodeId, side: sketch.Dir4, extra: u32 = 0 };
+/// `edge` names the boundary-crossing edge and `end` says which of its ends stands at `node`.
+pub const CrossingEnd = struct { node: sg.NodeId, side: sketch.Dir4, extra: u32 = 0, edge: sg.EdgeId, end: rail_star.Endpoint };
 
 pub const Dims = struct { w: u32, h: u32 };
 

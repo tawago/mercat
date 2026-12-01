@@ -88,13 +88,13 @@ test "every piece edge carries its root origin; pre-stitching edges carry none" 
             if (e.isStandIn()) {
                 try std.testing.expectEqual(sg.SENTINEL, e.origin);
                 try std.testing.expect(p.cluster_id == null);
-                try std.testing.expect(split.idAt(p.orig_ids, e.from) == sg.SENTINEL or
-                    split.idAt(p.orig_ids, e.to) == sg.SENTINEL);
+                try std.testing.expect(sr.isSuper(e.from) or sr.isSuper(e.to));
                 continue;
             }
             const root = edges[e.origin];
-            try std.testing.expectEqual(root.from, split.idAt(p.orig_ids, e.from));
-            try std.testing.expectEqual(root.to, split.idAt(p.orig_ids, e.to));
+            try std.testing.expectEqual(root.id, e.id);
+            try std.testing.expectEqual(root.from, e.from);
+            try std.testing.expectEqual(root.to, e.to);
             try std.testing.expectEqual(root.kind, e.kind);
             try std.testing.expectEqual(root.arrow_from, e.arrow_from);
             try std.testing.expectEqual(root.arrow_to, e.arrow_to);
@@ -241,18 +241,17 @@ test "a node's compartments survive into its piece, inside and outside a cluster
     const sr = try split.split(arena.allocator(), g, .{});
     var seen: usize = 0;
     for (sr.pieces) |p| {
-        for (p.graph.nodes, 0..) |n, i| {
-            const orig = if (p.orig_ids.len > i) p.orig_ids[i] else continue;
-            if (orig == sg.SENTINEL) continue;
-            try std.testing.expectEqualSlices(u32, nodes[orig].compartment_starts, n.compartment_starts);
-            try std.testing.expectEqualStrings(nodes[orig].label, n.label);
+        for (p.graph.nodes) |n| {
+            if (sr.isSuper(n.id)) continue;
+            try std.testing.expectEqualSlices(u32, nodes[n.id].compartment_starts, n.compartment_starts);
+            try std.testing.expectEqualStrings(nodes[n.id].label, n.label);
             if (n.compartment_starts.len != 0) seen += 1;
         }
     }
     try std.testing.expectEqual(@as(usize, 2), seen);
 }
 
-test "a keyed graph's pieces number each end label's node as the piece does and keep each crossing's label widths" {
+test "a keyed graph's parts keep each end label under the Graph's names and keep each crossing's label widths" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -273,14 +272,16 @@ test "a keyed graph's pieces number each end label's node as the piece does and 
     try std.testing.expectEqual([2]u32{ 1, 4 }, sr.crossings[0].end_w);
     try std.testing.expectEqual(@as(u32, 4), sr.arrivals[0].end_w);
 
-    const outer = sr.pieces[0];
-    const inner = sr.pieces[1];
-    try std.testing.expectEqual(@as(sg.NodeId, 0), outer.graph.end_labels[0][0].?.node);
-    try std.testing.expect(outer.graph.end_labels[0][1] == null);
-    try std.testing.expect(outer.graph.end_labels[1][0] == null and outer.graph.end_labels[1][1] == null);
-    try std.testing.expect(inner.graph.end_labels[0][0] == null);
-    for (inner.graph.end_labels[1], [2]sg.NodeId{ 1, 2 }) |el, orig| try std.testing.expectEqual(orig, inner.orig_ids[el.?.node]);
-    try std.testing.expectEqual(inner.orig_ids[inner.graph.end_labels[0][1].?.node], @as(sg.NodeId, 1));
+    const outer = sr.pieces[0].graph;
+    const inner = sr.pieces[1].graph;
+    try std.testing.expectEqual(g.end_labels.ptr, outer.end_labels.ptr);
+    try std.testing.expectEqual(g.end_labels.ptr, inner.end_labels.ptr);
+    const pre = outer.edges[0];
+    try std.testing.expectEqualStrings("1", pre.endLabelOf(outer.end_labels, 0).?.text);
+    try std.testing.expect(pre.endLabelOf(outer.end_labels, pre.to) == null);
+    const within = inner.edges[0];
+    try std.testing.expectEqualStrings("x", within.endLabelOf(inner.end_labels, 1).?.text);
+    try std.testing.expectEqualStrings("yy", within.endLabelOf(inner.end_labels, 2).?.text);
 }
 
 test "a keyed graph's crossing with no head still arrives; a licensed graph's does not" {
@@ -447,7 +448,7 @@ test "a pre-stitching edge answers as the one edge it stands for, and as none wh
     try std.testing.expect(several.endLabelOf(&labels, 0) == null);
 }
 
-test "a room denial on a declared edge never reaches the pre-stitching edge that bears its number in the part" {
+test "a room denial on one declared edge never reaches a pre-stitching edge that stands for another" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -476,7 +477,7 @@ test "a room denial on a declared edge never reaches the pre-stitching edge that
     };
     const pre = outer.edges[0];
     try std.testing.expectEqualSlices(sg.EdgeId, &.{1}, pre.stands_for_edges);
-    try std.testing.expectEqual(@as(sg.EdgeId, 0), pre.id);
+    try std.testing.expectEqual(@as(sg.EdgeId, 1), pre.id);
     try std.testing.expectEqualStrings("qqqq", pre.endLabelOf(outer.end_labels, pre.from).?.text);
     try std.testing.expect(pre.endLabelOf(outer.end_labels, pre.to) == null);
 
@@ -484,4 +485,63 @@ test "a room denial on a declared edge never reaches the pre-stitching edge that
     try std.testing.expect(c.endLabelled(pre));
     c.room_denied = &.{1};
     try std.testing.expect(!c.endLabelled(pre));
+}
+
+test "a cluster-free part keeps the Graph's node and edge names, in today's order" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    const nodes = [_]sg.Node{
+        .{ .id = 0, .raw_id = "T", .label = "T", .shape = .rect, .classes = &.{}, .cluster = null },
+        .{ .id = 1, .raw_id = "D", .label = "D", .shape = .rect, .classes = &.{}, .cluster = 8 },
+        .{ .id = 2, .raw_id = "B", .label = "B", .shape = .rect, .classes = &.{}, .cluster = 7 },
+        .{ .id = 3, .raw_id = "U", .label = "U", .shape = .rect, .classes = &.{}, .cluster = null },
+        .{ .id = 4, .raw_id = "A", .label = "A", .shape = .rect, .classes = &.{}, .cluster = 7 },
+    };
+    const edges = [_]sg.Edge{
+        .{ .id = 0, .from = 0, .to = 3, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
+        .{ .id = 1, .from = 4, .to = 2, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
+        .{ .id = 2, .from = 3, .to = 4, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
+        .{ .id = 3, .from = 2, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
+    };
+    const in_s = [_]sg.NodeId{ 4, 2 };
+    const in_t = [_]sg.NodeId{1};
+    const clusters = [_]sg.Cluster{
+        .{ .id = 7, .raw_id = "S", .label = "S", .parent = null, .members = &in_s, .sub_clusters = &.{8} },
+        .{ .id = 8, .raw_id = "T2", .label = "T2", .parent = 7, .members = &in_t, .sub_clusters = &.{} },
+    };
+    const g: sg.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &clusters, .classes = &.{}, .arena = null };
+    const sr = try split.giveRoom(a, g, try split.split(a, g, .{}), .{}, &[_]u32{ 0, 1, 1 });
+
+    const outer = sr.pieces[0];
+    try std.testing.expectEqualSlices(sg.NodeId, &.{ 0, 3, 5 }, outer.index.names);
+    for (outer.graph.nodes, outer.index.names) |n, name| try std.testing.expectEqual(name, n.id);
+    try std.testing.expectEqual(@as(sg.NodeId, 5), sr.supers[0].outer_node);
+    try std.testing.expectEqual(@as(usize, 2), outer.graph.edges.len);
+    try std.testing.expectEqual(@as(sg.EdgeId, 0), outer.graph.edges[0].id);
+    try std.testing.expectEqual(@as(sg.EdgeId, 2), outer.graph.edges[1].id);
+    try std.testing.expectEqualSlices(sg.EdgeId, &.{2}, outer.graph.edges[1].stands_for_edges);
+
+    const inner = sr.pieces[1];
+    try std.testing.expectEqualSlices(sg.NodeId, &.{ 4, 2, 1 }, inner.index.names);
+    for (inner.graph.nodes, inner.index.names) |n, name| try std.testing.expectEqual(name, n.id);
+    try std.testing.expectEqualSlices(sg.NodeId, &in_t, inner.graph.clusters[0].members);
+    try std.testing.expectEqual(@as(usize, 2), inner.graph.edges.len);
+    for (inner.graph.edges, [_]sg.EdgeId{ 1, 3 }) |e, name| {
+        try std.testing.expectEqual(name, e.id);
+        try std.testing.expectEqual(edges[name].from, e.from);
+        try std.testing.expectEqual(edges[name].to, e.to);
+    }
+
+    try std.testing.expectEqual(@as(sg.EdgeId, 2), sr.crossings[0].id);
+    try std.testing.expectEqual(@as(sg.EdgeId, 2), sr.arrivals[0].edge);
+    const handed = try sr.childArrivals(a, 1);
+    try std.testing.expectEqual(@as(sg.NodeId, 4), handed[0].to);
+
+    const deeper = try split.split(a, inner.graph, try sr.childInherited(a, 1));
+    try std.testing.expectEqualSlices(sg.NodeId, &.{ 4, 2, 5 }, deeper.pieces[0].index.names);
+    try std.testing.expectEqualSlices(sg.NodeId, &.{1}, deeper.pieces[1].index.names);
+    try std.testing.expectEqual(@as(sg.EdgeId, 3), deeper.crossings[0].id);
+    try std.testing.expectEqual(@as(sg.NodeId, 4), deeper.arrivals[0].to);
 }

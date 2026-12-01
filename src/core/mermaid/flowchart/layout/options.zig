@@ -6,6 +6,8 @@ pub const FixedSize = sizing.FixedSize;
 
 pub const LayoutOptions = struct {
     bundle_permits: ?*const ledger.BundlePermits = null,
+    /// This graph is a part cut from a graph whose plan is flat; it reads that plan by place.
+    part_of_flat_plan: bool = false,
     max_width: u32 = 120,
     h_spacing: u32 = 4,
     v_spacing: u32 = 2,

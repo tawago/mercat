@@ -123,10 +123,9 @@ fn polarityOf(outer: sketch.Sketch, set: bundle_mod.Bundle) ?rail_star.RailPolar
 
 fn outerReprOf(sr: split_mod.SplitResult, original: sg.NodeId) sketch.NodeId {
     for (sr.supers) |super| {
-        for (sr.pieces[super.child_piece].orig_ids) |id| if (id == original) return super.outer_node;
+        if (sr.pieces[super.child_piece].index.holds(original)) return super.outer_node;
     }
-    for (sr.pieces[0].orig_ids, 0..) |id, i| if (id == original) return @intCast(i);
-    return sg.SENTINEL;
+    return if (sr.pieces[0].index.holds(original)) original else sg.SENTINEL;
 }
 
 fn contains(items: []const sketch.EdgeId, id: sketch.EdgeId) bool {
