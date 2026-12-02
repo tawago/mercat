@@ -12,7 +12,6 @@ pub const Crossing = struct {
     arrow_from: sketch.ArrowKind,
     arrow_to: sketch.ArrowKind,
     label: ?[]const u8,
-    origin: sg.EdgeId = sg.SENTINEL,
     /// A keyed graph's edge: its ports and runs share no cell with other ink.
     private: bool = false,
     /// The crossing's sharing group, as on its edge.

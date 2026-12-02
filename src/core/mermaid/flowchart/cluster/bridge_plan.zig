@@ -10,7 +10,6 @@ pub fn plan(
     arena: std.mem.Allocator,
     crossings: []const bridges.Crossing,
     routed: []const sketch.EdgePath,
-    bridge_base: sketch.EdgeId,
 ) error{OutOfMemory}!ledger.RealizedBundles {
     const side_of = try arena.alloc([2]?ledger.MembershipDisposition, crossings.len);
     for (side_of) |*s| s.* = .{ null, null };
@@ -21,9 +20,9 @@ pub fn plan(
     for ([2]rail_star.Endpoint{ .source, .target }) |end| {
         for (try bridge_fans.groups(arena, crossings, end)) |members| {
             const licensed = try bridge_fans.licensed(arena, crossings, members, end);
-            if (licensed and try realized(arena, crossings, members, routed, bridge_base, end)) {
+            if (licensed and try realized(arena, crossings, members, routed, end)) {
                 const medges = try arena.alloc(ledger.EdgeId, members.len);
-                for (members, medges) |mi, *e| e.* = crossings[mi].id + bridge_base;
+                for (members, medges) |mi, *e| e.* = crossings[mi].id;
                 try selected.append(arena, .{
                     .id = next_bundle,
                     .candidate_bundle = group_id,
@@ -41,9 +40,9 @@ pub fn plan(
 
     var memberships: std.ArrayListUnmanaged(ledger.RealizedEdgeMembership) = .empty;
     for (crossings, side_of) |c, s| {
-        if (routedPath(routed, bridge_base, c.id) == null) continue;
+        if (sketch.pathById(routed, c.id) == null) continue;
         try memberships.append(arena, .{
-            .edge = c.id + bridge_base,
+            .edge = c.id,
             .source = s[0],
             .target = s[1],
         });
@@ -60,23 +59,11 @@ fn realized(
     crossings: []const bridges.Crossing,
     members: []const usize,
     routed: []const sketch.EdgePath,
-    bridge_base: sketch.EdgeId,
     end: rail_star.Endpoint,
 ) error{OutOfMemory}!bool {
     const paths = try arena.alloc(sketch.EdgePath, members.len);
     for (members, paths) |mi, *p| {
-        p.* = routedPath(routed, bridge_base, crossings[mi].id) orelse return false;
+        p.* = sketch.pathById(routed, crossings[mi].id) orelse return false;
     }
     return rails.realizedRail(arena, paths, end);
-}
-
-fn routedPath(
-    routed: []const sketch.EdgePath,
-    bridge_base: sketch.EdgeId,
-    crossing_id: sketch.EdgeId,
-) ?sketch.EdgePath {
-    for (routed) |p| {
-        if (p.id == crossing_id + bridge_base) return p;
-    }
-    return null;
 }

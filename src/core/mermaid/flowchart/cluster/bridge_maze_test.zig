@@ -89,8 +89,7 @@ test "a private crossing goes round a box that stands in its straight line" {
         .label = null,
         .kind = .solid,
     }};
-    const map = [_]sketch.NodeId{ 0, 1, 2 };
-    const edges = try bridges.route(a, &.{crossing(0, 0, 2, true)}, &placements, &clusters, &.{}, &inner, .TD, &map, .plain);
+    const edges = try bridges.route(a, &.{crossing(0, 0, 2, true)}, &placements, &clusters, &.{}, &inner, .TD, .plain);
     try std.testing.expectEqual(@as(usize, 0), try throughBoxes(a, edges[0], &placements));
     const both = [_]sketch.EdgePath{ inner[0], edges[0] };
     try std.testing.expectEqual(@as(usize, 0), try meets(a, &both));
@@ -108,9 +107,8 @@ test "private crossings into a face too short for them all take ports of their o
         box(4, 7, 8, 5, 3, 0),
     };
     const clusters = [_]sketch.ClusterFrame{frame(0, 0, 4, 19, 9, "X")};
-    const map = [_]sketch.NodeId{ 0, 1, 2, 3, 4 };
     const crossings = [_]Crossing{ crossing(0, 2, 4, true), crossing(1, 0, 4, true), crossing(2, 3, 4, true), crossing(3, 1, 4, true) };
-    const edges = try bridges.route(a, &crossings, &placements, &clusters, &.{}, &.{}, .TD, &map, .plain);
+    const edges = try bridges.route(a, &crossings, &placements, &clusters, &.{}, &.{}, .TD, .plain);
     try std.testing.expectEqual(@as(usize, 0), try meets(a, edges));
     for (edges, 0..) |e, i| {
         const n = e.polyline.len;
@@ -136,9 +134,8 @@ test "level private crossings out of a box with one free cell on that face take 
         box(2, 22, 6, 5, 3, 1),
     };
     const clusters = [_]sketch.ClusterFrame{ frame(0, 0, 1, 13, 9, "X"), frame(1, 17, 0, 14, 11, "Y") };
-    const map = [_]sketch.NodeId{ 0, 1, 2 };
     const crossings = [_]Crossing{ crossing(0, 0, 1, true), crossing(1, 0, 2, true) };
-    const edges = try bridges.route(a, &crossings, &placements, &clusters, &.{}, &.{}, .LR, &map, .plain);
+    const edges = try bridges.route(a, &crossings, &placements, &clusters, &.{}, &.{}, .LR, .plain);
     try std.testing.expectEqual(@as(usize, 0), try meets(a, edges));
     try std.testing.expect(edges[0].port_from.side != edges[1].port_from.side or edges[0].port_from.offset != edges[1].port_from.offset);
     for (edges) |e| try std.testing.expectEqual(@as(usize, 0), try throughBoxes(a, e, &placements));
@@ -153,8 +150,7 @@ test "a private crossing passes a frame clear of its title and of its corners" {
         box(1, 3, 8, 5, 3, 0),
     };
     const clusters = [_]sketch.ClusterFrame{frame(0, 0, 5, 16, 8, "Domain")};
-    const map = [_]sketch.NodeId{ 0, 1 };
-    const edges = try bridges.route(a, &.{crossing(0, 0, 1, true)}, &placements, &clusters, &.{}, &.{}, .TD, &map, .plain);
+    const edges = try bridges.route(a, &.{crossing(0, 0, 1, true)}, &placements, &clusters, &.{}, &.{}, .TD, .plain);
     var cells = try cellsOf(a, edges[0].polyline);
     var crossed: usize = 0;
     var it = cells.iterator();
@@ -179,14 +175,13 @@ test "a private crossing with an end label keeps a straight run for it past its 
         box(0, 0, 0, 5, 3, null),
         box(1, 10, 6, 7, 3, null),
     };
-    const map = [_]sketch.NodeId{ 0, 1 };
     var c = crossing(0, 0, 1, true);
-    const bare = (try bridges.route(a, &.{c}, &placements, &.{}, &.{}, &.{}, .TD, &map, .plain))[0];
+    const bare = (try bridges.route(a, &.{c}, &placements, &.{}, &.{}, &.{}, .TD, .plain))[0];
     try std.testing.expectEqual(sketch.Dir4.north, bare.port_to.side);
     try std.testing.expectEqual(@as(i32, 3), bare.polyline[bare.polyline.len - 1].y - bare.polyline[bare.polyline.len - 2].y);
 
     c.end_w = .{ 0, 4 };
-    const labelled = (try bridges.route(a, &.{c}, &placements, &.{}, &.{}, &.{}, .TD, &map, .plain))[0];
+    const labelled = (try bridges.route(a, &.{c}, &placements, &.{}, &.{}, &.{}, .TD, .plain))[0];
     const last = labelled.polyline[labelled.polyline.len - 1];
     const before = labelled.polyline[labelled.polyline.len - 2];
     try std.testing.expectEqual(sketch.Dir4.west, labelled.port_to.side);

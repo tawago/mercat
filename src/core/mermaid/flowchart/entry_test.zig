@@ -116,7 +116,7 @@ fn rawId(graph: entry.sem_graph.SemGraph, id: entry.NodeId) []const u8 {
     return "?";
 }
 
-test "declared identity: a clustered self-loop is named by its declared ends, not its stitched node ids" {
+test "declared identity: a clustered self-loop keeps its declared ends' names after joining" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -142,7 +142,8 @@ test "declared identity: a clustered self-loop is named by its declared ends, no
         loops += 1;
         try std.testing.expectEqualStrings("Q", rawId(graph, declared.from));
         try std.testing.expectEqualStrings("Q", rawId(graph, declared.to));
-        try std.testing.expect(!std.mem.eql(u8, "Q", rawId(graph, e.from)));
+        try std.testing.expectEqualStrings("Q", rawId(graph, e.from));
+        try std.testing.expectEqual(e.origin, e.id);
     }
     try std.testing.expectEqual(@as(usize, 1), loops);
     for (chosen.cand.sketch.rails) |rail| for (rail.taps) |tap| {

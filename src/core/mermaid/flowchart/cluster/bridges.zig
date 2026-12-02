@@ -1,7 +1,6 @@
 const std = @import("std");
 const prim = @import("prim");
 const sketch = @import("../sketch.zig");
-const sg = @import("../sem_graph.zig");
 const clearance = @import("bridge_clearance.zig");
 const scene = @import("bridge_scene.zig");
 const corridors = @import("corridors.zig");
@@ -23,11 +22,10 @@ pub fn route(
     rails: []const sketch.Rail,
     edge_paths: []const sketch.EdgePath,
     dir: sketch.Direction,
-    orig_to_merged: []const sketch.NodeId,
     build: prim.BridgeBuild,
 ) error{OutOfMemory}![]sketch.EdgePath {
     const obstacles = try sceneObstacles(arena, rails, edge_paths);
-    const pends = try collect(arena, crossings, placements, clusters, dir, orig_to_merged);
+    const pends = try collect(arena, crossings, placements, clusters, dir);
     for (pends) |*p| p.resetJog();
     try requests.assignJogs(arena, pends, clusters, obstacles);
     try disciplineFaces(arena, pends, placements, clusters);
@@ -64,14 +62,11 @@ fn collect(
     placements: []const sketch.NodePlacement,
     clusters: []const sketch.ClusterFrame,
     dir: sketch.Direction,
-    orig_to_merged: []const sketch.NodeId,
 ) error{OutOfMemory}![]Pending {
     var pends: std.ArrayListUnmanaged(Pending) = .empty;
     for (crossings) |c| {
-        if (c.from >= orig_to_merged.len or c.to >= orig_to_merged.len) continue;
-        const gf = orig_to_merged[c.from];
-        const gt = orig_to_merged[c.to];
-        if (gf == sg.SENTINEL or gt == sg.SENTINEL) continue;
+        const gf = c.from;
+        const gt = c.to;
         const from_p = sketch.placementById(placements, gf) orelse continue;
         const to_p = sketch.placementById(placements, gt) orelse continue;
 
@@ -337,7 +332,7 @@ fn buildOrdered(
             .label = p.cross.label,
             .kind = p.cross.kind,
             .role = .forward,
-            .origin = p.cross.origin,
+            .origin = p.cross.id,
         };
     }
     return .{ .paths = out, .dirty = try dirty.toOwnedSlice(arena) };

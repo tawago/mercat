@@ -14,18 +14,17 @@ test "a licensed cross-border fan-in with no routed geometry records not selecte
     const a = arena.allocator();
 
     const crossings = [_]bridges.Crossing{
-        .{ .id = 0, .from = 1, .to = 9, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null, .origin = 4 },
-        .{ .id = 1, .from = 2, .to = 9, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null, .origin = 5 },
-        .{ .id = 2, .from = 3, .to = 8, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null, .origin = 6 },
+        .{ .id = 4, .from = 1, .to = 9, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
+        .{ .id = 5, .from = 2, .to = 9, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
+        .{ .id = 6, .from = 3, .to = 8, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
-    const base: sketch.EdgeId = 100;
     const routed = [_]sketch.EdgePath{
-        fanInPath(100, 1, &.{}),
-        fanInPath(101, 2, &.{}),
-        .{ .id = 102, .from = 3, .to = 8, .polyline = &.{}, .port_from = .{ .node = 3, .side = .south, .offset = 1 }, .port_to = .{ .node = 8, .side = .north, .offset = 0 }, .arrow_from = .none, .arrow_to = .filled, .label = null, .kind = .solid },
+        fanInPath(4, 1, &.{}),
+        fanInPath(5, 2, &.{}),
+        .{ .id = 6, .from = 3, .to = 8, .polyline = &.{}, .port_from = .{ .node = 3, .side = .south, .offset = 1 }, .port_to = .{ .node = 8, .side = .north, .offset = 0 }, .arrow_from = .none, .arrow_to = .filled, .label = null, .kind = .solid },
     };
 
-    const bundles = try bridge_plan.plan(a, &crossings, &routed, base);
+    const bundles = try bridge_plan.plan(a, &crossings, &routed);
     try std.testing.expectEqual(@as(usize, 0), bundles.selected_bundles.len);
     try std.testing.expectEqual(@as(usize, 3), bundles.memberships.len);
     const licensed = bundles.memberships[0].target.?;
@@ -37,7 +36,7 @@ test "a licensed cross-border fan-in with no routed geometry records not selecte
 
     var mixed = crossings;
     mixed[1].arrow_to = .circle;
-    const refused = try bridge_plan.plan(a, &mixed, &routed, base);
+    const refused = try bridge_plan.plan(a, &mixed, &routed);
     try std.testing.expectEqual(@as(usize, 0), refused.selected_bundles.len);
     const disp = refused.memberships[0].target.?;
     try std.testing.expectEqual(ledger.IndependentReason.licence_refused, disp.independent.reason);
@@ -49,23 +48,22 @@ test "a licensed cross-border fan-in whose members join on one rail from the tar
     const a = arena.allocator();
 
     const crossings = [_]bridges.Crossing{
-        .{ .id = 0, .from = 1, .to = 9, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null, .origin = 4 },
-        .{ .id = 1, .from = 2, .to = 9, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null, .origin = 5 },
-        .{ .id = 2, .from = 3, .to = 9, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null, .origin = 6 },
+        .{ .id = 4, .from = 1, .to = 9, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
+        .{ .id = 5, .from = 2, .to = 9, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
+        .{ .id = 6, .from = 3, .to = 9, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
-    const base: sketch.EdgeId = 100;
     const from_west = [_]sketch.Point{ .{ .x = 2, .y = 0 }, .{ .x = 2, .y = 4 }, .{ .x = 10, .y = 4 }, .{ .x = 10, .y = 9 } };
     const straight = [_]sketch.Point{ .{ .x = 10, .y = 0 }, .{ .x = 10, .y = 9 } };
     const from_east = [_]sketch.Point{ .{ .x = 18, .y = 0 }, .{ .x = 18, .y = 4 }, .{ .x = 10, .y = 4 }, .{ .x = 10, .y = 9 } };
     const routed = [_]sketch.EdgePath{
-        fanInPath(100, 1, &from_west),
-        fanInPath(101, 2, &straight),
-        fanInPath(102, 3, &from_east),
+        fanInPath(4, 1, &from_west),
+        fanInPath(5, 2, &straight),
+        fanInPath(6, 3, &from_east),
     };
 
-    const bundles = try bridge_plan.plan(a, &crossings, &routed, base);
+    const bundles = try bridge_plan.plan(a, &crossings, &routed);
     try std.testing.expectEqual(@as(usize, 1), bundles.selected_bundles.len);
-    try std.testing.expectEqualSlices(ledger.EdgeId, &.{ 100, 101, 102 }, bundles.selected_bundles[0].members);
+    try std.testing.expectEqualSlices(ledger.EdgeId, &.{ 4, 5, 6 }, bundles.selected_bundles[0].members);
     for (bundles.memberships) |m| {
         try std.testing.expectEqual(ledger.MembershipDisposition{ .selected = 0 }, m.target.?);
         try std.testing.expect(m.source == null);
@@ -73,8 +71,8 @@ test "a licensed cross-border fan-in whose members join on one rail from the tar
 
     const retouch = [_]sketch.Point{ .{ .x = 4, .y = 0 }, .{ .x = 4, .y = 2 }, .{ .x = 2, .y = 2 }, .{ .x = 2, .y = 3 }, .{ .x = 18, .y = 3 }, .{ .x = 18, .y = 4 }, .{ .x = 10, .y = 4 }, .{ .x = 10, .y = 9 } };
     var touching = routed;
-    touching[2] = fanInPath(102, 3, &retouch);
-    const stays = try bridge_plan.plan(a, &crossings, &touching, base);
+    touching[2] = fanInPath(6, 3, &retouch);
+    const stays = try bridge_plan.plan(a, &crossings, &touching);
     try std.testing.expectEqual(@as(usize, 0), stays.selected_bundles.len);
     try std.testing.expectEqual(ledger.IndependentReason.not_selected, stays.memberships[0].target.?.independent.reason);
 }
@@ -85,13 +83,13 @@ test "a crossing the router skipped takes no membership row" {
     const a = arena.allocator();
 
     const crossings = [_]bridges.Crossing{
-        .{ .id = 0, .from = 1, .to = 9, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null, .origin = 0 },
-        .{ .id = 1, .from = 2, .to = 9, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null, .origin = 1 },
+        .{ .id = 0, .from = 1, .to = 9, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
+        .{ .id = 1, .from = 2, .to = 9, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
     const routed = [_]sketch.EdgePath{
-        .{ .id = 50, .from = 1, .to = 9, .polyline = &.{}, .port_from = .{ .node = 1, .side = .south, .offset = 1 }, .port_to = .{ .node = 9, .side = .north, .offset = 2 }, .arrow_from = .none, .arrow_to = .filled, .label = null, .kind = .solid },
+        .{ .id = 0, .from = 1, .to = 9, .polyline = &.{}, .port_from = .{ .node = 1, .side = .south, .offset = 1 }, .port_to = .{ .node = 9, .side = .north, .offset = 2 }, .arrow_from = .none, .arrow_to = .filled, .label = null, .kind = .solid },
     };
-    const bundles = try bridge_plan.plan(a, &crossings, &routed, 50);
+    const bundles = try bridge_plan.plan(a, &crossings, &routed);
     try std.testing.expectEqual(@as(usize, 1), bundles.memberships.len);
-    try std.testing.expectEqual(@as(ledger.EdgeId, 50), bundles.memberships[0].edge);
+    try std.testing.expectEqual(@as(ledger.EdgeId, 0), bundles.memberships[0].edge);
 }

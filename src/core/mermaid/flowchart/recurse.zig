@@ -31,8 +31,7 @@ pub fn layoutClustered(
         var flat_opts = opts;
         flat_opts.departures = try departingNodes(arena, inherited.departures, null);
         flat_opts.crossing_ends = try crossingEnds(arena, inherited, null);
-        const s = try coords.layout(arena, sr.pieces[0].graph, flat_opts);
-        return .{ .sketch = s, .input_of = try identityMap(arena, s.nodes) };
+        return .{ .sketch = try coords.layout(arena, sr.pieces[0].graph, flat_opts) };
     }
     var outer_opts = opts;
     outer_opts.part_of_flat_plan = flatPlan(opts);
@@ -84,7 +83,7 @@ pub fn stitchOuter(
     var outer_opts = opts;
     outer_opts.fixed_sizes = fixed;
     const outer = try coords.layout(arena, sr.pieces[0].graph, outer_opts);
-    children[0] = .{ .sketch = outer, .input_of = &.{} };
+    children[0] = .{ .sketch = outer };
     const authored_cluster_run = if (opts.bundle_permits) |p| !p.isFlat() else false;
     return cluster_stitch.stitch(arena, sr, outer, children, opts.spacing_scale, authored_cluster_run, opts.bridge_build);
 }
@@ -151,17 +150,6 @@ fn appendEnd(arena: std.mem.Allocator, out: *std.ArrayListUnmanaged(coords.Cross
     var end = at;
     end.extra = if (end_w == 0) 0 else if (upright) end_w + 2 else 1;
     if (part == null or part.?.holds(at.node)) try out.append(arena, end);
-}
-
-fn identityMap(arena: std.mem.Allocator, nodes: []const sketch.NodePlacement) RecurseError![]sketch.NodeId {
-    var max: sketch.NodeId = 0;
-    for (nodes) |n| {
-        if (n.id > max) max = n.id;
-    }
-    const len: usize = if (nodes.len == 0) 0 else @as(usize, max) + 1;
-    const m = try arena.alloc(sketch.NodeId, len);
-    for (m, 0..) |*slot, i| slot.* = @intCast(i);
-    return m;
 }
 
 test {

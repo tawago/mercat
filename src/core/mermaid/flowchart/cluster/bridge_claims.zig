@@ -10,45 +10,53 @@ const Final = @import("final_scene.zig").Final;
 pub fn rebuild(
     arena: std.mem.Allocator,
     fin: Final,
-    transported: []const rail_star.RailClaim,
+    transported: stitch_rails.Transported,
 ) error{OutOfMemory}![]const rail_star.RailClaim {
     var out: std.ArrayListUnmanaged(rail_star.RailClaim) = .empty;
-    for (transported) |claim| {
-        var groups: std.ArrayListUnmanaged(Group) = .empty;
-        var pending: std.ArrayListUnmanaged(Pending) = .empty;
-        for (claim.members) |source| {
-            if (source.edge >= fin.outer_base and source.edge < fin.bridge_base) {
-                const old_edge = source.edge - fin.outer_base;
-                const images = try bridge_bundle_sets.finalImages(arena, fin, old_edge);
-                if (images.len == 0) {
-                    var unresolved = source;
-                    unresolved.pivot_end = claim.polarity.pivotEnd();
-                    unresolved.sites = .{ null, null };
-                    try pending.append(arena, .{ .member = unresolved, .contributor = old_edge });
-                    continue;
-                }
-                for (images) |image| {
-                    const member = stitch_rails.finalMember(fin, image.edge, claim.polarity.pivotEnd()) orelse continue;
-                    try addCandidate(arena, &groups, member, old_edge);
-                }
-            } else {
-                const member = stitch_rails.finalMember(fin, source.edge, claim.polarity.pivotEnd()) orelse source;
-                try addCandidate(arena, &groups, member, source.edge);
-            }
-        }
-
-        for (pending.items) |item| try addPending(arena, &groups, item);
-
-        std.mem.sort(Group, groups.items, {}, groupLess);
-        for (groups.items) |*group| {
-            if (group.members.items.len < 2 or group.contributors.items.len < 2) continue;
-            try appendClaim(arena, &out, claim.polarity, group.members.items);
-        }
-    }
-
+    for (transported.children) |claim| try rebuildOne(arena, &out, fin, claim, false);
+    for (transported.outer) |claim| try rebuildOne(arena, &out, fin, claim, true);
     try appendNative(arena, &out, fin);
     for (out.items, 1..) |*claim, id| claim.id = @intCast(id);
     return out.toOwnedSlice(arena);
+}
+
+/// `outer`: the claim is the outer part's, so its members are read through `finalImages`.
+fn rebuildOne(
+    arena: std.mem.Allocator,
+    out: *std.ArrayListUnmanaged(rail_star.RailClaim),
+    fin: Final,
+    claim: rail_star.RailClaim,
+    outer: bool,
+) error{OutOfMemory}!void {
+    var groups: std.ArrayListUnmanaged(Group) = .empty;
+    var pending: std.ArrayListUnmanaged(Pending) = .empty;
+    for (claim.members) |source| {
+        if (!outer) {
+            const member = stitch_rails.finalMember(fin, source.edge, claim.polarity.pivotEnd()) orelse source;
+            try addCandidate(arena, &groups, member, source.edge);
+            continue;
+        }
+        const images = try bridge_bundle_sets.finalImages(arena, fin, source.edge);
+        if (images.len == 0) {
+            var unresolved = source;
+            unresolved.pivot_end = claim.polarity.pivotEnd();
+            unresolved.sites = .{ null, null };
+            try pending.append(arena, .{ .member = unresolved, .contributor = source.edge });
+            continue;
+        }
+        for (images) |image| {
+            const member = stitch_rails.finalMember(fin, image.edge, claim.polarity.pivotEnd()) orelse continue;
+            try addCandidate(arena, &groups, member, source.edge);
+        }
+    }
+
+    for (pending.items) |item| try addPending(arena, &groups, item);
+
+    std.mem.sort(Group, groups.items, fin, groupLess);
+    for (groups.items) |*group| {
+        if (group.members.items.len < 2 or group.contributors.items.len < 2) continue;
+        try appendClaim(arena, out, claim.polarity, group.members.items);
+    }
 }
 
 const Group = struct {
@@ -186,7 +194,7 @@ fn appendNative(
         }
     }
 
-    std.mem.sort(NativeKey, groups.items, {}, nativeLess);
+    std.mem.sort(NativeKey, groups.items, fin, nativeLess);
     for (groups.items) |*group| {
         if (group.members.items.len < 2) continue;
         const candidate: rail_star.RailClaim = .{
@@ -247,10 +255,10 @@ fn hasEdge(edges: []const sketch.EdgeId, edge: sketch.EdgeId) bool {
     return false;
 }
 
-fn groupLess(_: void, a: Group, b: Group) bool {
+fn groupLess(fin: Final, a: Group, b: Group) bool {
     if (a.pivot == null) return b.pivot != null;
     if (b.pivot == null) return false;
-    if (a.pivot.? != b.pivot.?) return a.pivot.? < b.pivot.?;
+    if (a.pivot.? != b.pivot.?) return fin.placeOf(a.pivot.?) < fin.placeOf(b.pivot.?);
     if (a.pi == null) return b.pi != null;
     if (b.pi == null) return false;
     if (a.pi.?.side != b.pi.?.side) return @intFromEnum(a.pi.?.side) < @intFromEnum(b.pi.?.side);
@@ -259,9 +267,9 @@ fn groupLess(_: void, a: Group, b: Group) bool {
     return @intFromEnum(a.arrow) < @intFromEnum(b.arrow);
 }
 
-fn nativeLess(_: void, a: NativeKey, b: NativeKey) bool {
+fn nativeLess(fin: Final, a: NativeKey, b: NativeKey) bool {
     if (a.polarity != b.polarity) return @intFromEnum(a.polarity) < @intFromEnum(b.polarity);
-    if (a.pivot != b.pivot) return a.pivot < b.pivot;
+    if (a.pivot != b.pivot) return fin.placeOf(a.pivot) < fin.placeOf(b.pivot);
     if (a.site.side != b.site.side) return @intFromEnum(a.site.side) < @intFromEnum(b.site.side);
     if (a.site.offset != b.site.offset) return a.site.offset < b.site.offset;
     if (a.kind != b.kind) return @intFromEnum(a.kind) < @intFromEnum(b.kind);

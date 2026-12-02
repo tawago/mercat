@@ -46,22 +46,19 @@ pub fn entryArrivalInset(
     super: split_mod.SuperNode,
     scale: u32,
     child_sketch: sketch.Sketch,
-    child_input_of: []const sketch.NodeId,
 ) EntryInset {
     var out: EntryInset = .{};
     if (super.synthetic) return out;
     const pad: Pad = .{ .x = prim.framePadX(scale), .y = prim.framePadY(scale) };
-    const piece: Piece = .{ .sketch = child_sketch, .input_of = child_input_of };
     for (child_sketch.nodes) |cp| {
         if (cp.cluster_id != null) continue;
-        const pid = piece.id(cp);
         for (arrivals) |a| {
-            if (a.to != pid) continue;
+            if (a.to != cp.id) continue;
             const leg: Leg = .{ .side = a.side, .label_w = a.label_w, .head = a.head, .base = @intFromBool(a.head), .end_w = a.end_w };
             raiseFor(&out, child_sketch, cp.rect, leg, pad);
         }
         for (departures) |d| {
-            if (d.from != pid) continue;
+            if (d.from != cp.id) continue;
             const leg: Leg = .{ .side = d.side, .label_w = d.label_w, .head = d.tail, .base = 0, .end_w = d.end_w };
             raiseFor(&out, child_sketch, cp.rect, leg, pad);
         }
@@ -104,15 +101,6 @@ fn raiseForEndLabel(out: *EntryInset, s: sketch.Sketch, rect: sketch.Rect, leg: 
         .east, .west => out.raise(leg.side, (mark + leg.end_w + 1) -| (pad.x - 1)),
     }
 }
-
-const Piece = struct {
-    sketch: sketch.Sketch,
-    input_of: []const sketch.NodeId,
-
-    fn id(self: Piece, p: sketch.NodePlacement) sg.NodeId {
-        return split_mod.idAt(self.input_of, p.id);
-    }
-};
 
 fn isEntryLayer(s: sketch.Sketch, rect: sketch.Rect, side: EntrySide) bool {
     for (s.nodes) |n| {

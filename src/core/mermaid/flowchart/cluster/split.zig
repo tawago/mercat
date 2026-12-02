@@ -57,8 +57,6 @@ pub const SplitResult = struct {
     crossings: []const Crossing,
     arrivals: []const Arrival,
     departures: []const Departure,
-    /// One past the largest node name of the cut graph.
-    orig_node_count: usize,
     /// The cut graph's end labels.
     end_labels: []const prim.EndLabels = &.{},
 
@@ -117,7 +115,7 @@ pub fn giveRoom(arena: std.mem.Allocator, graph: sg.SemGraph, sr: SplitResult, i
 fn identity(arena: std.mem.Allocator, graph: sg.SemGraph, inherited: Inherited) error{OutOfMemory}!SplitResult {
     const pieces = try arena.alloc(Piece, 1);
     pieces[0] = .{ .graph = graph, .cluster_id = null, .index = .{} };
-    return .{ .pieces = pieces, .supers = &.{}, .crossings = &.{}, .arrivals = inherited.arrivals, .departures = inherited.departures, .orig_node_count = part_index.nameSpan(graph.nodes) };
+    return .{ .pieces = pieces, .supers = &.{}, .crossings = &.{}, .arrivals = inherited.arrivals, .departures = inherited.departures };
 }
 
 fn cuttable(graph: sg.SemGraph) bool {
@@ -190,7 +188,6 @@ fn cut(arena: std.mem.Allocator, graph: sg.SemGraph, inherited: Inherited) error
         .crossings = ob.crossings,
         .arrivals = legs.arrivals,
         .departures = legs.departures,
-        .orig_node_count = part_index.nameSpan(graph.nodes),
         .end_labels = graph.end_labels,
     };
 }
@@ -367,7 +364,6 @@ fn buildOuter(arena: std.mem.Allocator, graph: sg.SemGraph, tops: []const usize,
                 .arrow_from = e.arrow_from,
                 .arrow_to = e.arrow_to,
                 .label = e.label,
-                .origin = e.declaredId(),
                 .private = e.share_key == null,
                 .share_key = e.share_key,
                 .end_w = endWidths(graph, e),
@@ -469,9 +465,4 @@ fn outerRepr(graph: sg.SemGraph, supers: []const SuperNode, id: sg.NodeId) sg.No
         }
     }
     return id;
-}
-
-pub fn idAt(map: []const sketch.NodeId, i: sketch.NodeId) sketch.NodeId {
-    if (i == sg.SENTINEL or i >= map.len) return sg.SENTINEL;
-    return map[i];
 }

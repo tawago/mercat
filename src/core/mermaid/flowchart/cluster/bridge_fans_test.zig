@@ -4,7 +4,7 @@ const bridge_fans = @import("bridge_fans.zig");
 const types = @import("bridge_types.zig");
 
 fn crossing(id: u32, from: u32, to: u32, kind: sketch.EdgeKind) types.Crossing {
-    return .{ .id = id, .from = from, .to = to, .kind = kind, .arrow_from = .none, .arrow_to = .filled, .label = null, .origin = id + 10 };
+    return .{ .id = id, .from = from, .to = to, .kind = kind, .arrow_from = .none, .arrow_to = .filled, .label = null };
 }
 
 test "groups are the pivot's crossings in input order, two or more, without self-loops or invisible ones" {

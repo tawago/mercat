@@ -42,7 +42,7 @@ pub fn licensed(
     for (members, rows) |mi, *row| {
         const c = crossings[mi];
         row.* = .{
-            .edge = if (c.origin == sg.SENTINEL) c.id else c.origin,
+            .edge = c.id,
             .endpoints = .{ c.from, c.to },
             .arrows = .{ c.arrow_from, c.arrow_to },
             .stands_for = .arrow_free,

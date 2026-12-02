@@ -1,27 +1,24 @@
 const std = @import("std");
-const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");
 const rail_star = @import("../base/rail_star.zig");
 const bundle_mod = @import("../base/bundle.zig");
-const split_mod = @import("split.zig");
 const edge_ends = @import("edge_ends.zig");
 const Final = @import("final_scene.zig").Final;
 
-pub fn finalImages(arena: std.mem.Allocator, fin: Final, old_edge: sketch.EdgeId) error{OutOfMemory}![]const edge_ends.Ends {
-    const placement = edge_ends.find(fin.outer.edges, fin.outer.rails, old_edge) orelse return &.{};
+/// The joined drawing's ink for the outer part's edge `edge`: the edge itself, or the lines of
+/// the edges a pre-stitching edge stands for.
+pub fn finalImages(arena: std.mem.Allocator, fin: Final, edge: sketch.EdgeId) error{OutOfMemory}![]const edge_ends.Ends {
+    const placement = edge_ends.find(fin.outer.edges, fin.outer.rails, edge) orelse return &.{};
     if (!fin.sr.isSuper(placement.from) and !fin.sr.isSuper(placement.to)) {
-        const id = fin.outer_base + old_edge;
-        const image = edge_ends.find(fin.paths, fin.rails, id) orelse return &.{};
+        const image = edge_ends.find(fin.paths, fin.rails, edge) orelse return &.{};
         return arena.dupe(edge_ends.Ends, &.{image});
     }
 
+    const stand_in = fin.sr.pieces[0].graph.edgeById(edge) orelse return &.{};
     var out: std.ArrayListUnmanaged(edge_ends.Ends) = .empty;
-    for (fin.sr.crossings) |crossing| {
-        if (outerReprOf(fin.sr, crossing.from) != placement.from or
-            outerReprOf(fin.sr, crossing.to) != placement.to) continue;
-        const id = fin.bridge_base + crossing.id;
-        const path = sketch.pathById(fin.bridges, id) orelse continue;
-        if (!hasImage(out.items, id)) try out.append(arena, edge_ends.ofPath(path));
+    for (stand_in.stands_for_edges) |member| {
+        const path = sketch.pathById(fin.bridges, member) orelse continue;
+        if (!hasImage(out.items, member)) try out.append(arena, edge_ends.ofPath(path));
     }
     std.mem.sort(edge_ends.Ends, out.items, {}, imageLess);
     return out.toOwnedSlice(arena);
@@ -49,7 +46,7 @@ pub fn rebuildOuterSets(arena: std.mem.Allocator, fin: Final) error{OutOfMemory}
             }
         }
 
-        std.mem.sort(Group, groups.items, {}, groupLess);
+        std.mem.sort(Group, groups.items, fin, groupLess);
         for (groups.items) |*group| {
             if (group.members.items.len < 2 or group.contributors.items.len < 2) continue;
             std.mem.sort(sketch.EdgeId, group.members.items, {}, std.sort.asc(sketch.EdgeId));
@@ -121,13 +118,6 @@ fn polarityOf(outer: sketch.Sketch, set: bundle_mod.Bundle) ?rail_star.RailPolar
     return if (common_source) .out else .in;
 }
 
-fn outerReprOf(sr: split_mod.SplitResult, original: sg.NodeId) sketch.NodeId {
-    for (sr.supers) |super| {
-        if (sr.pieces[super.child_piece].index.holds(original)) return super.outer_node;
-    }
-    return if (sr.pieces[0].index.holds(original)) original else sg.SENTINEL;
-}
-
 fn contains(items: []const sketch.EdgeId, id: sketch.EdgeId) bool {
     return std.mem.indexOfScalar(sketch.EdgeId, items, id) != null;
 }
@@ -153,8 +143,8 @@ fn imageLess(_: void, a: edge_ends.Ends, b: edge_ends.Ends) bool {
     return a.edge < b.edge;
 }
 
-fn groupLess(_: void, a: Group, b: Group) bool {
-    if (a.pivot != b.pivot) return a.pivot < b.pivot;
+fn groupLess(fin: Final, a: Group, b: Group) bool {
+    if (a.pivot != b.pivot) return fin.placeOf(a.pivot) < fin.placeOf(b.pivot);
     if (a.kind != b.kind) return @intFromEnum(a.kind) < @intFromEnum(b.kind);
     return @intFromEnum(a.arrow) < @intFromEnum(b.arrow);
 }

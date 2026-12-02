@@ -15,11 +15,10 @@ test "vertical stacked bridge routes straight when x-aligned" {
         .{ .id = 0, .rect = .{ .x = 10, .y = 0, .w = 6, .h = 3 }, .shape = .rect, .lines = &.{"A"}, .cluster_id = null },
         .{ .id = 1, .rect = .{ .x = 10, .y = 10, .w = 6, .h = 3 }, .shape = .rect, .lines = &.{"B"}, .cluster_id = null },
     };
-    const orig_to_merged = [_]sketch.NodeId{ 0, 1 };
     const crossings = [_]Crossing{
         .{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
-    const edges = try bridges.route(a, &crossings, &placements, &.{}, &.{}, &.{}, .TD, &orig_to_merged, .plain);
+    const edges = try bridges.route(a, &crossings, &placements, &.{}, &.{}, &.{}, .TD, .plain);
     try std.testing.expectEqual(@as(usize, 1), edges.len);
     try std.testing.expectEqual(@as(usize, 2), edges[0].polyline.len);
     try std.testing.expectEqual(@as(i32, 13), edges[0].polyline[0].x);
@@ -37,11 +36,10 @@ test "vertical bridge jogs when x-misaligned, final segment vertical" {
         .{ .id = 0, .rect = .{ .x = 0, .y = 0, .w = 6, .h = 3 }, .shape = .rect, .lines = &.{"A"}, .cluster_id = null },
         .{ .id = 1, .rect = .{ .x = 8, .y = 20, .w = 6, .h = 3 }, .shape = .rect, .lines = &.{"B"}, .cluster_id = null },
     };
-    const orig_to_merged = [_]sketch.NodeId{ 0, 1 };
     const crossings = [_]Crossing{
         .{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
-    const edges = try bridges.route(a, &crossings, &placements, &.{}, &.{}, &.{}, .TD, &orig_to_merged, .plain);
+    const edges = try bridges.route(a, &crossings, &placements, &.{}, &.{}, &.{}, .TD, .plain);
     const poly = edges[0].polyline;
     try std.testing.expectEqual(@as(usize, 4), poly.len);
     try std.testing.expectEqual(@as(i32, 18), poly[1].y);
@@ -63,11 +61,10 @@ test "jog landing on a drawn frame border row is displaced outside it" {
         .{ .id = 9, .rect = .{ .x = 20, .y = 8, .w = 6, .h = 3 }, .parent_id = 7, .label = "", .depth = 1, .synthetic = true },
         .{ .id = 7, .rect = .{ .x = 18, .y = 6, .w = 12, .h = 7 }, .parent_id = null, .label = "Real", .depth = 0 },
     };
-    const orig_to_merged = [_]sketch.NodeId{ 0, 1 };
     const crossings = [_]Crossing{
         .{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
-    const edges = try bridges.route(a, &crossings, &placements, &clusters, &.{}, &.{}, .TD, &orig_to_merged, .plain);
+    const edges = try bridges.route(a, &crossings, &placements, &clusters, &.{}, &.{}, .TD, .plain);
     const poly = edges[0].polyline;
     try std.testing.expectEqual(@as(usize, 4), poly.len);
     try std.testing.expectEqual(@as(i32, 5), poly[1].y);
@@ -89,12 +86,11 @@ test "two same-side bridges with overlapping spans get distinct lines" {
     const clusters = [_]sketch.ClusterFrame{
         .{ .id = 7, .rect = .{ .x = 6, .y = 8, .w = 24, .h = 7 }, .parent_id = null, .label = "Real", .depth = 0 },
     };
-    const orig_to_merged = [_]sketch.NodeId{ 0, 1, 2, 3 };
     const crossings = [_]Crossing{
         .{ .id = 0, .from = 0, .to = 3, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
         .{ .id = 1, .from = 1, .to = 2, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
-    const edges = try bridges.route(a, &crossings, &placements, &clusters, &.{}, &.{}, .TD, &orig_to_merged, .plain);
+    const edges = try bridges.route(a, &crossings, &placements, &clusters, &.{}, &.{}, .TD, .plain);
     try std.testing.expectEqual(@as(usize, 2), edges.len);
     const jog0 = edges[0].polyline[1].y;
     const jog1 = edges[1].polyline[1].y;
@@ -117,13 +113,12 @@ test "bridges sharing one target port share a single rail" {
     const clusters = [_]sketch.ClusterFrame{
         .{ .id = 7, .rect = .{ .x = 6, .y = 8, .w = 24, .h = 7 }, .parent_id = null, .label = "Real", .depth = 0 },
     };
-    const orig_to_merged = [_]sketch.NodeId{ 0, 1, 2, 3 };
     const crossings = [_]Crossing{
         .{ .id = 0, .from = 0, .to = 3, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
         .{ .id = 1, .from = 1, .to = 3, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
         .{ .id = 2, .from = 2, .to = 3, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
-    const edges = try bridges.route(a, &crossings, &placements, &clusters, &.{}, &.{}, .TD, &orig_to_merged, .plain);
+    const edges = try bridges.route(a, &crossings, &placements, &clusters, &.{}, &.{}, .TD, .plain);
     try std.testing.expectEqual(@as(usize, 3), edges.len);
     try std.testing.expectEqual(@as(usize, 4), edges[0].polyline.len);
     try std.testing.expectEqual(@as(usize, 2), edges[1].polyline.len);
@@ -147,13 +142,12 @@ test "a bridge sharing a start with one peer and an end with another keys its re
     const clusters = [_]sketch.ClusterFrame{
         .{ .id = 7, .rect = .{ .x = 6, .y = 8, .w = 32, .h = 7 }, .parent_id = null, .label = "Real", .depth = 0 },
     };
-    const orig_to_merged = [_]sketch.NodeId{ 0, 1, 2, 3 };
     const crossings = [_]Crossing{
         .{ .id = 0, .from = 0, .to = 2, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
         .{ .id = 1, .from = 1, .to = 2, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
         .{ .id = 2, .from = 1, .to = 3, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
-    const edges = try bridges.route(a, &crossings, &placements, &clusters, &.{}, &.{}, .TD, &orig_to_merged, .plain);
+    const edges = try bridges.route(a, &crossings, &placements, &clusters, &.{}, &.{}, .TD, .plain);
     try std.testing.expectEqual(@as(usize, 3), edges.len);
     try std.testing.expectEqual(edges[1].polyline[1].y, edges[2].polyline[1].y);
     try std.testing.expect(edges[0].polyline[1].y != edges[1].polyline[1].y);
@@ -184,12 +178,11 @@ test "assignJogs: shared-request merge across different cluster depths picks the
         .{ .id = 7, .rect = .{ .x = 6, .y = 20, .w = 24, .h = 10 }, .parent_id = null, .label = "Real", .depth = 0 },
         .{ .id = 8, .rect = .{ .x = 20, .y = 22, .w = 8, .h = 6 }, .parent_id = 7, .label = "", .depth = 1, .synthetic = true },
     };
-    const orig_to_merged = [_]sketch.NodeId{ 0, 1, 2 };
     const crossings = [_]Crossing{
         .{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
         .{ .id = 1, .from = 0, .to = 2, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
-    const edges = try bridges.route(a, &crossings, &placements, &clusters, &.{}, &.{}, .TD, &orig_to_merged, .plain);
+    const edges = try bridges.route(a, &crossings, &placements, &clusters, &.{}, &.{}, .TD, .plain);
     try std.testing.expectEqual(@as(usize, 2), edges.len);
     try std.testing.expectEqual(@as(i32, 21), edges[0].polyline[1].y);
     try std.testing.expectEqual(@as(i32, 21), edges[1].polyline[1].y);
@@ -205,11 +198,10 @@ test "verticalCorridor: the source-side jog row (one past the source) is collisi
         .{ .id = 3, .rect = .{ .x = 10, .y = 5, .w = 10, .h = 3 }, .shape = .rect, .lines = &.{"child"}, .cluster_id = null },
         .{ .id = 1, .rect = .{ .x = 40, .y = 20, .w = 6, .h = 3 }, .shape = .rect, .lines = &.{"B"}, .cluster_id = null },
     };
-    const orig_to_merged = [_]sketch.NodeId{ 0, 1 };
     const crossings = [_]Crossing{
         .{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
-    const edges = try bridges.route(a, &crossings, &placements, &.{}, &.{}, &.{}, .TD, &orig_to_merged, .plain);
+    const edges = try bridges.route(a, &crossings, &placements, &.{}, &.{}, &.{}, .TD, .plain);
     const poly = edges[0].polyline;
 
     try std.testing.expectEqual(@as(usize, 5), poly.len);
@@ -232,11 +224,10 @@ test "a vertical corridor's descent column never lands on a drawn frame border" 
     const frames = [_]sketch.ClusterFrame{
         .{ .id = 7, .rect = .{ .x = 0, .y = 4, .w = 10, .h = 12 }, .parent_id = null, .label = "S", .depth = 0 },
     };
-    const orig_to_merged = [_]sketch.NodeId{ 0, 1 };
     const crossings = [_]Crossing{
         .{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
-    const edges = try bridges.route(a, &crossings, &placements, &frames, &.{}, &.{}, .TD, &orig_to_merged, .plain);
+    const edges = try bridges.route(a, &crossings, &placements, &frames, &.{}, &.{}, .TD, .plain);
     const poly = edges[0].polyline;
     try std.testing.expectEqual(@as(usize, 6), poly.len);
 
@@ -263,12 +254,11 @@ test "a re-routed corridor raises no crossing demand on the frame it leaves" {
     const frames = [_]sketch.ClusterFrame{
         .{ .id = 1, .rect = .{ .x = 2, .y = 0, .w = 12, .h = 13 }, .parent_id = null, .label = "S", .depth = 0 },
     };
-    const orig_to_merged = [_]sketch.NodeId{ 0, 1, 2, 3 };
     const crossings = [_]Crossing{
         .{ .id = 0, .from = 0, .to = 2, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
         .{ .id = 1, .from = 1, .to = 3, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
-    const edges = try bridges.route(a, &crossings, &placements, &frames, &.{}, &.{}, .TD, &orig_to_merged, .plain);
+    const edges = try bridges.route(a, &crossings, &placements, &frames, &.{}, &.{}, .TD, .plain);
     try std.testing.expectEqual(@as(usize, 2), edges.len);
 
     try std.testing.expect(edges[0].polyline.len > 4);
@@ -332,7 +322,6 @@ test "a licensed shared-source or shared-target fan moves its whole rail off a s
         .label = null,
         .kind = .solid,
     }};
-    const orig_to_merged = [_]sketch.NodeId{ 0, 1, 2, 3 };
     for ([_]bool{ false, true }) |fan_in| {
         const pivot_y: i32 = if (fan_in) 20 else 0;
         const leaf_y: i32 = if (fan_in) 0 else 20;
@@ -351,11 +340,11 @@ test "a licensed shared-source or shared-target fan moves its whole rail off a s
         };
         if (fan_in) {
             // Without rails both jogs sit on the static run's row, so it is in the way.
-            const plain = try bridges.route(a, &crossings, &placements, &.{}, &.{}, &statics, .TD, &orig_to_merged, .plain);
+            const plain = try bridges.route(a, &crossings, &placements, &.{}, &.{}, &statics, .TD, .plain);
             try std.testing.expectEqual(@as(i32, 18), plain[0].polyline[1].y);
             try std.testing.expectEqual(@as(i32, 18), plain[1].polyline[1].y);
         }
-        const edges = try bridges.route(a, &crossings, &placements, &.{}, &.{}, &statics, .TD, &orig_to_merged, .railed);
+        const edges = try bridges.route(a, &crossings, &placements, &.{}, &.{}, &statics, .TD, .railed);
         try std.testing.expectEqual(@as(usize, 2), edges.len);
         try std.testing.expectEqual(@as(usize, 4), edges[0].polyline.len);
         const shared: usize = if (fan_in) 3 else 0;

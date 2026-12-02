@@ -278,7 +278,7 @@ test "stitch re-clamps a surviving rail's crossbar past a dropped super-node tap
     var outer_opts = opts;
     outer_opts.fixed_sizes = fixed;
     const outer = try coords.layout(a, sr.pieces[0].graph, outer_opts);
-    children[0] = .{ .sketch = outer, .input_of = &.{} };
+    children[0] = .{ .sketch = outer };
 
     try std.testing.expectEqual(@as(usize, 1), outer.rails.len);
     try std.testing.expectEqual(@as(usize, 3), outer.rails[0].taps.len);
@@ -403,6 +403,55 @@ test "stitched clusters share one edge-id space, siblings and two levels deep" {
     var nested_owners = try assertUniqueEdgeIds(a, ns);
     defer nested_owners.deinit();
     try std.testing.expect(nested_owners.count() >= nested.edges.len);
+}
+
+test "a nested crossing keeps one name at every level" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    const nodes = [_]sem_graph.Node{
+        .{ .id = 0, .raw_id = "Top", .label = "Top", .shape = .rect, .classes = &.{}, .cluster = null },
+        .{ .id = 1, .raw_id = "x", .label = "x", .shape = .rect, .classes = &.{}, .cluster = 100 },
+        .{ .id = 2, .raw_id = "a", .label = "a", .shape = .rect, .classes = &.{}, .cluster = 200 },
+        .{ .id = 3, .raw_id = "b", .label = "b", .shape = .rect, .classes = &.{}, .cluster = 200 },
+    };
+    const edges = [_]sem_graph.Edge{
+        .{ .id = 0, .from = 1, .to = 2, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
+        .{ .id = 1, .from = 0, .to = 3, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
+        .{ .id = 2, .from = 2, .to = 3, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
+        .{ .id = 3, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
+    };
+    const outer_members = [_]sem_graph.NodeId{1};
+    const inner_members = [_]sem_graph.NodeId{ 2, 3 };
+    const subs = [_]sem_graph.ClusterId{200};
+    const clusters = [_]sem_graph.Cluster{
+        .{ .id = 100, .raw_id = "S", .label = "S", .parent = null, .members = &outer_members, .sub_clusters = &subs },
+        .{ .id = 200, .raw_id = "T", .label = "T", .parent = 100, .members = &inner_members, .sub_clusters = &.{} },
+    };
+    const graph: sem_graph.SemGraph = .{
+        .direction = .TD,
+        .nodes = &nodes,
+        .edges = &edges,
+        .clusters = &clusters,
+        .classes = &.{},
+        .arena = null,
+    };
+
+    const s = try recurse.layoutPieces(a, graph, .{ .max_width = 120 });
+    try std.testing.expectEqual(nodes.len, s.nodes.len);
+    for (s.nodes) |p| try std.testing.expectEqualStrings(nodes[p.id].label, p.lines[0]);
+    var seen: [edges.len]bool = @splat(false);
+    for (s.edges) |e| {
+        try std.testing.expectEqual(e.id, e.origin);
+        try std.testing.expectEqual(edges[e.id].from, e.from);
+        try std.testing.expectEqual(edges[e.id].to, e.to);
+        seen[e.id] = true;
+    }
+    for (s.rails) |rail| for (rail.taps) |tap| {
+        seen[tap.edge] = true;
+    };
+    for (seen) |drawn| try std.testing.expect(drawn);
 }
 
 test "a nested clustered fan-in loses no RailClaim during either stitch" {
