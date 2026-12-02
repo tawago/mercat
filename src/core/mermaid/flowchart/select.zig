@@ -129,11 +129,12 @@ fn settleShared(
         const chosen = try choose(aa, g, &permits, max_width, subgraph_edges);
         const done: Settled = .{ .graph = g, .chosen = chosen };
         const one = chosen.report.crossings.crossing_edge orelse chosen.report.arrow_base.bent_edge;
-        const strays: []const ledger.EdgeId = if (one) |e| &.{e} else if (try metRail(aa, chosen.cand.sketch)) |m| m else blk: {
+        const drawn: []const ledger.EdgeId = if (one) |e| &.{e} else if (try metRail(aa, chosen.cand.sketch)) |m| m else blk: {
             const loops = try ink_faults.loopEdges(aa, chosen.report.lattice);
             if (loops.len == 0) return done;
             break :blk loops;
         };
+        const strays = try namesOf(aa, chosen.cand.sketch, drawn);
         if (rounds >= g.edges.len) return done;
         const edges = try aa.dupe(sem_graph.Edge, g.edges);
         var changed = false;
@@ -144,6 +145,29 @@ fn settleShared(
         if (!changed) return done;
         g.edges = edges;
     }
+}
+
+/// The Graph names borne by the ink drawn under `drawn`: each path's and tap's origin.
+pub fn namesOf(aa: std.mem.Allocator, s: sketch_mod.Sketch, drawn: []const ledger.EdgeId) ![]const ledger.EdgeId {
+    var out: std.ArrayListUnmanaged(ledger.EdgeId) = .empty;
+    for (drawn) |id| {
+        var found = false;
+        for (s.edges) |p| if (p.id == id) {
+            found = true;
+            try addName(aa, &out, p.origin, id);
+        };
+        for (s.rails) |rail| for (rail.taps) |t| if (t.edge == id) {
+            found = true;
+            try addName(aa, &out, t.origin, id);
+        };
+        if (!found) try addName(aa, &out, id, id);
+    }
+    return out.items;
+}
+
+fn addName(aa: std.mem.Allocator, out: *std.ArrayListUnmanaged(ledger.EdgeId), origin: ledger.EdgeId, id: ledger.EdgeId) !void {
+    const name = if (origin == std.math.maxInt(ledger.EdgeId)) id else origin;
+    if (!ledger.containsEdge(out.items, name)) try out.append(aa, name);
 }
 
 /// The members of the first rail whose ink meets an earlier rail's.

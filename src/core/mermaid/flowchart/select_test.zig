@@ -350,3 +350,43 @@ test "a crossing on the cell behind an arrowhead is priced; one cell further bac
     };
     try std.testing.expectEqual(@as(usize, 1), try select.argmin(a, &cands, .TD, .bridge));
 }
+
+test "a stray is named by the edge its ink bears, never by the number it was drawn under" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const poly = [_]sketch_mod.Point{ .{ .x = 0, .y = 0 }, .{ .x = 0, .y = 4 } };
+    const path = struct {
+        fn at(id: ledger.EdgeId, origin: ledger.EdgeId, pts: []const sketch_mod.Point) sketch_mod.EdgePath {
+            return .{
+                .id = id,
+                .from = 0,
+                .to = 1,
+                .polyline = pts,
+                .port_from = .{ .node = 0, .side = .south, .offset = 0 },
+                .port_to = .{ .node = 1, .side = .north, .offset = 0 },
+                .arrow_from = .none,
+                .arrow_to = .filled,
+                .label = null,
+                .kind = .solid,
+                .origin = origin,
+            };
+        }
+    };
+    const edges = [_]sketch_mod.EdgePath{ path.at(9, 3, &poly), path.at(5, std.math.maxInt(ledger.EdgeId), &poly) };
+    const taps = [_]sketch_mod.Tap{.{ .edge = 8, .node = 2, .at = .{ .x = 2, .y = 2 }, .landing = .{ .x = 2, .y = 4 }, .origin = 4 }};
+    const stem = [_]sketch_mod.Point{ .{ .x = 0, .y = 0 }, .{ .x = 0, .y = 2 } };
+    const rails = [_]sketch_mod.Rail{.{ .pivot = 0, .stem = &stem, .crossbar = .{ .{ .x = 0, .y = 2 }, .{ .x = 2, .y = 2 } }, .taps = &taps, .kind = .solid }};
+    const s: sketch_mod.Sketch = .{
+        .bbox = .{ .x = 0, .y = 0, .w = 3, .h = 5 },
+        .direction = .TD,
+        .nodes = &.{},
+        .clusters = &.{},
+        .edges = &edges,
+        .rails = &rails,
+        .diagnostics = &.{},
+        .budget = .{ .max_width = 80, .rung = 0 },
+    };
+    const names = try select.namesOf(a, s, &.{ 9, 8, 5, 9 });
+    try std.testing.expectEqualSlices(ledger.EdgeId, &.{ 3, 4, 5 }, names);
+}

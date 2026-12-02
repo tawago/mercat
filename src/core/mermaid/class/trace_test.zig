@@ -299,3 +299,34 @@ test "a short width gives up the room of the widest multiplicities first, not ev
     try std.testing.expectEqual(.LR, s.chosen.cand.sketch.direction);
     try std.testing.expectEqualStrings("mermaid: end label \"0..5\" at Gamma on edge 1 (Beta -> Gamma) has no room and is not drawn\n", try omissions(a, s));
 }
+
+test "un-keying a stray inside a drawing with a namespace drops the key of the relation whose ink strayed" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const source =
+        \\classDiagram
+        \\  direction LR
+        \\  namespace N {
+        \\    class C3
+        \\    class C6
+        \\  }
+        \\  C1 ..|> C3
+        \\  C1 ..|> C6
+        \\  C1 ..|> C2
+        \\  C1 ..|> C0
+        \\  C2 --|> C5
+        \\  C2 --|> C7
+        \\  C2 "1" --|> "*" C6
+        \\  C2 --|> C4
+    ;
+    const g = try graph.build(a, &try parse.parse(a, source));
+    const s = try settled(a, source, 90);
+    try std.testing.expect(s.graph.clusters.len == 1);
+    var unkeyed: std.ArrayListUnmanaged(u32) = .empty;
+    for (g.edges, s.graph.edges) |before, after| if (before.share_key != null and after.share_key == null) try unkeyed.append(a, after.id);
+    try std.testing.expectEqualSlices(u32, &.{2}, unkeyed.items);
+    const e = s.graph.edgeById(2).?;
+    const ends = [_][]const u8{ s.graph.nodeById(e.from).?.raw_id, s.graph.nodeById(e.to).?.raw_id };
+    try std.testing.expect(std.mem.eql(u8, ends[0], "C1") and std.mem.eql(u8, ends[1], "C2") or std.mem.eql(u8, ends[0], "C2") and std.mem.eql(u8, ends[1], "C1"));
+}
