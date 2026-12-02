@@ -85,7 +85,7 @@ test "a ladder walked in order keeps every earlier step and switches between top
     try std.testing.expectEqual(@as(usize, 5), scored.len);
     try std.testing.expectEqual(sem_graph.Direction.BT, scored[@intFromEnum(Rung.switch_direction)].sketch.direction);
 
-    g.degradation = .in_order;
+    g.degradation.walk = .in_order;
     const steps = try budget.enumerate(a, g, testBundlePermits(), 12);
     try std.testing.expectEqual(@as(usize, 6), steps.len);
     const want = [_]struct { Rung, sem_graph.Direction }{

@@ -347,7 +347,7 @@ test "rail preparation keeps one share key, and an edge without one never joins"
     for (&edges, [_]?u8{ 1, 2, 2, null }) |*e, k| e.share_key = k;
     var g = graph(&edges);
     g.nodes = &local_nodes;
-    g.ink_sharing = .keyed;
+    g.related_divergent_apart = true;
 
     try std.testing.expectEqualSlices(pb.EdgeId, &.{ 11, 12 }, try planner.prepareRailMembers(a, g, .out, 0, &.{ 10, 11, 12, 13 }));
     const plan = (try planner.build(a, g, .joined)).plan;

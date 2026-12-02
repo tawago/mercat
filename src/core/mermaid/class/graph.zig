@@ -111,6 +111,7 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
             .arrow_to = ends.arrow_to,
             .label = r.label,
             .share_key = if (sameNamespace(d, left, right)) relation.shareKey(r) else null,
+            .fusion_closed = true,
         };
         if (r.left_multiplicity) |m| end_labels[i][0] = .{ .node = left, .text = m };
         if (r.right_multiplicity) |m| end_labels[i][1] = .{ .node = right, .text = m };
@@ -128,6 +129,7 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
             .arrow_to = .none,
             .label = null,
             .share_key = null,
+            .fusion_closed = true,
         };
         next += 1;
     }
@@ -138,8 +140,12 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
         .clusters = try clusters(arena, d, nodes),
         .classes = &.{},
         .end_labels = if (any_end) end_labels else &.{},
-        .ink_sharing = .keyed,
-        .degradation = .in_order,
+        .sharing_by_place = false,
+        .plain_base = true,
+        .plain_member_base = true,
+        .one_rail_line = true,
+        .related_divergent_apart = true,
+        .degradation = .{ .walk = .in_order, .unshare_strays = true, .omit_cut_loops = true, .omit_cluster_boundaries = true },
         .arena = null,
     };
 }

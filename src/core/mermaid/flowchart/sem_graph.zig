@@ -60,6 +60,8 @@ pub const Edge = struct {
     origin: EdgeId = SENTINEL,
     /// Edges share ink only with edges of the same key; null never shares.
     share_key: ?u8 = 0,
+    /// The fusion licence is closed to this edge's sharing group.
+    fusion_closed: bool = false,
 
     pub fn declaredId(self: Edge) EdgeId {
         return if (self.origin == SENTINEL) self.id else self.origin;
@@ -154,8 +156,17 @@ pub const SemGraph = struct {
     /// Indexed by declared edge id; empty when no edge has end labels.
     end_labels: []const prim.EndLabels = &.{},
     skipped_lines: u32 = 0,
-    ink_sharing: prim.InkSharing = .licensed,
-    degradation: prim.Degradation = .scored,
+    /// Two edges' ink may run together where their routes meet, outside a rail the plan records.
+    sharing_by_place: bool = true,
+    /// The decoration at a shared tree's convergent node keeps one plain rail cell as its base.
+    plain_base: bool = false,
+    /// A decorated member of a rail keeps one plain cell between its decoration and the rail.
+    plain_member_base: bool = false,
+    /// The members of one realized bundle turn onto their rail on one line.
+    one_rail_line: bool = false,
+    /// Two divergent nodes related by an edge the closure licence does not judge share no rail.
+    related_divergent_apart: bool = false,
+    degradation: prim.Degradation = .{},
     arena: ?*std.heap.ArenaAllocator,
 
     pub fn nodeById(self: SemGraph, id: NodeId) ?Node {

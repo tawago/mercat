@@ -111,7 +111,7 @@ pub fn derive(
         }
         const membership = membershipOf(bundles, edge.id);
         const reversed = pb.containsEdge(reversed_edges, edge.id);
-        if (graph.ink_sharing == .licensed and !reversed and !grouped(plan, edge.id) and (membership == null or (membership.?.source == null and membership.?.target == null))) {
+        if (graph.sharing_by_place and !reversed and !grouped(plan, edge.id) and (membership == null or (membership.?.source == null and membership.?.target == null))) {
             inline for ([2]pb.EndpointSide{ .source_exit, .target_entry }) |es| {
                 const n = if (es == .source_exit) edge.from else edge.to;
                 const sd = forwardSide(direction, es);

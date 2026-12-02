@@ -49,10 +49,9 @@ pub const Resolved = struct {
 
 pub fn eligible(fan: fan_mod.Fan, graph: sg.SemGraph, bundles: pb.RealizedBundles) bool {
     if (bundles.memberships.len == 0 and fan.direction != .out) return false;
-    const keyed = graph.ink_sharing == .keyed;
     var lane: ?u32 = null;
     for (fan.peers) |p| {
-        if (keyed and !p.shared) continue;
+        if (!graph.sharing_by_place and !p.shared) continue;
         if ((lane orelse p.lane) != p.lane) return false;
         lane = p.lane;
     }
@@ -119,8 +118,8 @@ pub fn resolve(
         .pivot_port = if (fan.direction == .out) first_ep.source else first_ep.target,
         .direction = fan.direction,
         .peers = peers,
-        .plain_base = graph.ink_sharing == .keyed and (if (fan.direction == .out) peers[0].edge.arrow_from else peers[0].edge.arrow_to) != .none,
-        .plain_leaves = graph.ink_sharing == .keyed,
+        .plain_base = graph.plain_base and (if (fan.direction == .out) peers[0].edge.arrow_from else peers[0].edge.arrow_to) != .none,
+        .plain_leaves = graph.plain_member_base,
     };
 }
 

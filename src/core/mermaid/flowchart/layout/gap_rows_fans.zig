@@ -141,7 +141,7 @@ pub fn fanClaims(
                 .fans = if (g.private) &.{} else keys,
                 .stems = try g.stems.toOwnedSlice(a),
                 .taps = try g.taps.toOwnedSlice(a),
-                .fuse = if (!g.private and g.key == f.lane and c.graph.ink_sharing != .keyed) f.lane else null,
+                .fuse = if (!g.private and g.key == f.lane and !fusionClosed(c.graph, f)) f.lane else null,
                 .pin = if (g.comb) -1 else null,
             });
         }
@@ -181,4 +181,9 @@ pub fn strokeClaims(a: std.mem.Allocator, c: Census, fans: []const fan_mod.Fan, 
             }
         }
     }
+}
+
+fn fusionClosed(graph: sg.SemGraph, f: fan_mod.Fan) bool {
+    for (f.peers) |p| if (graph.edgeById(p.edge_id)) |e| if (e.fusion_closed) return true;
+    return false;
 }

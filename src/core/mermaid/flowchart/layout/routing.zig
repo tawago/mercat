@@ -148,7 +148,7 @@ pub const EdgesResult = struct {
     claims: []const rail_star.RailClaim,
 };
 
-/// In a graph that refuses shared ink, a stroke left unrouted is routed again ahead of the others,
+/// In a graph with no sharing by place, a stroke left unrouted is routed again ahead of the others,
 /// and that order is kept when it leaves fewer strokes unrouted.
 pub fn buildEdgesWithPlan(
     a: std.mem.Allocator,
@@ -162,7 +162,7 @@ pub fn buildEdgesWithPlan(
     rows: gap_rows.Ledger,
 ) error{OutOfMemory}!EdgesResult {
     const first = try buildEdgesOrdered(a, graph, lg, geom, placements, fans, bundles, allocated_ports, rows, &.{});
-    if (graph.ink_sharing == .licensed) return first;
+    if (graph.sharing_by_place) return first;
     var stuck: std.ArrayListUnmanaged(sg.EdgeId) = .empty;
     for (first.edges) |e| if (!e.routed()) try stuck.append(a, e.id);
     if (stuck.items.len == 0) return first;
@@ -268,9 +268,9 @@ fn buildEdgesOrdered(
             const loop: self_loops.SelfLoop = if (bundles.memberships.len == 0)
                 try self_loops.selfLoop(a, graph.direction, node_p, placements)
             else
-                try selfLoop(a, graph.direction, orig, node_p, allocated_ports.forEdge(orig.id) orelse unreachable, out.items, bar_views, placements, allocated_ports.edges, bundles, graph.ink_sharing == .keyed);
+                try selfLoop(a, graph.direction, orig, node_p, allocated_ports.forEdge(orig.id) orelse unreachable, out.items, bar_views, placements, allocated_ports.edges, bundles, !graph.sharing_by_place);
             const flipped = if (loop.polyline.len > 0 and back_edges.selfLoopFlips(graph, lg, orig.from)) try self_loops.mirrored(a, graph.direction, node_p, loop) else loop;
-            const sl = if (graph.ink_sharing == .keyed and route_clearance.loopTouchesForeignNode(flipped.polyline, placements, orig.from)) loop else flipped;
+            const sl = if (!graph.sharing_by_place and route_clearance.loopTouchesForeignNode(flipped.polyline, placements, orig.from)) loop else flipped;
             try out.append(a, .{
                 .id = orig.id,
                 .from = orig.from,
@@ -301,8 +301,8 @@ fn buildEdgesOrdered(
             const spread = back_edges.endPortsOf(back_ports, orig.id).?;
             const port_from = if (bundles.memberships.len == 0) spread.from else ep.source;
             const port_to = if (bundles.memberships.len == 0) spread.to else ep.target;
-            const poly = try back_edges.backEdgePolylineAt(a, graph.direction, src_p, dst_p, port_from, port_to, rail, guarded, upper, if (graph.ink_sharing != .keyed) .shared else if (orig.arrow_from != .none) .decorated_from else .plain);
-            if (graph.ink_sharing != .keyed or !sg.arrowFree(orig)) _ = rp.ensureBaseStub(poly, placements, orig.from, orig.to);
+            const poly = try back_edges.backEdgePolylineAt(a, graph.direction, src_p, dst_p, port_from, port_to, rail, guarded, upper, if (graph.sharing_by_place) .shared else if (orig.arrow_from != .none) .decorated_from else .plain);
+            if (graph.sharing_by_place or !sg.arrowFree(orig)) _ = rp.ensureBaseStub(poly, placements, orig.from, orig.to);
             try out.append(a, .{
                 .id = orig.id,
                 .from = orig.from,
@@ -389,7 +389,7 @@ fn buildEdgesOrdered(
 /// How far a tree member's target box stands back from its layer's wall on the arriving side, so
 /// every member of one tree turns on one trunk line.
 fn treeWall(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, placements: []const sketch.NodePlacement, bundles: ledger.RealizedBundles, edge: sg.Edge, to_p: sketch.NodePlacement, side: sketch.Dir4) u32 {
-    if (graph.ink_sharing != .keyed or !selectedAnywhere(bundles, edge.id)) return 0;
+    if (!graph.one_rail_line or !selectedAnywhere(bundles, edge.id)) return 0;
     const ti = lg.real_index.get(edge.to) orelse return 0;
     for (lg.layers) |layer| {
         if (std.mem.indexOfScalar(u32, layer, ti) == null) continue;

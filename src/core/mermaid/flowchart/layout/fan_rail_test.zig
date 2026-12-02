@@ -288,3 +288,46 @@ test "a long member's tap column slides off an intermediate box" {
     const slid_out = fan_rail.longColumn(25, .out, pivot_top, leaf_bottom, &out_placements);
     try testing.expect(slid_out == 19 or slid_out == 30);
 }
+
+test "a fan rail keeps plain cells at its decorations only where the Graph states the plain-base rule and the plain member base" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    const nodes = [_]sg.Node{ mkNode(0, "Z"), mkNode(1, "A"), mkNode(2, "B") };
+    var edges = [_]sg.Edge{ mkEdge2(10, 0, 1), mkEdge2(11, 0, 2) };
+    for (&edges) |*e| e.arrow_from = .filled;
+    var graph: sg.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &.{}, .classes = &.{}, .arena = null };
+    const placements = [_]sketch.NodePlacement{
+        .{ .id = 0, .rect = .{ .x = 6, .y = 0, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
+        .{ .id = 1, .rect = .{ .x = 0, .y = 8, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
+        .{ .id = 2, .rect = .{ .x = 12, .y = 8, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
+    };
+    const allocated = try @import("port_plan.zig").midpoint(a, graph, &placements);
+    var peers = [_]@import("fan.zig").FanEdge{
+        .{ .edge_id = 10, .peer_idx = 1, .role = .leftmost },
+        .{ .edge_id = 11, .peer_idx = 2, .role = .rightmost },
+    };
+    const fan: @import("fan.zig").Fan = .{ .direction = .out, .pivot_idx = 0, .source_layer = 0, .peers = &peers };
+    const geom = [_]@import("routing.zig").NodeGeom{
+        .{ .x = 6, .y = 0, .w = 5, .h = 3, .layer = 0 },
+        .{ .x = 0, .y = 8, .w = 5, .h = 3, .layer = 1 },
+        .{ .x = 12, .y = 8, .w = 5, .h = 3, .layer = 1 },
+    };
+    const bundles: @import("../base/ledger.zig").RealizedBundles = .{
+        .selected_bundles = &.{.{ .id = 0, .candidate_bundle = 0, .members = &.{ 10, 11 } }},
+        .memberships = &.{
+            .{ .edge = 10, .source = .{ .selected = 0 }, .target = null },
+            .{ .edge = 11, .source = .{ .selected = 0 }, .target = null },
+        },
+    };
+    const flow = (try fan_rail.resolve(a, .TD, fan, graph, &placements, &geom, bundles, allocated)).?;
+    try testing.expect(!flow.plain_base);
+    try testing.expect(!flow.plain_leaves);
+
+    graph.plain_base = true;
+    graph.plain_member_base = true;
+    const ruled = (try fan_rail.resolve(a, .TD, fan, graph, &placements, &geom, bundles, allocated)).?;
+    try testing.expect(ruled.plain_base);
+    try testing.expect(ruled.plain_leaves);
+}

@@ -118,7 +118,7 @@ pub fn allocate(
             .east, .west => placement.rect.h,
         };
         const items = try allocateFace(a, placement.id, side, len, faceRules(placement, side), attachments);
-        if (graph.ink_sharing == .keyed and faceRules(placement, side).len == 0) spread(graph, placement.id, side, len, items);
+        if (faceRules(placement, side).len == 0 and labelledFace(graph, placement.id, side, items)) spread(graph, placement.id, side, len, items);
         try faces.append(a, .{ .node = placement.id, .side = side, .items = items });
     };
 
@@ -134,7 +134,7 @@ pub fn allocate(
             .target_ordinal = target.ordinal,
             .source_decorated = edge.arrow_from != .none,
             .target_decorated = edge.arrow_to != .none,
-            .unshared = graph.ink_sharing == .keyed,
+            .unshared = !graph.sharing_by_place,
         };
     }
     return .{ .edges = edge_ports };
@@ -268,6 +268,12 @@ fn spread(graph: sg.SemGraph, node: pb.NodeId, side: sk.Dir4, side_len: u32, ite
     }
 }
 
+/// Whether some line at this face carries an end label at this node.
+fn labelledFace(graph: sg.SemGraph, node: pb.NodeId, side: sk.Dir4, items: []const ports.Assignment) bool {
+    for (items) |x| if (room(graph, node, side, x.attachment.edge) > 2) return true;
+    return false;
+}
+
 fn room(graph: sg.SemGraph, node: pb.NodeId, side: sk.Dir4, edge_id: ?pb.EdgeId) u32 {
     const e = graph.edgeById(edge_id orelse return 2) orelse return 2;
     const el = e.endLabelOf(graph.end_labels, node) orelse return 2;
@@ -277,10 +283,9 @@ fn room(graph: sg.SemGraph, node: pb.NodeId, side: sk.Dir4, edge_id: ?pb.EdgeId)
     };
 }
 
-/// In a keyed graph a face whose lines carry end labels at its class grows until `spread` can
+/// A face whose lines carry end labels at its class grows until `spread` can
 /// space them: every gap but the smallest at full room, and a cell clear at each corner.
 pub fn applyEndLabelDemand(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []NodeGeom, derived: []const ports.DerivedAttachment) void {
-    if (graph.ink_sharing != .keyed) return;
     const swap = graph.direction == .LR or graph.direction == .RL;
     for (lg.nodes, 0..) |node, i| switch (node) {
         .virtual => {},

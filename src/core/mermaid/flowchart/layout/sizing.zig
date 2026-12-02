@@ -172,8 +172,8 @@ fn hardSegmentCount(label: []const u8) usize {
     return n;
 }
 
-/// Each node grows to give every line at a face a port of its own. In a keyed graph the ends of
-/// edges that leave the graph's frame count too.
+/// Each node grows to give every line at a face a port of its own. In a graph with no sharing by
+/// place the ends of edges that leave the graph's frame count too.
 pub fn applyPortDemand(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []NodeGeom, derived: []const ports.DerivedAttachment, crossing_ends: []const CrossingEnd) void {
     const swap = graph.direction == .LR or graph.direction == .RL;
     for (lg.nodes, 0..) |node, i| switch (node) {
@@ -181,7 +181,7 @@ pub fn applyPortDemand(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []No
         .real => |id| {
             var demand = ports.sideDemand(derived, id);
             var extra: ports.SideDemand = .{};
-            if (graph.ink_sharing == .keyed) for (crossing_ends) |end| {
+            if (!graph.sharing_by_place) for (crossing_ends) |end| {
                 if (end.node != id) continue;
                 switch (end.side) {
                     inline else => |side| {

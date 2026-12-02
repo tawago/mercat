@@ -261,7 +261,7 @@ test "a keyed graph's parts keep each end label under the Graph's names and keep
     var clusters: [1]sg.Cluster = undefined;
     var g = crossingGraph(&nodes, &edges, &members, &clusters, .filled, .none);
     edges[1] = .{ .id = 1, .from = 1, .to = 2, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null };
-    g.ink_sharing = .keyed;
+    g.sharing_by_place = false;
     g.end_labels = &.{
         .{ .{ .node = 0, .text = "1" }, .{ .node = 1, .text = "0..n" } },
         .{ .{ .node = 1, .text = "x" }, .{ .node = 2, .text = "yy" } },
@@ -294,7 +294,7 @@ test "a keyed graph's crossing with no head still arrives; a licensed graph's do
     var clusters: [1]sg.Cluster = undefined;
     var g = crossingGraph(&nodes, &edges, &members, &clusters, .filled, .none);
     try std.testing.expectEqual(@as(usize, 1), (try split.split(a, g, .{})).arrivals.len);
-    g.ink_sharing = .keyed;
+    g.sharing_by_place = false;
     for (&edges) |*e| e.share_key = null;
     const keyed = try split.split(a, g, .{});
     try std.testing.expectEqual(@as(usize, 2), keyed.arrivals.len);
@@ -316,7 +316,7 @@ test "every labelled crossing of a keyed graph gets its label room, also two int
     const flow = [_]u32{ 0, 1 };
     const licensed = try split.giveRoom(a, g, try split.split(a, g, .{}), .{}, &flow);
     for (licensed.arrivals) |arr| try std.testing.expectEqual(@as(u32, 0), arr.label_w);
-    g.ink_sharing = .keyed;
+    g.sharing_by_place = false;
     for (&edges) |*e| e.share_key = null;
     const keyed = try split.giveRoom(a, g, try split.split(a, g, .{}), .{}, &flow);
     try std.testing.expectEqual(@as(u32, 4), keyed.arrivals[0].label_w);
@@ -469,7 +469,7 @@ test "a room denial on one declared edge never reaches a pre-stitching edge that
     const clusters = [_]sg.Cluster{
         .{ .id = 7, .raw_id = "N", .label = "N", .parent = null, .members = &members, .sub_clusters = &.{} },
     };
-    const g: sg.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &clusters, .classes = &.{}, .end_labels = &end_labels, .ink_sharing = .keyed, .arena = null };
+    const g: sg.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &clusters, .classes = &.{}, .end_labels = &end_labels, .sharing_by_place = false, .arena = null };
     const sr = try split.split(a, g, .{});
     var outer: sg.SemGraph = undefined;
     for (sr.pieces) |p| if (p.cluster_id == null) {

@@ -9,7 +9,7 @@ const rc = @import("../base/rail_closure.zig");
 const rail_licence = @import("fan_rail_licence.zig");
 
 const Fan = fan_mod.Fan;
-const Edge = struct { from: sg.NodeId, to: sg.NodeId, blocks_leaf_trace: bool, style: u16 };
+const Edge = struct { from: sg.NodeId, to: sg.NodeId, blocks_leaf_trace: bool, style: u16, fusion_closed: bool = false };
 
 const Pair = struct { lo: sg.NodeId, hi: sg.NodeId };
 
@@ -65,10 +65,13 @@ pub fn assignLanes(
     defer blocking.deinit(a);
     var style_of: std.AutoHashMapUnmanaged(sg.EdgeId, u16) = .empty;
     defer style_of.deinit(a);
+    var closed: std.AutoHashMapUnmanaged(sg.EdgeId, void) = .empty;
+    defer closed.deinit(a);
     for (graph.edges) |e| {
         if (e.kind == .invisible or rc.contains(bundles.discharged, e.id)) try invisible.put(a, e.id, {});
         if (forwardOneWayHead(e)) try blocking.put(a, e.id, {});
         try style_of.put(a, e.id, styleKey(e));
+        if (e.fusion_closed) try closed.put(a, e.id, {});
     }
 
     var pruned_gaps: std.AutoHashMapUnmanaged(u32, void) = .empty;
@@ -111,6 +114,7 @@ pub fn assignLanes(
                     .to = leafOf(graph, lg, f, p),
                     .blocks_leaf_trace = blocking.contains(p.edge_id),
                     .style = style_of.get(p.edge_id) orelse 0,
+                    .fusion_closed = closed.contains(p.edge_id),
                 });
             }
         } else {
@@ -130,6 +134,7 @@ pub fn assignLanes(
                     .to = nodeId(lg, f.pivot_idx),
                     .blocks_leaf_trace = blocking.contains(p.edge_id),
                     .style = style_of.get(p.edge_id) orelse 0,
+                    .fusion_closed = closed.contains(p.edge_id),
                 });
             }
         }
@@ -156,7 +161,7 @@ pub fn assignLanes(
             if (t.gap == gap) try members.append(a, @intCast(ti));
         }
         if (members.items.len < 2) continue;
-        try processGap(a, rails.items, members.items, fans, pruned_gaps.contains(gap), graph.ink_sharing == .keyed);
+        try processGap(a, rails.items, members.items, fans, pruned_gaps.contains(gap));
     }
 
     if (bundles.memberships.len == 0) {
@@ -273,7 +278,6 @@ fn processGap(
     members: []const u32,
     fans: []Fan,
     gap_pruned: bool,
-    keyed: bool,
 ) error{OutOfMemory}!void {
     const n = members.len;
     const parent = try a.alloc(u32, n);
@@ -307,7 +311,7 @@ fn processGap(
             if (find(parent, @intCast(k)) == r) try group.append(a, @intCast(k));
         }
         if (group.items.len < 2) continue;
-        try laneAssignGroup(a, rails, members, group.items, fans, gap_pruned, keyed);
+        try laneAssignGroup(a, rails, members, group.items, fans, gap_pruned);
     }
 }
 
@@ -318,9 +322,8 @@ fn laneAssignGroup(
     group: []const u32,
     fans: []Fan,
     gap_pruned: bool,
-    keyed: bool,
 ) error{OutOfMemory}!void {
-    if (!keyed and !fusionForbidden(a, rails, members, group, gap_pruned)) return;
+    if (!fusionClosed(rails, members, group) and !fusionForbidden(a, rails, members, group, gap_pruned)) return;
 
     var runs: std.ArrayListUnmanaged(u32) = .empty;
     defer runs.deinit(a);
@@ -415,6 +418,11 @@ fn foreignTouches(a: std.mem.Allocator, rails: []const Rail, members: []const u3
 
 fn spansTouch(x: Rail, y: Rail) bool {
     return !(x.hi < y.lo or y.hi < x.lo);
+}
+
+fn fusionClosed(rails: []const Rail, members: []const u32, group: []const u32) bool {
+    for (group) |gi| for (rails[members[gi]].edges) |e| if (e.fusion_closed) return true;
+    return false;
 }
 
 fn fusionForbidden(

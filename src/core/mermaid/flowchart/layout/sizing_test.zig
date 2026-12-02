@@ -225,7 +225,7 @@ test "east and west port demand on a ruled box adds one row per rule" {
     }
 }
 
-test "in a keyed graph the ends of edges that leave the frame take ports too, and more for an end label" {
+test "with no sharing by place the ends of edges that leave the frame take ports too, and more for an end label" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -236,11 +236,11 @@ test "in a keyed graph the ends of edges that leave the frame take ports too, an
         var lg = try sugiyama.assignLayers(a, graph);
         defer lg.deinit(a);
         var geom = [_]NodeGeom{.{ .x = 0, .y = 0, .w = 3, .h = 3, .layer = 0 }};
-        graph.ink_sharing = .licensed;
+        graph.sharing_by_place = true;
         sizing.applyPortDemand(graph, lg, &geom, &.{}, &ends);
         try testing.expectEqual(@as(u32, 3), geom[0].h);
         try testing.expectEqual(@as(u32, 3), geom[0].w);
-        graph.ink_sharing = .keyed;
+        graph.sharing_by_place = false;
         sizing.applyPortDemand(graph, lg, &geom, &.{}, &ends);
         const tall = if (dir == .LR) geom[0].w else geom[0].h;
         const wide = if (dir == .LR) geom[0].h else geom[0].w;

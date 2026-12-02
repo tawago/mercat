@@ -84,9 +84,9 @@ pub fn renderGraph(allocator: std.mem.Allocator, graph: sem_graph.SemGraph, opti
 
     var warnings: std.Io.Writer.Allocating = .init(aa);
     writeOmissions(&warnings.writer, graph, sketch_val, raster_report.label_plan) catch {};
-    if (graph.ink_sharing == .keyed and graph.clusters.len != 0 and sketch_val.clusters.len == 0)
+    if (graph.degradation.omit_cluster_boundaries and graph.clusters.len != 0 and sketch_val.clusters.len == 0)
         warnings.writer.print("mermaid: no frame is drawn: a relation would cross a frame in ink that does not read back\n", .{}) catch {};
-    if (graph.degradation == .in_order and turnedAxis(graph.direction, sketch_val.direction))
+    if (graph.degradation.walk == .in_order and turnedAxis(graph.direction, sketch_val.direction))
         warnings.writer.print("mermaid: direction {s} is drawn as {s}: the declared direction does not draw cleanly at this width\n", .{ axisName(graph.direction), axisName(sketch_val.direction) }) catch {};
     var lines = std.mem.tokenizeScalar(u8, warnings.written(), '\n');
     while (lines.next()) |line| std.log.warn("{s}", .{line});
@@ -113,7 +113,7 @@ pub fn renderGraph(allocator: std.mem.Allocator, graph: sem_graph.SemGraph, opti
 }
 
 fn chooseFor(aa: std.mem.Allocator, graph: sem_graph.SemGraph, bundle_permits: *const BundlePermits, options: RenderOptions) !select.Chosen {
-    if (graph.ink_sharing == .keyed) return (try select.settle(aa, graph, options.max_width, options.subgraph_edges)).chosen;
+    if (graph.degradation.unshare_strays) return (try select.settle(aa, graph, options.max_width, options.subgraph_edges)).chosen;
     return select.choose(aa, graph, bundle_permits, options.max_width, options.subgraph_edges);
 }
 
@@ -211,6 +211,7 @@ test {
     _ = @import("candidates.zig");
     _ = @import("candidates_test.zig");
     _ = @import("unshared_test.zig");
+    _ = @import("graph_facts_test.zig");
     _ = @import("entry_test.zig");
     _ = @import("layout/sketch_props_test.zig");
 }

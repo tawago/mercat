@@ -378,3 +378,28 @@ test "allocated east ports on a ruled placement skip its rule rows and keep thei
     try std.testing.expectEqual(@as(u32, 4), plan.forEdge(1).?.source.offset);
     try std.testing.expectEqual(@as(u32, 7), plan.forEdge(2).?.source.offset);
 }
+
+test "a face grows for end labels because its ends carry them, never because of what the Graph came from" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const nodes = [_]sg.Node{ node(0, "P"), node(1, "A"), node(2, "B") };
+    const edges = [_]sg.Edge{ edge(0, 1, .solid), edge(1, 2, .solid) };
+    var g = testGraph(&nodes, &edges);
+    var lg = try @import("sugiyama.zig").assignLayers(a, g);
+    defer lg.deinit(a);
+    var derived: [2]ports.DerivedAttachment = undefined;
+    for (&derived, edges) |*d, e| d.* = .{ .node = 0, .side = .south, .attachment = .{ .key = try ports.edgeAttachmentKey(g, e, .source_exit), .edge = e.id } };
+    const NodeGeom = @import("node_geom.zig").NodeGeom;
+    var geom: [3]NodeGeom = undefined;
+    for (&geom) |*x| x.* = .{ .x = 0, .y = 0, .w = 5, .h = 3, .layer = 0 };
+    const at = lg.real_index.get(0).?;
+
+    port_plan.applyEndLabelDemand(g, lg, &geom, &derived);
+    try std.testing.expectEqual(@as(u32, 5), geom[at].w);
+
+    const labels = [_]@import("prim").EndLabels{ .{ .{ .node = 0, .text = "0..n" }, null }, .{ null, null } };
+    g.end_labels = &labels;
+    port_plan.applyEndLabelDemand(g, lg, &geom, &derived);
+    try std.testing.expectEqual(@as(u32, (4 + 4) + 2 - 2 + 3), geom[at].w);
+}

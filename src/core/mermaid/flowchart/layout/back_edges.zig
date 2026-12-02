@@ -158,12 +158,12 @@ fn allocateTrack(
 
 pub fn groupLeader(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, eid: sg.EdgeId) ?sg.EdgeId {
     const e = graph.edgeById(eid) orelse return null;
-    if (graph.ink_sharing == .keyed or !groupable(lg, e)) return null;
+    if (!graph.sharing_by_place or !groupable(lg, e)) return null;
     const upper = isUpper(lg, eid);
     var leader: ?sg.Edge = null;
     var count: u32 = 0;
     for (graph.edges) |f| {
-        if (f.from != e.from or !groupable(lg, f) or isUpper(lg, f.id) != upper or f.kind != e.kind) continue;
+        if (f.from != e.from or !groupable(lg, f) or isUpper(lg, f.id) != upper or f.kind != e.kind or f.share_key == null or f.share_key != e.share_key) continue;
         for (graph.edges) |g| {
             if (g.id != f.id and g.from == e.from and g.to == f.to and groupable(lg, g) and isUpper(lg, g.id) == upper and g.kind == e.kind) return null;
         }

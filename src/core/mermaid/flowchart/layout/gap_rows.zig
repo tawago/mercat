@@ -73,17 +73,18 @@ fn edgeClaims(a: std.mem.Allocator, c: Census, fans: []const fan_mod.Fan, eligib
     }
 }
 
-/// In a keyed graph the members of one tree run on one trunk, a decorated source on it keeps one
-/// plain cell before the first turn, and a decorated target one before its last.
+/// Where the members of one tree turn onto its rail on one line, they run on one trunk; under the
+/// plain-base rule a decorated source on it keeps one plain cell before the first turn, and a
+/// decorated target one before its last.
 fn plainBase(c: Census, bundles: pb.RealizedBundles, e: sg.Edge, claim: Claim) Claim {
-    if (c.graph.ink_sharing != .keyed) return claim;
+    if (!c.graph.one_rail_line) return claim;
     for (bundles.memberships) |m| if (m.edge == e.id) {
         var out = claim;
         inline for (.{ m.source, m.target }) |at| if (at) |d| switch (d) {
             .selected => |id| out.fuse = tree_fuse + id,
             .independent => {},
         };
-        if (out.fuse == null) return claim;
+        if (out.fuse == null or !c.graph.plain_base) return out;
         if (e.arrow_from != .none) out.height += 1;
         if (e.arrow_to != .none) out.base_ok = false;
         return out;

@@ -65,7 +65,7 @@ pub fn enumerate(
     max_width: u32,
 ) ![]const Candidate {
     const rungs = Transform.raw.rungs();
-    const extra: usize = if (graph.degradation == .in_order) 1 else 0;
+    const extra: usize = if (graph.degradation.walk == .in_order) 1 else 0;
     const out = try arena.alloc(Candidate, rungs.len + extra);
     for (rungs, out[0..rungs.len]) |rung, *c| c.* = try runForced(arena, graph, bundle_permits, max_width, rung);
     if (extra == 1) out[rungs.len] = try runTurned(arena, graph, bundle_permits, max_width, .truncate, .raw, true);
@@ -107,7 +107,7 @@ pub fn runTurned(
     transform: Transform,
     turn: bool,
 ) !Candidate {
-    var opts = optionsFor(rung, max_width, graph.degradation);
+    var opts = optionsFor(rung, max_width, graph.degradation.walk);
     opts.is_direction_rotated = turn;
     opts.bundle_permits = bundle_permits;
     opts.bridge_build = transform.bridgeBuild();
@@ -115,7 +115,7 @@ pub fn runTurned(
     if (transform == .back_edge_zigzag or transform == .back_edge_zigzag_tight_column) opts.back_edge_tracks = .zigzag;
     const g = if (turn) turned(graph) else graph;
     if ((transform == .tight_column or transform == .back_edge_split_tight_column or transform == .back_edge_zigzag_tight_column) and (g.direction == .LR or g.direction == .RL)) opts.column_gap = 0;
-    if (turn and rung == .switch_direction and graph.degradation == .in_order and graph.clusters.len > 0) {
+    if (turn and rung == .switch_direction and graph.degradation.walk == .in_order and graph.clusters.len > 0) {
         var framed = opts;
         framed.spacing_scale = 0;
         const roomy = try recurse.layoutPieces(arena, g, framed);
@@ -126,12 +126,12 @@ pub fn runTurned(
         opts.crossing_room = false;
         s = try recurse.layoutPieces(arena, g, opts);
     }
-    if (hasWidthOverflow(s.diagnostics) and graph.degradation == .in_order) s = try narrowLabels(arena, g, &opts, s);
+    if (hasWidthOverflow(s.diagnostics) and graph.degradation.walk == .in_order) s = try narrowLabels(arena, g, &opts, s);
     if (hasWidthOverflow(s.diagnostics)) {
         var bare = opts;
         bare.label_room = false;
         const without = try recurse.layoutPieces(arena, g, bare);
-        s = if (graph.degradation == .in_order and !hasWidthOverflow(without.diagnostics)) try denyEndRoom(arena, g, opts, without) else without;
+        s = if (graph.degradation.walk == .in_order and !hasWidthOverflow(without.diagnostics)) try denyEndRoom(arena, g, opts, without) else without;
     }
     return .{ .rung = rung, .sketch = s, .transform = transform };
 }
@@ -209,7 +209,7 @@ pub fn runForced(
     return run(arena, graph, bundle_permits, max_width, rung, .raw);
 }
 
-fn optionsFor(rung: Rung, max_width: u32, degradation: prim.Degradation) coords.LayoutOptions {
+fn optionsFor(rung: Rung, max_width: u32, walk: prim.Walk) coords.LayoutOptions {
     const defaults: coords.LayoutOptions = .{};
     var opts: coords.LayoutOptions = .{
         .max_width = max_width,
@@ -229,7 +229,7 @@ fn optionsFor(rung: Rung, max_width: u32, degradation: prim.Degradation) coords.
         .switch_direction => opts.is_direction_rotated = true,
         .truncate => opts.node_padding = if (defaults.node_padding == 0) 0 else defaults.node_padding - 1,
     }
-    if (degradation == .in_order and @intFromEnum(rung) > @intFromEnum(Rung.wrap_labels))
+    if (walk == .in_order and @intFromEnum(rung) > @intFromEnum(Rung.wrap_labels))
         opts.max_label_width = max_width -| (2 + 2 * defaults.node_padding);
     return opts;
 }
@@ -241,7 +241,7 @@ fn halveAtLeastOne(v: u32) u32 {
 
 fn turned(graph: sem_graph.SemGraph) sem_graph.SemGraph {
     var copy = graph;
-    copy.direction = if (graph.degradation == .scored) prim.rotatedDirection(graph.direction) else switch (graph.direction) {
+    copy.direction = if (graph.degradation.walk == .scored) prim.rotatedDirection(graph.direction) else switch (graph.direction) {
         .TD, .BT => .LR,
         .LR, .RL => .TD,
     };

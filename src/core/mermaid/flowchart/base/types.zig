@@ -123,13 +123,20 @@ pub const EdgeKind = enum {
 
 pub const BridgeBuild = enum { plain, dodged, railed };
 
-/// Licensed: every edge may share ink under the licences. Keyed: only edges of one share key may,
-/// and the sharing that needs no key (back-edge trunks, railed bridges, packing) stays off.
-pub const InkSharing = enum { licensed, keyed };
-
 /// How the width ladder is walked: every rung scored together, or one step after another, each
 /// step kept on top of the ones before it and taken only when none before it fits.
-pub const Degradation = enum { scored, in_order };
+pub const Walk = enum { scored, in_order };
+
+/// The degradation steps a Graph takes, and how its width ladder is walked.
+pub const Degradation = struct {
+    walk: Walk = .scored,
+    /// A shared edge whose ink strays from its rail loses its sharing group and becomes a stroke.
+    unshare_strays: bool = false,
+    /// A self loop the width cuts is left undrawn.
+    omit_cut_loops: bool = false,
+    /// Cluster boundaries are left undrawn when edges cannot cross them in ink that reads back.
+    omit_cluster_boundaries: bool = false,
+};
 
 /// Text that belongs to one end of one edge: the end that meets `node`.
 pub const EndLabel = struct { node: NodeId, text: []const u8 };

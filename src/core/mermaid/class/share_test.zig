@@ -334,7 +334,7 @@ test "a note's line never shares" {
         \\    note for A "one"
         \\    note for A "two"
     ));
-    try std.testing.expectEqual(prim.InkSharing.keyed, g.ink_sharing);
+    try std.testing.expect(!g.sharing_by_place);
     try std.testing.expect(g.edges[0].share_key != null);
     for (g.edges[1..]) |e| try std.testing.expectEqual(@as(?u8, null), e.share_key);
 }

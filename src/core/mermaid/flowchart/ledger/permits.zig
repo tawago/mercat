@@ -68,14 +68,14 @@ fn firstPerLeaf(a: std.mem.Allocator, graph: sg.SemGraph, direction: pb.BundleDi
         if (pivotArrow(direction, edge) != deco or edge.share_key != key or (kind != null and edge.kind != kind.?)) continue;
         const leaf = if (direction == .out) edge.to else edge.from;
         if (std.mem.indexOfScalar(sg.NodeId, leaves.items, leaf) != null) continue;
-        if (graph.ink_sharing == .keyed and relatedToAny(graph, leaf, leaves.items, key)) continue;
+        if (graph.related_divergent_apart and relatedToAny(graph, leaf, leaves.items, key)) continue;
         try leaves.append(a, leaf);
         try out.append(a, id);
     }
     return out.toOwnedSlice(a);
 }
 
-/// In a keyed graph two leaves of one rail are related only by an undecorated edge of the rail's
+/// Where related divergent nodes stay apart, two leaves of one rail are related only by an undecorated edge of the rail's
 /// key, which the closure licence judges: any other relation would read as the rail.
 fn relatedToAny(graph: sg.SemGraph, leaf: sg.NodeId, kept: []const sg.NodeId, key: ?u8) bool {
     for (graph.edges) |e| {

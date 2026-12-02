@@ -233,9 +233,17 @@ fn liesUnshared(arena: std.mem.Allocator, seed: u64) !bool {
     const want = try parsed(arena, source) orelse return false;
     var graph = try flowchart.parse(arena, source);
     if (graph.clusters.len != 0) return false;
-    graph.ink_sharing = .keyed;
+    graph.sharing_by_place = false;
+    graph.plain_base = true;
+    graph.plain_member_base = true;
+    graph.one_rail_line = true;
+    graph.related_divergent_apart = true;
+    graph.degradation = .{ .unshare_strays = true, .omit_cut_loops = true, .omit_cluster_boundaries = true };
     const edges = try arena.dupe(flowchart.sem_graph.Edge, graph.edges);
-    for (edges) |*e| e.share_key = null;
+    for (edges) |*e| {
+        e.share_key = null;
+        e.fusion_closed = true;
+    }
     graph.edges = edges;
     var lied = false;
     for (widths) |w| {

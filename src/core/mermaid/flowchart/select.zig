@@ -37,7 +37,7 @@ pub fn choose(
 ) !Chosen {
     const candidates = try enumerateAll(aa, graph, bundle_permits, max_width);
     const evals = try evaluateAll(aa, candidates, graph.direction, subgraph_edges);
-    const i = if (graph.degradation == .in_order) try pickInOrder(aa, graph, candidates, evals) else pick(candidates, evals);
+    const i = if (graph.degradation.walk == .in_order) try pickInOrder(aa, graph, candidates, evals) else pick(candidates, evals);
     return .{ .cand = candidates[i], .report = evals[i].report };
 }
 
@@ -58,7 +58,7 @@ pub fn settle(
     subgraph_edges: prim.SubgraphEdges,
 ) !Settled {
     const framed = try settleKeys(aa, graph, max_width, subgraph_edges);
-    if (graph.clusters.len == 0) return framed;
+    if (graph.clusters.len == 0 or !graph.degradation.omit_cluster_boundaries) return framed;
     const bad = try untraceableChosen(aa, framed);
     if (bad == 0) return framed;
     var flat = framed.graph;
@@ -203,7 +203,7 @@ pub fn chooseIndex(
     candidates: []const Candidate,
     subgraph_edges: prim.SubgraphEdges,
 ) !usize {
-    if (graph.degradation == .scored) return argmin(aa, candidates, graph.direction, subgraph_edges);
+    if (graph.degradation.walk == .scored) return argmin(aa, candidates, graph.direction, subgraph_edges);
     return pickInOrder(aa, graph, candidates, try evaluateAll(aa, candidates, graph.direction, subgraph_edges));
 }
 
@@ -295,7 +295,7 @@ fn appendBridgeVariants(
     for (rungs) |rung| {
         const base = rawAt(list.items, rung);
         for ([2]ladder.Transform{ .bridge_dodged, .bridge_railed }) |transform| {
-            if (transform == .bridge_railed and graph.ink_sharing == .keyed) continue;
+            if (transform == .bridge_railed and !graph.sharing_by_place) continue;
             const variant = try ladder.run(aa, graph, bundle_permits, max_width, rung, transform);
             if (sameEdgeGeometry(base, variant.sketch)) continue;
             try list.append(aa, variant);
@@ -345,7 +345,7 @@ pub fn packedCandidates(
     bundle_permits: *const ledger.BundlePermits,
     max_width: u32,
 ) ![]const Candidate {
-    if (graph.ink_sharing == .keyed or !ladder.Transform.motif_pack.appliesTo(graph.direction)) return &.{};
+    if (!graph.sharing_by_place or !ladder.Transform.motif_pack.appliesTo(graph.direction)) return &.{};
     const tree = try motif_mod.decompose(aa, graph);
     const packed_graph = (try motif_mod.pack.transform(aa, graph, tree)) orelse return &.{};
 

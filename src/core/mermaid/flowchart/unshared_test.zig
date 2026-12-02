@@ -6,15 +6,23 @@ const select = @import("select.zig");
 const parse = @import("parse.zig").parse;
 
 fn unshare(a: std.mem.Allocator, g: *@import("sem_graph.zig").SemGraph) !void {
-    g.ink_sharing = .keyed;
+    g.sharing_by_place = false;
+    g.plain_base = true;
+    g.plain_member_base = true;
+    g.one_rail_line = true;
+    g.related_divergent_apart = true;
+    g.degradation = .{ .unshare_strays = true, .omit_cut_loops = true, .omit_cluster_boundaries = true };
     const edges = try a.dupe(@import("sem_graph.zig").Edge, g.edges);
-    for (edges) |*e| e.share_key = null;
+    for (edges) |*e| {
+        e.share_key = null;
+        e.fusion_closed = true;
+    }
     g.edges = edges;
 }
 
 fn expectUnshared(a: std.mem.Allocator, source: []const u8, max_width: u32) !void {
     var g = try parse(a, source);
-    try std.testing.expectEqual(.licensed, g.ink_sharing);
+    try std.testing.expect(g.sharing_by_place);
     try unshare(a, &g);
     const list = try candidates.list(a, g, max_width);
     try std.testing.expect(list.len != 0);

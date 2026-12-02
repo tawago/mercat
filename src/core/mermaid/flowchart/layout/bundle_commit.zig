@@ -48,11 +48,10 @@ fn edgeAt(graph: sg.SemGraph, place: pb.EdgeId, span: pb.EdgeId) pb.EdgeId {
 /// The declared edges that may back a pair a rail of `members` connects: those under the rail's
 /// share key. A pre-stitching edge declares nothing and backs nothing.
 pub fn backersOf(a: std.mem.Allocator, graph: sg.SemGraph, members: []const rc.Member) error{OutOfMemory}![]rc.Backer {
-    const keyed = graph.ink_sharing == .keyed;
     const key = if (members.len == 0) null else if (graph.edgeById(members[0].edge)) |e| e.share_key else null;
     var out: std.ArrayListUnmanaged(rc.Backer) = .empty;
     outer: for (graph.edges) |edge| {
-        if (edge.from == edge.to or edge.isStandIn() or (keyed and (edge.share_key == null or edge.share_key != key))) continue;
+        if (edge.from == edge.to or edge.isStandIn() or (members.len != 0 and (edge.share_key == null or edge.share_key != key))) continue;
         for (members) |m| if (m.edge == edge.id) continue :outer;
         try out.append(a, .{
             .edge = edge.id,
@@ -272,7 +271,6 @@ fn sameKey(x: sg.Edge, y: sg.Edge) bool {
 /// The fusion licence: rails of one direction whose divergent nodes are one set unite when
 /// together they declare exactly every pair of sources and targets, each with a forward head.
 fn fusion(c: Ctx, selected: []const pb.SelectedBundle) error{OutOfMemory}![]const []const pb.EdgeId {
-    if (c.graph.ink_sharing == .keyed) return &.{};
     var out: std.ArrayListUnmanaged([]const pb.EdgeId) = .empty;
     const united = try c.a.alloc(bool, selected.len);
     @memset(united, false);
@@ -321,9 +319,12 @@ fn complete(c: Ctx, members: []const pb.EdgeId) error{OutOfMemory}!bool {
     var targets: std.ArrayListUnmanaged(sg.NodeId) = .empty;
     var pairs: std.ArrayListUnmanaged([2]sg.NodeId) = .empty;
     var style: ?u48 = null;
+    if (members.len == 0) return false;
+    const group = (c.graph.edgeById(members[0]) orelse return false).share_key;
     for (members) |id| {
         const edge = c.graph.edgeById(id) orelse return false;
-        if (edge.kind == .invisible or !sg.forwardOneWayHead(edge)) return false;
+        if (edge.kind == .invisible or !sg.forwardOneWayHead(edge) or edge.fusion_closed) return false;
+        if (edge.share_key == null or edge.share_key != group) return false;
         const key: u48 = (@as(u48, tie_break.edgeKindOrdinal(edge.kind)) << 8) |
             (@as(u48, @intFromEnum(edge.arrow_from)) << 4) | @intFromEnum(edge.arrow_to);
         if (style) |s| {

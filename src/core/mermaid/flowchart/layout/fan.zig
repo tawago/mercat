@@ -99,10 +99,10 @@ pub fn detect(
 
 const Part = struct { key: ?u8, peers: []FanEdge };
 
-/// The fans at one pivot end: one, or in a keyed graph one per share key whose relations form a
+/// The fans at one pivot end: one, or in a graph with no sharing by place one per share key whose relations form a
 /// rail, the first also holding every peer no rail takes, in the pivot's peer order.
 fn byKey(a: std.mem.Allocator, graph: sg.SemGraph, direction: ledger.BundleDirection, pivot: sg.NodeId, all: []FanEdge) error{OutOfMemory}![]const Part {
-    if (graph.ink_sharing != .keyed) {
+    if (graph.sharing_by_place) {
         const one = try a.alloc(Part, 1);
         one[0] = .{ .key = 0, .peers = all };
         return one;

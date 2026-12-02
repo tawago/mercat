@@ -63,7 +63,7 @@ pub fn layout(
     const a = arena.allocator();
 
     var result = try buildSketch(a, layout_graph, lg, opts, use_bt_mirror);
-    if (layout_graph.ink_sharing == .keyed and layout_graph.direction == .TD) {
+    if (layout_graph.degradation.unshare_strays and layout_graph.direction == .TD) {
         var keyed = layout_graph;
         for (0..4) |_| {
             const stray = try railless(a, keyed, result);
@@ -156,7 +156,7 @@ fn buildSketch(
     const rail_lever = (opts.spacing_scale > 0) and
         (graph.direction == .TD) and !opts.is_direction_rotated;
     var bbox = bounds.computeBbox(placements, edges_out, graph.end_labels, edges_result.polylines, edges_result.rails, rail_lever, opts.max_width);
-    if (graph.ink_sharing == .keyed and dropCutLoops(edges_out, placements, bbox, opts.max_width))
+    if (graph.degradation.omit_cut_loops and dropCutLoops(edges_out, placements, bbox, opts.max_width))
         bbox = bounds.computeBbox(placements, edges_out, graph.end_labels, edges_result.polylines, edges_result.rails, rail_lever, opts.max_width);
     var diagnostics: std.ArrayListUnmanaged(sketch.Diagnostic) = .empty;
     if (bbox.w > opts.max_width) {
