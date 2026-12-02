@@ -157,6 +157,84 @@ pub const Diagnostic = union(enum) {
     },
 };
 
+pub const SlotPlace = enum { ordinary };
+
+/// The cells layout claims for one end label before routing: the end that owns it, its end run
+/// from the port, and the row of display cells the text takes.
+pub const Slot = struct {
+    /// The edge, by its Graph name, and which of its end labels.
+    edge: EdgeId,
+    end: u1,
+    node: NodeId,
+    text: []const u8,
+    port: Point,
+    /// One cell along the end run, away from the port.
+    step: Point,
+    /// Cells from the port to the first and last host cell.
+    first_host: u32,
+    last_host: u32,
+    row: i32,
+    first: i32,
+    last: i32,
+    place: SlotPlace = .ordinary,
+
+    pub fn vertical(self: Slot) bool {
+        return self.step.x == 0;
+    }
+
+    pub fn along(self: Slot, d: u32) Point {
+        const k: i32 = @intCast(d);
+        return .{ .x = self.port.x + self.step.x * k, .y = self.port.y + self.step.y * k };
+    }
+
+    /// The stretch: the port, the decoration and its base, the host cells and one cell more.
+    pub fn onStretch(self: Slot, p: Point) bool {
+        const d = self.distance(p) orelse return false;
+        return d <= @as(i32, @intCast(self.last_host)) + 1;
+    }
+
+    /// How far a route's run at this end reaches along the step from the port, when the route
+    /// ends at the port or the cell next to it; null when it ends elsewhere or turns off the step.
+    pub fn reach(self: Slot, poly: []const Point) ?i32 {
+        if (poly.len < 2) return null;
+        const n = poly.len;
+        for ([2][2]Point{ .{ poly[0], poly[1] }, .{ poly[n - 1], poly[n - 2] } }) |run| {
+            const lead = self.distance(run[0]) orelse continue;
+            if (lead > 1) continue;
+            const far = self.distance(run[1]) orelse continue;
+            if (far > lead) return far;
+        }
+        return null;
+    }
+
+    pub fn distance(self: Slot, p: Point) ?i32 {
+        const dx = p.x - self.port.x;
+        const dy = p.y - self.port.y;
+        const d = dx * self.step.x + dy * self.step.y;
+        if (d < 0 or dx != self.step.x * d or dy != self.step.y * d) return null;
+        return d;
+    }
+
+    /// Whether a run reaching `d` holds the stretch.
+    pub fn holds(self: Slot, d: i32) bool {
+        return d > @as(i32, @intCast(self.last_host));
+    }
+
+    /// The slot's cells and every cell that touches one.
+    pub fn inClearing(self: Slot, p: Point) bool {
+        return p.y >= self.row - 1 and p.y <= self.row + 1 and p.x >= self.first - 1 and p.x <= self.last + 1;
+    }
+
+    pub fn moved(self: Slot, dx: i32, dy: i32) Slot {
+        var out = self;
+        out.port = .{ .x = self.port.x + dx, .y = self.port.y + dy };
+        out.row += dy;
+        out.first += dx;
+        out.last += dx;
+        return out;
+    }
+};
+
 pub const Sketch = struct {
     bbox: Rect,
     direction: Direction,
@@ -169,6 +247,8 @@ pub const Sketch = struct {
     edge_colours: []const ?prim.Rgb = &.{},
     /// Indexed by `EdgePath.origin`.
     end_labels: []const prim.EndLabels = &.{},
+    /// One per end label layout claimed room for; an end label without one is placed by search.
+    slots: []const Slot = &.{},
     diagnostics: []const Diagnostic,
     budget: WidthBudget,
 };

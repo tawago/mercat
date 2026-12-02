@@ -9,6 +9,7 @@ pub fn computeBbox(
     end_labels: []const prim.EndLabels,
     polylines: [][]sketch.Point,
     rails: []fan_rail.Built,
+    slots: []sketch.Slot,
     pressure: bool,
     max_width: u32,
 ) sketch.Rect {
@@ -32,7 +33,7 @@ pub fn computeBbox(
             if (pt.x + 1 > max_x) max_x = pt.x + 1;
             if (pt.y + 1 > max_y) max_y = pt.y + 1;
         }
-        endLabelReach(placements, e, end_labels, min_x, max_width, &max_x, &max_y);
+        endLabelReach(placements, e, end_labels, slots, min_x, max_width, &max_x, &max_y);
         const relocatable = pressure and e.role == .back_edge;
         if (relocatable) continue;
         if (labelFootprint(e, false, max_width, 0)) |fp| {
@@ -41,6 +42,11 @@ pub fn computeBbox(
             if (fp.lend_x > max_x) max_x = fp.lend_x;
             if (fp.ly + 1 > max_y) max_y = fp.ly + 1;
         }
+    }
+    for (slots) |sl| {
+        min_y = @min(min_y, sl.row);
+        max_y = @max(max_y, sl.row + 1);
+        if (sl.last + 1 - min_x <= @as(i64, max_width)) max_x = @max(max_x, sl.last + 1);
     }
     for (rails) |b| {
         const rail = b.rail;
@@ -77,6 +83,7 @@ pub fn computeBbox(
     const dy: i32 = -min_y;
     if (dx != 0 or dy != 0) {
         shiftAll(placements, polylines, rails, dx, dy);
+        for (slots) |*sl| sl.* = sl.moved(dx, dy);
     }
 
     return .{
@@ -87,23 +94,29 @@ pub fn computeBbox(
     };
 }
 
-/// An end label stands two columns right of a vertical end run, or one row below a horizontal one.
-/// A label that would pass the width is left out, so it widens nothing.
-fn endLabelReach(placements: []const sketch.NodePlacement, e: sketch.EdgePath, end_labels: []const prim.EndLabels, min_x: i32, max_width: u32, max_x: *i32, max_y: *i32) void {
+/// An end label with no slot touches a vertical end run on its right, or one row below a
+/// horizontal one. A label that would pass the width is left out, so it widens nothing.
+fn endLabelReach(placements: []const sketch.NodePlacement, e: sketch.EdgePath, end_labels: []const prim.EndLabels, slots: []const sketch.Slot, min_x: i32, max_width: u32, max_x: *i32, max_y: *i32) void {
     if (e.origin >= end_labels.len or e.polyline.len < 2 or e.from == e.to) return;
     const pts = e.polyline;
-    for (end_labels[e.origin]) |maybe| {
+    for (end_labels[e.origin], 0..) |maybe, k| {
         const el = maybe orelse continue;
+        if (claimed(slots, e.origin, @intCast(k))) continue;
         if (el.node != e.from and el.node != e.to) continue;
         const np = sketch.placementById(placements, el.node) orelse continue;
         const first = gap(np.rect, pts[0]) <= gap(np.rect, pts[pts.len - 1]);
         const at = if (first) pts[0] else pts[pts.len - 1];
         const toward = if (first) pts[1] else pts[pts.len - 2];
         if (at.x == toward.x) {
-            const reach = at.x + 2 + @as(i32, @intCast(prim.displayWidth(el.text)));
+            const reach = at.x + 1 + @as(i32, @intCast(prim.displayWidth(el.text)));
             if (reach - min_x <= @as(i64, max_width)) max_x.* = @max(max_x.*, reach);
         } else max_y.* = @max(max_y.*, at.y + 2);
     }
+}
+
+fn claimed(slots: []const sketch.Slot, edge: sketch.EdgeId, end: u1) bool {
+    for (slots) |sl| if (sl.edge == edge and sl.end == end) return true;
+    return false;
 }
 
 fn gap(r: sketch.Rect, p: sketch.Point) i32 {

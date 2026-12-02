@@ -105,7 +105,7 @@ pub fn buildPolylineAt(
     var rail_y: i32 = if (south_flow) t_peri - 2 - lane else t_peri + 2 + lane;
     rail_y = if (south_flow) @max(rail_y, s_peri + off_source) else @min(rail_y, s_peri - off_source);
     if (fan.direction == .out and fan.labeled and south_flow) {
-        const raised = rail_y - @as(i32, @intCast(fan_mod.LABEL_RUN_EXTRA_ROWS - 1));
+        const raised = rail_y - @as(i32, @intCast(fan_mod.LABEL_RUN_EXTRA_ROWS - 1 + fan.end_rise));
         if (raised > s_peri) rail_y = raised;
     }
 

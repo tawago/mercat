@@ -25,12 +25,58 @@ pub fn place(
     glyphs: *lw.GlyphTable,
     out: *std.ArrayList(EndPlacement),
 ) error{OutOfMemory}!void {
+    const first = out.items.len;
     for (s.end_labels, 0..) |pair, origin| for (pair, 0..) |maybe, k| {
         const el = maybe orelse continue;
+        const slot = slotOf(s.slots, @intCast(origin), @intCast(k)) orelse {
+            try out.append(allocator, .{ .origin = @intCast(origin), .end = @intCast(k), .omitted = .no_room });
+            continue;
+        };
         const run = try lw.prepare(allocator, glyphs, el.text);
-        const verdict = placeOne(lat, s, @intCast(origin), el.node, run);
-        try out.append(allocator, .{ .origin = @intCast(origin), .end = @intCast(k), .omitted = verdict });
+        try out.append(allocator, .{ .origin = @intCast(origin), .end = @intCast(k), .omitted = writeSlot(lat, s, slot, run) });
     };
+    for (out.items[first..]) |*p| {
+        if (p.omitted == null) continue;
+        const el = s.end_labels[p.origin][p.end] orelse unreachable;
+        const run = try lw.prepare(allocator, glyphs, el.text);
+        p.omitted = placeOne(lat, s, p.origin, el.node, run);
+    }
+}
+
+fn slotOf(slots: []const sketch.Slot, origin: sketch.EdgeId, end: u1) ?sketch.Slot {
+    for (slots) |slot| if (slot.edge == origin and slot.end == end) return slot;
+    return null;
+}
+
+/// The label goes into the cells its slot claims, touching its end run, once the drawn run is
+/// checked to begin with the slot's stretch.
+fn writeSlot(lat: *lattice.Lattice, s: sketch.Sketch, slot: sketch.Slot, run: lw.Run) ?Omission {
+    const path = slotPath(s, slot) orelse return .no_room;
+    if (2 * @as(i32, @intCast(slot.last_host)) >= inkLength(s, slot.edge)) return .no_room;
+    const vertical = slot.vertical();
+    const far = slot.along(slot.last_host + 1);
+    const host: ink.Host = .{
+        .edge = path.id,
+        .ends = .{ path.from, path.to },
+        .axis = if (vertical) .vertical else .horizontal,
+        .lo = .{ .x = @min(slot.port.x, far.x), .y = @min(slot.port.y, far.y) },
+        .hi = .{ .x = @max(slot.port.x, far.x), .y = @max(slot.port.y, far.y) },
+    };
+    const cc: i32 = @intCast(run.cell_count);
+    if (foreignNear(lat, s, slot.edge, slot.first, slot.row, cc)) return .no_faithful_place;
+    return switch (tryWrite(lat, host, run, slot.first, slot.row)) {
+        .placed => null,
+        .no_room => .no_room,
+        .no_faithful_place => .no_faithful_place,
+    };
+}
+
+fn slotPath(s: sketch.Sketch, slot: sketch.Slot) ?sketch.EdgePath {
+    for (s.edges) |ep| {
+        if (declared(ep) != slot.edge) continue;
+        if (slot.holds(slot.reach(ep.polyline) orelse continue)) return ep;
+    }
+    return null;
 }
 
 fn declared(ep: sketch.EdgePath) sketch.EdgeId {
@@ -92,13 +138,13 @@ fn placeOne(lat: *lattice.Lattice, s: sketch.Sketch, origin: sketch.EdgeId, node
     while (d + span - 1 <= last and 2 * (d + span - 1) < total) : (d += 1) {
         const near: sketch.Point = .{ .x = er.at.x + step.x * d, .y = er.at.y + step.y * d };
         if (labelBeside(lat, near, vertical)) break;
-        const lx = if (vertical) near.x + 2 else if (step.x < 0) near.x - (cc - 1) else near.x;
+        const lx = if (vertical) near.x + 1 else if (step.x < 0) near.x - (cc - 1) else near.x;
         const ly = if (vertical) near.y else near.y + 1;
-        if (foreignNear(lat, s, origin, lx, ly, cc, vertical)) {
+        if (foreignNear(lat, s, origin, lx, ly, cc)) {
             verdict = .no_faithful_place;
             continue;
         }
-        switch (tryWrite(lat, host, run, lx, ly, vertical)) {
+        switch (tryWrite(lat, host, run, lx, ly)) {
             .placed => return null,
             .no_faithful_place => verdict = .no_faithful_place,
             .no_room => {},
@@ -114,7 +160,7 @@ fn isLabel(lat: *const lattice.Lattice, x: i32, y: i32) bool {
 
 fn labelBeside(lat: *const lattice.Lattice, p: sketch.Point, vertical: bool) bool {
     if (isLabel(lat, p.x, p.y)) return true;
-    return if (vertical) isLabel(lat, p.x + 1, p.y) or isLabel(lat, p.x + 2, p.y) else isLabel(lat, p.x, p.y + 1);
+    return if (vertical) isLabel(lat, p.x + 1, p.y) else isLabel(lat, p.x, p.y + 1);
 }
 
 fn ownPath(s: sketch.Sketch, origin: sketch.EdgeId, id: sketch.EdgeId) bool {
@@ -132,14 +178,12 @@ fn foreignInk(lat: *const lattice.Lattice, s: sketch.Sketch, origin: sketch.Edge
     };
 }
 
-/// Foreign ink around the label, and right of a vertical run's label as far out as its own line
-/// stands on the left, so no other line is as near.
-fn foreignNear(lat: *const lattice.Lattice, s: sketch.Sketch, origin: sketch.EdgeId, lx: i32, ly: i32, cc: i32, vertical: bool) bool {
-    const reach: i32 = if (vertical) 1 else 0;
+/// Foreign ink in any cell touching the label, so no other line is as near as its own.
+fn foreignNear(lat: *const lattice.Lattice, s: sketch.Sketch, origin: sketch.EdgeId, lx: i32, ly: i32, cc: i32) bool {
     var y = ly - 1;
     while (y <= ly + 1) : (y += 1) {
         var x = lx - 1;
-        while (x <= lx + cc + reach) : (x += 1) if (foreignInk(lat, s, origin, x, y)) return true;
+        while (x <= lx + cc) : (x += 1) if (foreignInk(lat, s, origin, x, y)) return true;
     }
     return false;
 }
@@ -162,14 +206,13 @@ fn isHead(lat: *const lattice.Lattice, at: sketch.Point, step: sketch.Point, d: 
     return cell.occupant == .arrowhead;
 }
 
-fn tryWrite(lat: *lattice.Lattice, h: ink.Host, run: lw.Run, lx: i32, ly: i32, vertical: bool) labels_edge.Verdict {
+fn tryWrite(lat: *lattice.Lattice, h: ink.Host, run: lw.Run, lx: i32, ly: i32) labels_edge.Verdict {
     const cc: i32 = @intCast(run.cell_count);
     if (lx < 0 or ly < 0 or @as(i64, lx) + cc > lat.width or @as(i64, ly) >= lat.height) return .no_room;
     var x = lx;
     while (x < lx + cc) : (x += 1) {
         if (lat.atConst(@intCast(x), @intCast(ly)).occupant != .empty) return .no_room;
     }
-    if (vertical and ink.relationAt(lat, h, lx - 1, ly) != .none) return .no_room;
     var y = ly - 1;
     while (y <= ly + 1) : (y += 1) {
         x = lx - 1;

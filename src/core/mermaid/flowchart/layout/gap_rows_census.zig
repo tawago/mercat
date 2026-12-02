@@ -6,6 +6,7 @@ const sugiyama = @import("sugiyama.zig");
 const port_plan = @import("port_plan.zig");
 const rt = @import("routing_terminal.zig");
 const pack_mod = @import("gap_rows_pack.zig");
+const slots = @import("slots.zig");
 const NodeGeom = @import("node_geom.zig").NodeGeom;
 
 const MARGIN_BOUND: i32 = 24;
@@ -106,45 +107,51 @@ pub const Census = struct {
         return labels[0] != null or labels[1] != null;
     }
 
-    /// Room for end labels beside the run: in top-down each takes its row and one spare row; across
-    /// the layers each takes its width and one spare column along the run, and the row below it;
-    /// `half` is the run that leaves each in its own half past its decoration. A decorated
-    /// source end also gives its decoration's base a cell, and a mid label one spare cell, since its
-    /// middle rounds toward one end.
+    /// Room for end labels beside the run, counted as a slot would take it on a run along the
+    /// Graph's direction, before any slot is claimed: along the run its stretch and
+    /// clearing past the port, less a decoration's base, which the run's margin holds, and the
+    /// target's head, counted with the heads; `half` is the run that leaves each in its own half.
+    /// Across the layers a label also takes the row below the run.
     pub fn endRoom(c: Census, e: sg.Edge) EndRoom {
         if (!c.endLabelled(e)) return .{ .along = 0, .half = 0, .across = 0 };
         var along: u32 = 0;
         var half: u32 = 0;
         var widest: u32 = 0;
+        const vertical = c.graph.direction == .TD;
         for (e.endLabelsOf(c.graph.end_labels)) |maybe| if (maybe) |el| {
             const w: u32 = @intCast(prim.displayWidth(el.text));
             widest = @max(widest, w);
-            along += (if (c.graph.direction == .TD) 2 else w + 1) + @intFromBool(el.node == e.from and e.arrow_from != .none);
-            const decorated = if (el.node == e.from) e.arrow_from != .none else e.arrow_to != .none;
-            if (c.graph.direction != .TD) half = @max(half, 2 * (w + 2 * @as(u32, @intFromBool(decorated))) + 1);
+            const at_target = el.node != e.from;
+            const decorated = if (at_target) e.arrow_to != .none else e.arrow_from != .none;
+            along += slots.pastClearing(decorated, w, vertical) - 1 - @intFromBool(decorated) - @intFromBool(decorated and at_target);
+            if (!vertical) half = @max(half, slots.nearerHalf(decorated, w, false));
         };
         return .{ .along = along, .half = half, .across = if (c.graph.direction == .TD) @intCast(widest + 1) else 1 };
     }
 
-    /// Gap rows a fan leaf keeps past its first for its end labels: each label's extent along the
-    /// run, its decoration and that decoration's base, and one cell so each stays in its own half.
+    /// Gap rows a fan leaf keeps for its end labels, counted as a slot would take them on a run
+    /// along the Graph's direction: the turn waits past the
+    /// source label's clearing, and the drop to the target holds its label's stretch. A decorated
+    /// source's own row is counted by the claim already.
     pub fn endRows(c: Census, e: sg.Edge) u32 {
         if (!c.endLabelled(e)) return 0;
-        var cells: u32 = 1;
+        var rows: u32 = 0;
         for (e.endLabelsOf(c.graph.end_labels)) |maybe| if (maybe) |el| {
-            const decorated = if (el.node == e.from) e.arrow_from != .none else e.arrow_to != .none;
-            cells += (if (c.graph.direction == .TD) 1 else prim.displayWidth(el.text)) + 2 * @as(u32, @intFromBool(decorated));
+            const at_source = el.node == e.from;
+            const decorated = if (at_source) e.arrow_from != .none else e.arrow_to != .none;
+            const last = slots.lastHost(decorated, @intCast(prim.displayWidth(el.text)), c.graph.direction == .TD);
+            rows += if (at_source) last + 1 - @intFromBool(decorated) else last;
         };
-        return cells -| 1;
+        return rows;
     }
 
-    /// Rows a fan-in keeps between its jog and the head at its target for the end label there:
-    /// past the head and its base, beyond the two the jog leaves already.
+    /// Rows a fan-in keeps between its jog and the head at its target so the jog turns past the
+    /// end label's clearing; without them the jog lies three cells from the port.
     pub fn headEndRows(c: Census, e: sg.Edge) u32 {
         if (!c.endLabelled(e) or e.arrow_to == .none) return 0;
         var rows: u32 = 0;
         for (e.endLabelsOf(c.graph.end_labels)) |maybe| if (maybe) |el| if (el.node == e.to) {
-            rows = (if (c.graph.direction == .TD) 1 else @as(u32, @intCast(prim.displayWidth(el.text)))) + 2 -| 2;
+            rows = slots.pastClearing(true, @intCast(prim.displayWidth(el.text)), c.graph.direction == .TD) -| 3;
         };
         return rows;
     }

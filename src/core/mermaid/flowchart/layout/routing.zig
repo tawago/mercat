@@ -20,6 +20,7 @@ const rail_closure = @import("../base/rail_closure.zig");
 const port_plan = @import("port_plan.zig");
 const route_clearance = @import("route_clearance.zig");
 const route_detour = @import("route_detour.zig");
+const slots_mod = @import("slots.zig");
 
 pub const findGraphEdge = rt.findGraphEdge;
 pub const findPlacement = rt.findPlacement;
@@ -61,8 +62,9 @@ pub fn accepts(
     placements: []const sketch.NodePlacement,
     edge_ports: []const port_plan.EdgePorts,
     bundles: ledger.RealizedBundles,
+    slots: []const sketch.Slot,
 ) error{OutOfMemory}!bool {
-    return rt.terminalsStraight(poly, straight) and
+    return rt.terminalsStraight(poly, straight) and slots_mod.kept(slots, edge.answersAs(), poly) and
         try route_clearance.polylineClears(a, edge.id, poly, existing, bar_views, placements, edge_ports, bundles, edge.from, edge.to);
 }
 
@@ -79,6 +81,7 @@ pub fn detour(
     placements: []const sketch.NodePlacement,
     edge_ports: []const port_plan.EdgePorts,
     bundles: ledger.RealizedBundles,
+    slots: []const sketch.Slot,
 ) error{OutOfMemory}!?[]sketch.Point {
     const limit = route_detour.detourLimit(existing.len);
     var distance: u32 = 0;
@@ -89,7 +92,7 @@ pub fn detour(
             while (target_extra <= route_detour.ROW_REACH) : (target_extra += 1) {
                 const rows: route_detour.Rows = .{ .source_extra = source_extra, .target_extra = target_extra };
                 const poly = (try route_detour.outsideDetour(a, direction, from_p, to_p, ep.source, ep.target, placements, distance, straight, rows)) orelse continue;
-                if (try accepts(a, edge, poly, straight, existing, bar_views, placements, edge_ports, bundles)) return poly;
+                if (try accepts(a, edge, poly, straight, existing, bar_views, placements, edge_ports, bundles, slots)) return poly;
             }
         }
     }
@@ -108,14 +111,16 @@ pub fn selfLoop(
     edge_ports: []const port_plan.EdgePorts,
     bundles: ledger.RealizedBundles,
     unshared: bool,
+    slots: []const sketch.Slot,
 ) error{OutOfMemory}!self_loops.SelfLoop {
     const straight = rp.Straight.forEdge(edge);
     var step: u32 = 0;
     while (try self_loops.loopCandidate(a, direction, node_p, ep.source, ep.target, step, unshared)) |cand| : (step += 1) {
         if (route_clearance.touchesForeignNode(cand.polyline, placements, edge.from, edge.to)) continue;
         if (unshared and route_clearance.loopTouchesForeignNode(cand.polyline, placements, edge.from)) continue;
-        if (try accepts(a, edge, cand.polyline, straight, existing, bar_views, placements, edge_ports, bundles)) return cand;
+        if (try accepts(a, edge, cand.polyline, straight, existing, bar_views, placements, edge_ports, bundles, slots)) return cand;
     }
+    if (slots.len != 0) return selfLoop(a, direction, edge, node_p, ep, existing, bar_views, placements, edge_ports, bundles, unshared, &.{});
     return .{ .polyline = try unrouted(a), .port_from = ep.source, .port_to = ep.target };
 }
 
@@ -132,10 +137,11 @@ pub fn growBaseApproach(
     bar_views: []const sketch.Rail,
     edge_ports: []const port_plan.EdgePorts,
     bundles: ledger.RealizedBundles,
+    slots: []const sketch.Slot,
 ) error{OutOfMemory}![]sketch.Point {
     const grown = try rt.satisfyApproach(a, poly, placements);
     if (grown.ptr == poly.ptr) return poly;
-    if (try accepts(a, edge, grown, rp.Straight.forEdge(edge), existing, bar_views, placements, edge_ports, bundles))
+    if (try accepts(a, edge, grown, rp.Straight.forEdge(edge), existing, bar_views, placements, edge_ports, bundles, slots))
         return grown;
     return poly;
 }
@@ -160,13 +166,14 @@ pub fn buildEdgesWithPlan(
     bundles: ledger.RealizedBundles,
     allocated_ports: port_plan.Plan,
     rows: gap_rows.Ledger,
+    slots: []const sketch.Slot,
 ) error{OutOfMemory}!EdgesResult {
-    const first = try buildEdgesOrdered(a, graph, lg, geom, placements, fans, bundles, allocated_ports, rows, &.{});
+    const first = try buildEdgesOrdered(a, graph, lg, geom, placements, fans, bundles, allocated_ports, rows, &.{}, slots);
     if (graph.sharing_by_place) return first;
     var stuck: std.ArrayListUnmanaged(sg.EdgeId) = .empty;
     for (first.edges) |e| if (!e.routed()) try stuck.append(a, e.id);
     if (stuck.items.len == 0) return first;
-    const again = try buildEdgesOrdered(a, graph, lg, geom, placements, fans, bundles, allocated_ports, rows, stuck.items);
+    const again = try buildEdgesOrdered(a, graph, lg, geom, placements, fans, bundles, allocated_ports, rows, stuck.items, slots);
     var left: usize = 0;
     for (again.edges) |e| left += @intFromBool(!e.routed());
     return if (left < stuck.items.len) again else first;
@@ -183,6 +190,7 @@ fn buildEdgesOrdered(
     allocated_ports: port_plan.Plan,
     rows: gap_rows.Ledger,
     ahead: []const sg.EdgeId,
+    slots: []const sketch.Slot,
 ) error{OutOfMemory}!EdgesResult {
     const rail_alloc = try back_edges.allocateBackEdgeRails(a, graph, lg, geom, placements);
     defer a.free(rail_alloc);
@@ -228,17 +236,27 @@ fn buildEdgesOrdered(
                 const routed_role: fan_mod.ChildRole = if (hit.peer.role == .center and source_x != target_x) .middle else hit.peer.role;
                 var poly: []sketch.Point = undefined;
                 var routed_fan = hit.fan.*;
-                routed_fan.labeled = orig.labelText() != null or headedEndLabel(graph, orig);
+                routed_fan.labeled = orig.labelText() != null or (orig.arrow_to != .none and slots_mod.at(slots, orig.answersAs() orelse sg.SENTINEL, orig.to));
+                if (orig.labelText() != null) routed_fan.end_rise = slots_mod.lastHostAt(slots, orig.answersAs() orelse sg.SENTINEL, orig.to);
                 const straight = rp.Straight.forEdge(orig);
-                while (true) {
-                    const lane = ladder.lane;
-                    poly = try fan_polyline.buildPolylineAt(a, graph.direction, routed_fan, pivot_p, peer_p, ep.source, ep.target, routed_role, lane, dodge_y, placements, straight);
-                    if (proxy or try accepts(a, orig, poly, straight, out.items, bar_views, placements, allocated_ports.edges, bundles)) break;
-                    if (ladder.next()) continue;
-                    poly = if (orig.kind == .invisible)
-                        try route_detour.clearInvisiblePath(a, orig.id, src_p, dst_p, ep.source, ep.target, placements, out.items, bundles)
-                    else
-                        (try detour(a, graph.direction, orig, src_p, dst_p, ep, straight, out.items, bar_views, placements, allocated_ports.edges, bundles)) orelse try unrouted(a);
+                var keep = slots;
+                attempt: while (true) {
+                    ladder = .{ .planned = planned, .lane = planned };
+                    while (true) {
+                        const lane = ladder.lane;
+                        poly = try fan_polyline.buildPolylineAt(a, graph.direction, routed_fan, pivot_p, peer_p, ep.source, ep.target, routed_role, lane, dodge_y, placements, straight);
+                        if (proxy or try accepts(a, orig, poly, straight, out.items, bar_views, placements, allocated_ports.edges, bundles, keep)) break;
+                        if (ladder.next()) continue;
+                        poly = if (orig.kind == .invisible)
+                            try route_detour.clearInvisiblePath(a, orig.id, src_p, dst_p, ep.source, ep.target, placements, out.items, bundles)
+                        else
+                            (try detour(a, graph.direction, orig, src_p, dst_p, ep, straight, out.items, bar_views, placements, allocated_ports.edges, bundles, keep)) orelse try unrouted(a);
+                        break;
+                    }
+                    if (poly.len == 0) if (try slots_mod.relaxed(a, slots, keep, orig.answersAs())) |next| {
+                        keep = next;
+                        continue :attempt;
+                    };
                     break;
                 }
                 const role: sketch.EdgeRole = if (hit.fan.direction == .out)
@@ -268,7 +286,7 @@ fn buildEdgesOrdered(
             const loop: self_loops.SelfLoop = if (bundles.memberships.len == 0)
                 try self_loops.selfLoop(a, graph.direction, node_p, placements)
             else
-                try selfLoop(a, graph.direction, orig, node_p, allocated_ports.forEdge(orig.id) orelse unreachable, out.items, bar_views, placements, allocated_ports.edges, bundles, !graph.sharing_by_place);
+                try selfLoop(a, graph.direction, orig, node_p, allocated_ports.forEdge(orig.id) orelse unreachable, out.items, bar_views, placements, allocated_ports.edges, bundles, !graph.sharing_by_place, slots);
             const flipped = if (loop.polyline.len > 0 and back_edges.selfLoopFlips(graph, lg, orig.from)) try self_loops.mirrored(a, graph.direction, node_p, loop) else loop;
             const sl = if (!graph.sharing_by_place and route_clearance.loopTouchesForeignNode(flipped.polyline, placements, orig.from)) loop else flipped;
             try out.append(a, .{
@@ -337,28 +355,36 @@ fn buildEdgesOrdered(
         const eff_port_to = ep.target;
 
         const lanes: rp.Lanes = .{ .entry = rows.laneOfEdge(orig.id, .entry), .exit = rows.laneOfEdge(orig.id, .exit) + treeWall(graph, lg, placements, bundles, orig, eff_to_p, eff_port_to.side) };
-        var ladder = LaneLadder{ .planned = lanes.exit, .lane = lanes.exit };
         const straight = rp.Straight.forEdge(orig);
         var poly: []sketch.Point = undefined;
-        while (true) {
-            const lane = ladder.lane;
-            poly = try rp.routePolyline(a, eff_dir, eff_from_p, eff_to_p, eff_port_from, eff_port_to, virtuals, geom, placements, 0, 0, .{ .entry = lanes.entry, .exit = lane }, straight);
-            if (proxy) break;
-            if (try route_clearance.conflictsRailArrows(a, poly, bar_views, orig.from, orig.to))
-                poly = try route_detour.shiftInteriorRun(a, poly, eff_dir, 2 * ((lane -| lanes.exit) + 1));
-            if (try accepts(a, orig, poly, straight, out.items, bar_views, placements, allocated_ports.edges, bundles)) break;
-            if (ladder.next()) continue;
-            poly = if (orig.kind == .invisible)
-                try route_detour.clearInvisiblePath(a, orig.id, eff_from_p, eff_to_p, ep.source, ep.target, placements, out.items, bundles)
-            else
-                (try detour(a, eff_dir, orig, eff_from_p, eff_to_p, ep, straight, out.items, bar_views, placements, allocated_ports.edges, bundles)) orelse try unrouted(a);
+        var keep = slots;
+        attempt: while (true) {
+            var ladder = LaneLadder{ .planned = lanes.exit, .lane = lanes.exit };
+            while (true) {
+                const lane = ladder.lane;
+                poly = try rp.routePolyline(a, eff_dir, eff_from_p, eff_to_p, eff_port_from, eff_port_to, virtuals, geom, placements, 0, 0, .{ .entry = lanes.entry, .exit = lane }, straight);
+                if (proxy) break;
+                if (try route_clearance.conflictsRailArrows(a, poly, bar_views, orig.from, orig.to))
+                    poly = try route_detour.shiftInteriorRun(a, poly, eff_dir, 2 * ((lane -| lanes.exit) + 1));
+                if (try accepts(a, orig, poly, straight, out.items, bar_views, placements, allocated_ports.edges, bundles, keep)) break;
+                if (ladder.next()) continue;
+                poly = if (orig.kind == .invisible)
+                    try route_detour.clearInvisiblePath(a, orig.id, eff_from_p, eff_to_p, ep.source, ep.target, placements, out.items, bundles)
+                else
+                    (try detour(a, eff_dir, orig, eff_from_p, eff_to_p, ep, straight, out.items, bar_views, placements, allocated_ports.edges, bundles, keep)) orelse try unrouted(a);
+                break;
+            }
+            if (poly.len == 0) if (try slots_mod.relaxed(a, slots, keep, orig.answersAs())) |next| {
+                keep = next;
+                continue :attempt;
+            };
             break;
         }
 
         const port_from = eff_port_from;
         const port_to = rp.reconcileTerminalSide(poly, eff_to_p, eff_port_to);
         if (poly.len != 0 and !rp.ensureBaseStub(poly, placements, orig.from, orig.to))
-            poly = try growBaseApproach(a, poly, placements, orig, out.items, bar_views, allocated_ports.edges, bundles);
+            poly = try growBaseApproach(a, poly, placements, orig, out.items, bar_views, allocated_ports.edges, bundles, keep);
 
         try out.append(a, .{
             .id = orig.id,
@@ -436,15 +462,13 @@ pub fn buildEdges(
     placements: []const sketch.NodePlacement,
     fans: []const fan_mod.Fan,
     rows: gap_rows.Ledger,
+    plan: port_plan.Plan,
+    slots: []const sketch.Slot,
 ) error{OutOfMemory}!EdgesResult {
-    return buildEdgesWithPlan(a, graph, lg, geom, placements, fans, .{}, try port_plan.midpoint(a, graph, placements), rows);
+    return buildEdgesWithPlan(a, graph, lg, geom, placements, fans, .{}, plan, rows, slots);
 }
 
 test {
     _ = @import("routing_test.zig");
 }
 
-/// A labelled head at the target end needs the head, its base and the label below the rail.
-fn headedEndLabel(graph: sg.SemGraph, edge: sg.Edge) bool {
-    return edge.arrow_to != .none and edge.endLabelOf(graph.end_labels, edge.to) != null;
-}

@@ -19,6 +19,7 @@ const pressure = @import("layout/pressure.zig");
 const bundle_decision = @import("layout/bundle_decision.zig");
 const port_plan = @import("layout/port_plan.zig");
 const options = @import("layout/options.zig");
+const slots_mod = @import("layout/slots.zig");
 
 pub const FixedSize = options.FixedSize;
 pub const LayoutOptions = options.LayoutOptions;
@@ -147,17 +148,19 @@ fn buildSketch(
 
     const placements = try sizing.buildPlacements(a, graph, lg, geom, node_lines, flip_rules);
     const allocated_ports = try port_plan.allocate(a, graph, placements, decision.attachments, decision.bundles);
+    const route_ports = if (decision.port_active) allocated_ports else try port_plan.midpoint(a, graph, placements);
+    const slots = try a.dupe(sketch.Slot, try slots_mod.claim(a, graph, placements, route_ports, flip_rules));
     const edges_result = if (decision.port_active)
-        try routing.buildEdgesWithPlan(a, graph, lg, geom, placements, fans, decision.bundles, allocated_ports, rows)
+        try routing.buildEdgesWithPlan(a, graph, lg, geom, placements, fans, decision.bundles, allocated_ports, rows, slots)
     else
-        try routing.buildEdges(a, graph, lg, geom, placements, fans, rows);
+        try routing.buildEdges(a, graph, lg, geom, placements, fans, rows, route_ports, slots);
     const edges_out = edges_result.edges;
 
     const rail_lever = (opts.spacing_scale > 0) and
         (graph.direction == .TD) and !opts.is_direction_rotated;
-    var bbox = bounds.computeBbox(placements, edges_out, graph.end_labels, edges_result.polylines, edges_result.rails, rail_lever, opts.max_width);
+    var bbox = bounds.computeBbox(placements, edges_out, graph.end_labels, edges_result.polylines, edges_result.rails, slots, rail_lever, opts.max_width);
     if (graph.degradation.omit_cut_loops and dropCutLoops(edges_out, placements, bbox, opts.max_width))
-        bbox = bounds.computeBbox(placements, edges_out, graph.end_labels, edges_result.polylines, edges_result.rails, rail_lever, opts.max_width);
+        bbox = bounds.computeBbox(placements, edges_out, graph.end_labels, edges_result.polylines, edges_result.rails, slots, rail_lever, opts.max_width);
     var diagnostics: std.ArrayListUnmanaged(sketch.Diagnostic) = .empty;
     if (bbox.w > opts.max_width) {
         try diagnostics.append(a, .width_overflow);
@@ -187,6 +190,7 @@ fn buildSketch(
         },
         .edge_colours = graph.edge_colours,
         .end_labels = graph.end_labels,
+        .slots = slots,
         .diagnostics = try diagnostics.toOwnedSlice(a),
         .budget = .{ .max_width = opts.max_width, .rung = opts.rung },
     };

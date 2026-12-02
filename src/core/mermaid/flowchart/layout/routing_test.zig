@@ -91,10 +91,10 @@ test "a discharged edge is withheld from routing entirely" {
     };
     const ports = try port_plan.midpoint(a, g, &placements);
 
-    const routed = try routing.buildEdgesWithPlan(a, g, lg, &geom, &placements, &.{}, .{ .memberships = &memberships }, ports, .{});
+    const routed = try routing.buildEdgesWithPlan(a, g, lg, &geom, &placements, &.{}, .{ .memberships = &memberships }, ports, .{}, &.{});
     try testing.expectEqual(@as(usize, 3), routed.edges.len);
 
-    const withheld = try routing.buildEdgesWithPlan(a, g, lg, &geom, &placements, &.{}, .{ .memberships = &memberships, .discharged = &.{2} }, ports, .{});
+    const withheld = try routing.buildEdgesWithPlan(a, g, lg, &geom, &placements, &.{}, .{ .memberships = &memberships, .discharged = &.{2} }, ports, .{}, &.{});
     try testing.expectEqual(@as(usize, 2), withheld.edges.len);
     for (withheld.edges) |e| try testing.expect(e.id != 2);
 }
@@ -129,13 +129,13 @@ test "the base-approach grow is reverted when it would bend a decorated departur
 
     const plain_poly = try a.dupe(sketch.Point, &points);
     const plain = sg.Edge{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null };
-    const grown = try routing.growBaseApproach(a, plain_poly, &placements, plain, &.{}, &.{}, &ports, .{});
+    const grown = try routing.growBaseApproach(a, plain_poly, &placements, plain, &.{}, &.{}, &ports, .{}, &.{});
     try testing.expect(grown.ptr != plain_poly.ptr);
     try testing.expectEqual(@as(i32, 3), grown[1].y);
 
     const decorated_poly = try a.dupe(sketch.Point, &points);
     const decorated = sg.Edge{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .filled, .arrow_to = .filled, .label = null };
-    const kept = try routing.growBaseApproach(a, decorated_poly, &placements, decorated, &.{}, &.{}, &ports, .{});
+    const kept = try routing.growBaseApproach(a, decorated_poly, &placements, decorated, &.{}, &.{}, &ports, .{}, &.{});
     try testing.expect(kept.ptr == decorated_poly.ptr);
     try testing.expectEqual(@as(i32, 4), kept[1].y);
 }
@@ -184,7 +184,7 @@ test "the detour ladder pushes a port run past a foreign jog row, and is null wh
     var r4: [2]sketch.Point = undefined;
     var r5: [2]sketch.Point = undefined;
     const one = [_]sketch.EdgePath{inkRun(7, .{ .x = -40, .y = 3 }, .{ .x = 60, .y = 3 }, &r3)};
-    const pushed = (try routing.detour(a, .TD, edge, placements[0], placements[1], ep, .{ .to = true }, &one, &.{}, &placements, &ports, bundles)).?;
+    const pushed = (try routing.detour(a, .TD, edge, placements[0], placements[1], ep, .{ .to = true }, &one, &.{}, &placements, &ports, bundles, &.{})).?;
     try testing.expectEqual(@as(i32, 4), pushed[1].y);
     try testing.expectEqual(@as(i32, 4), pushed[2].y);
     try testing.expectEqual(@as(i32, 12), pushed[0].x);
@@ -193,7 +193,7 @@ test "the detour ladder pushes a port run past a foreign jog row, and is null wh
         inkRun(8, .{ .x = -40, .y = 4 }, .{ .x = 60, .y = 4 }, &r4),
         inkRun(9, .{ .x = -40, .y = 5 }, .{ .x = 60, .y = 5 }, &r5),
     };
-    try testing.expect((try routing.detour(a, .TD, edge, placements[0], placements[1], ep, .{ .to = true }, &three, &.{}, &placements, &ports, bundles)) == null);
+    try testing.expect((try routing.detour(a, .TD, edge, placements[0], placements[1], ep, .{ .to = true }, &three, &.{}, &placements, &ports, bundles, &.{})) == null);
 }
 
 test "a self loop lifts past foreign ink instead of lying along it" {
@@ -207,11 +207,11 @@ test "a self loop lifts past foreign ink instead of lying along it" {
     const ports = [_]port_plan.EdgePorts{ep};
     const memberships = [_]ledger.RealizedEdgeMembership{.{ .edge = 9, .source = null, .target = null }};
     const bundles: ledger.RealizedBundles = .{ .memberships = &memberships };
-    const clear = try routing.selfLoop(a, .TD, edge, node_p, ep, &.{}, &.{}, &placements, &ports, bundles, false);
+    const clear = try routing.selfLoop(a, .TD, edge, node_p, ep, &.{}, &.{}, &placements, &ports, bundles, false, &.{});
     try testing.expectEqual(@as(i32, 7), clear.polyline[2].y);
     var r7: [2]sketch.Point = undefined;
     const along = [_]sketch.EdgePath{inkRun(7, .{ .x = 0, .y = 7 }, .{ .x = 40, .y = 7 }, &r7)};
-    const lifted = try routing.selfLoop(a, .TD, edge, node_p, ep, &along, &.{}, &placements, &ports, bundles, false);
+    const lifted = try routing.selfLoop(a, .TD, edge, node_p, ep, &along, &.{}, &placements, &ports, bundles, false, &.{});
     try testing.expectEqual(@as(usize, 5), lifted.polyline.len);
     try testing.expectEqual(@as(i32, 6), lifted.polyline[2].y);
     try testing.expectEqual(@as(i32, 6), lifted.polyline[3].y);
@@ -230,9 +230,9 @@ test "an unshared self loop on a top-row box rises above the top; a shared one s
     const ports = [_]port_plan.EdgePorts{ep};
     const memberships = [_]ledger.RealizedEdgeMembership{.{ .edge = 9, .source = null, .target = null }};
     const bundles: ledger.RealizedBundles = .{ .memberships = &memberships };
-    const shared = try routing.selfLoop(a, .TD, edge, node_p, ep, &.{}, &.{}, &placements, &ports, bundles, false);
+    const shared = try routing.selfLoop(a, .TD, edge, node_p, ep, &.{}, &.{}, &placements, &ports, bundles, false, &.{});
     try testing.expectEqual(@as(usize, 0), shared.polyline.len);
-    const unshared = try routing.selfLoop(a, .TD, edge, node_p, ep, &.{}, &.{}, &placements, &ports, bundles, true);
+    const unshared = try routing.selfLoop(a, .TD, edge, node_p, ep, &.{}, &.{}, &placements, &ports, bundles, true, &.{});
     try testing.expectEqual(@as(usize, 5), unshared.polyline.len);
     try testing.expectEqual(@as(i32, -3), unshared.polyline[2].y);
     try testing.expectEqual(@as(i32, 11), unshared.polyline[2].x);
@@ -250,9 +250,9 @@ test "an unshared self loop never runs its end leg through a box above it, as a 
     const ports = [_]port_plan.EdgePorts{ep};
     const memberships = [_]ledger.RealizedEdgeMembership{.{ .edge = 9, .source = null, .target = null }};
     const bundles: ledger.RealizedBundles = .{ .memberships = &memberships };
-    const shared = try routing.selfLoop(a, .TD, edge, node_p, ep, &.{}, &.{}, &placements, &ports, bundles, false);
+    const shared = try routing.selfLoop(a, .TD, edge, node_p, ep, &.{}, &.{}, &placements, &ports, bundles, false, &.{});
     try testing.expect(route_clearance.loopTouchesForeignNode(shared.polyline, &placements, 0));
-    const unshared = try routing.selfLoop(a, .TD, edge, node_p, ep, &.{}, &.{}, &placements, &ports, bundles, true);
+    const unshared = try routing.selfLoop(a, .TD, edge, node_p, ep, &.{}, &.{}, &placements, &ports, bundles, true, &.{});
     try testing.expect(unshared.polyline.len != 0);
     try testing.expect(!route_clearance.loopTouchesForeignNode(unshared.polyline, &placements, 0));
 }

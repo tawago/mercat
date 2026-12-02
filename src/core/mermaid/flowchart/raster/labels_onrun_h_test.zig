@@ -19,7 +19,7 @@ const testing = std.testing;
 fn onEdge(lat: *lattice.Lattice, ep: sketch.EdgePath, run: lw.Run) bool {
     const hs = ink.hosts(std.testing.allocator, ep.id, .{ ep.from, ep.to }, ep.polyline) catch return false;
     defer std.testing.allocator.free(hs);
-    for (hs) |h| if (onrun.tryOnRun(lat, h, run)) return true;
+    for (hs) |h| if (onrun.tryOnRun(lat, h, run, &.{})) return true;
     return false;
 }
 

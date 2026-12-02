@@ -209,9 +209,9 @@ test "a labelled or multiplied relation keeps its own line beside a sibling" {
         \\└────────┘
         \\   △ △ △
         \\   │ │ │
-        \\   │ │ │ 1
-        \\   x │ └───────────────┐
-        \\   │ │                 │
+        \\   │ │ │1
+        \\   x │ │
+        \\   │ │ └───────────────┐
         \\   │ └────────┐        │
         \\   │          │        │
         \\   └─┐        │        │

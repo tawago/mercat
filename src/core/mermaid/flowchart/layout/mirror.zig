@@ -64,6 +64,13 @@ pub fn vertical(a: std.mem.Allocator, s: sketch.Sketch, direction: sketch.Direct
     const bundles = try mirrorBundles(a, s.bbox, s.sharing.bundles);
     errdefer if (bundles.ptr != s.sharing.bundles.ptr) freeMirroredSets(a, @constCast(bundles));
     const claims = try mirrorRailClaims(a, s.nodes, s.sharing.claims);
+    const slots = try a.alloc(sketch.Slot, s.slots.len);
+    for (s.slots, slots) |sl, *out| {
+        out.* = sl;
+        out.port = mirrorPoint(s.bbox, sl.port);
+        out.step.y = -sl.step.y;
+        out.row = mirrorPoint(s.bbox, .{ .x = sl.first, .y = sl.row }).y;
+    }
 
     return .{
         .bbox = s.bbox,
@@ -75,6 +82,7 @@ pub fn vertical(a: std.mem.Allocator, s: sketch.Sketch, direction: sketch.Direct
         .sharing = .{ .realized = s.sharing.realized, .bundles = bundles, .claims = claims },
         .edge_colours = s.edge_colours,
         .end_labels = s.end_labels,
+        .slots = slots,
         .diagnostics = s.diagnostics,
         .budget = s.budget,
     };

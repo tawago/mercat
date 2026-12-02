@@ -7,6 +7,7 @@ const sugiyama = @import("sugiyama.zig");
 const NodeGeom = @import("node_geom.zig").NodeGeom;
 const ports = @import("ports.zig");
 const sizing = @import("sizing.zig");
+const slots = @import("slots.zig");
 
 pub const EdgePorts = struct {
     edge: pb.EdgeId,
@@ -245,8 +246,8 @@ fn selectedGroup(bundles: pb.RealizedBundles, edge: pb.EdgeId, endpoint: pb.Endp
     return null;
 }
 
-/// Ports on one face spaced so an end label at this class fits beside its own line before the
-/// next: right of a vertical line its width and four cells, below a horizontal one three rows.
+/// Ports on one face spaced so an end label's slot and its clearing at this class fit before the
+/// next line.
 /// Left as they are when the face is too short.
 fn spread(graph: sg.SemGraph, node: pb.NodeId, side: sk.Dir4, side_len: u32, items: []const ports.Assignment) void {
     if (items.len < 2 or items.len > 16) return;
@@ -277,10 +278,7 @@ fn labelledFace(graph: sg.SemGraph, node: pb.NodeId, side: sk.Dir4, items: []con
 fn room(graph: sg.SemGraph, node: pb.NodeId, side: sk.Dir4, edge_id: ?pb.EdgeId) u32 {
     const e = graph.edgeById(edge_id orelse return 2) orelse return 2;
     const el = e.endLabelOf(graph.end_labels, node) orelse return 2;
-    return switch (side) {
-        .north, .south => @as(u32, @intCast(prim.displayWidth(el.text))) + 4,
-        .east, .west => 3,
-    };
+    return slots.faceRoom(@intCast(prim.displayWidth(el.text)), side == .north or side == .south);
 }
 
 /// A face whose lines carry end labels at its class grows until `spread` can

@@ -228,7 +228,7 @@ test "each multiplicity is drawn beside its own end or reported with that end" {
         var drawn: usize = 0;
         for (ends) |e| {
             const omitted = std.mem.indexOf(u8, reported, try std.fmt.allocPrint(a, "\"{s}\" at {s}", .{ e.text, e.at })) != null;
-            const label = rowOf(grid, try std.fmt.allocPrint(a, " {s} ", .{e.text}));
+            const label = rowOf(grid, try std.fmt.allocPrint(a, "{s} ", .{e.text}));
             try std.testing.expectEqual(omitted, label == null);
             const row = label orelse continue;
             drawn += 1;

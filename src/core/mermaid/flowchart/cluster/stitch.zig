@@ -70,6 +70,7 @@ const Stitcher = struct {
     clusters: std.ArrayListUnmanaged(sketch.ClusterFrame) = .empty,
     edges: std.ArrayListUnmanaged(sketch.EdgePath) = .empty,
     rails: std.ArrayListUnmanaged(sketch.Rail) = .empty,
+    slots: std.ArrayListUnmanaged(sketch.Slot) = .empty,
     bundles: std.ArrayListUnmanaged(bundle_mod.Bundle) = .empty,
     piece_joins: std.ArrayListUnmanaged(stitch_sharing.PieceBundles) = .empty,
     child_claims: [][]const rail_star.RailClaim,
@@ -155,6 +156,7 @@ const Stitcher = struct {
             try self.piece_joins.append(arena, .{ .bundles = child.sketch.sharing.realized });
             for (child.sketch.edges) |ce| try self.edges.append(arena, try translateEdge(arena, ce, off));
             for (child.sketch.rails) |cr| try self.rails.append(arena, try translateRail(arena, cr, off));
+            for (child.sketch.slots) |sl| try self.slots.append(arena, sl.moved(off.dx, off.dy));
             for (child.sketch.sharing.bundles) |cs| {
                 if (cs.origin != .port_share) try self.bundles.append(arena, try stitch_sharing.moveSet(arena, cs, off.dx, off.dy));
             }
@@ -168,6 +170,7 @@ const Stitcher = struct {
             if (self.sr.isSuper(oe.from) or self.sr.isSuper(oe.to)) continue;
             try self.edges.append(arena, try translateEdge(arena, oe, .{}));
         }
+        try self.slots.appendSlice(arena, self.outer.slots);
         for (self.outer.rails) |orail| {
             if (try self.survivingRail(orail)) |kept| try self.rails.append(arena, kept);
         }
@@ -233,6 +236,7 @@ const Stitcher = struct {
             .sharing = sharing,
             .edge_colours = self.outer.edge_colours,
             .end_labels = self.sr.end_labels,
+            .slots = try self.slots.toOwnedSlice(arena),
             .diagnostics = self.outer.diagnostics,
             .budget = self.outer.budget,
         };

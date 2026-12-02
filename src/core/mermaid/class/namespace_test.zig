@@ -750,24 +750,24 @@ test "multiplicities on a relation that leaves a namespace keep a row clear of t
         \\│   ┌──────────┐   │
         \\│   │ Customer │   │
         \\│   └─────┬────┘   │
-        \\│         │ 1      │
+        \\│         │1       │
         \\│         │        │
         \\│         │        │
         \\│         │        │
-        \\│         │ *      │
+        \\│         │*       │
         \\│         │        │
         \\│         ▼        │
         \\│     ┌───────┐    │
         \\│     │ Order │    │
         \\│     └───┬───┘    │
-        \\│         │ *      │
+        \\│         │*       │
         \\│         │        │
         \\└──────────────────┘
         \\          │
         \\          │
         \\ ┌─ Stock ─────────┐
         \\ │        │        │
-        \\ │        │ 1      │
+        \\ │        │1       │
         \\ │        │        │
         \\ │        ▼        │
         \\ │   ┌─────────┐   │
@@ -796,17 +796,17 @@ test "multiplicities are drawn when a namespace stands among classes declared be
         \\│   ┌──────────┐   │
         \\│   │ Customer │   │
         \\│   └─────┬────┘   │
-        \\│         │ 1      │
+        \\│         │1       │
         \\│         │        │
         \\│         │        │
         \\│         │        │
-        \\│         │ *      │
+        \\│         │*       │
         \\│         │        │
         \\│         ▼        │
         \\│     ┌───────┐    │
         \\│     │ Order │    │
         \\│     └┬──────┘    │
-        \\│      │ 3         │
+        \\│      │3          │
         \\│      │           │
         \\└──────────────────┘
         \\       │
@@ -814,11 +814,11 @@ test "multiplicities are drawn when a namespace stands among classes declared be
         \\    │   ┌───┐
         \\    └──▶│ Y │
         \\     4  └─┬─┘
-        \\          │ 7
+        \\          │7
         \\          │
         \\          │
         \\          │
-        \\          │ 8
+        \\          │8
         \\          │
         \\          ▼
         \\        ┌───┐

@@ -135,7 +135,7 @@ pub fn fanClaims(
                 .gap = g.gap,
                 .lo = g.lo,
                 .hi = g.hi,
-                .height = if (g.comb) 1 else @max(base, g.end_rows) + @intFromBool(g.decorated_source),
+                .height = if (g.comb) 1 else (if (g.labeled and f.direction == .out) base + g.end_rows else @max(base, g.end_rows)) + @intFromBool(g.decorated_source),
                 .kind = if (g.comb) .grid_comb else if (f.direction == .in) .fan_in else .fan_out,
                 .edges = try g.edges.toOwnedSlice(a),
                 .fans = if (g.private) &.{} else keys,

@@ -30,13 +30,13 @@ test "a multiplicity stands right of a vertical end run, past the head and its b
         \\┌──────────┐
         \\│ Customer │
         \\└─────┬────┘
-        \\      │ 1
+        \\      │1
         \\      │
         \\      │
         \\      │
         \\    places
         \\      │
-        \\      │ *
+        \\      │*
         \\      │
         \\      ▼
         \\  ┌───────┐
@@ -69,7 +69,7 @@ test "a multiplicity keeps off the diamond and its base and stays on its own rel
         \\         ◆ ◇
         \\    ┌────┘ └─────┐
         \\    │            │
-        \\    │ 4          │ 0..5
+        \\    │4           │0..5
         \\┌───┴───┐    ┌───┴──┐
         \\│ Wheel │    │ Seat │
         \\└───────┘    └──────┘
@@ -117,10 +117,10 @@ test "an end label keeps clear of a neighbouring relation's corner" {
         \\│ Hub ├────┐
         \\│     │a   │
         \\│     │    │       ┌───┐
-        \\│     ├─┐  └──────▶│ A │
-        \\│     │b│       *  └───┘
-        \\│     │ │          ┌───┐
-        \\│     ├┐└─────────▶│ B │
+        \\│     ├──┐ └──────▶│ A │
+        \\│     │b │      *  └───┘
+        \\│     │  │         ┌───┐
+        \\│     ├┐ └────────▶│ B │
         \\└─────┘│     0..1  └───┘
         \\       │           ┌───┐
         \\       ├──────────▶│ C │
@@ -144,23 +144,26 @@ test "an end label does not pass its relation's middle label" {
         \\    D ..|> I
     ,
         \\                                       ┌────────┐
-        \\      ┌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┐          │        │
-        \\      ┊                     ┊          │        ▼
-        \\┌───┐ ┊          ┌───┐      ┊  ┌───────┴───────────┐
-        \\│ D ├───link────┐│ B │◀────────┤         A         │
-        \\│   │ ┊         ││   │  4   ┊ 3│                   │
-        \\│   │ ┊         ││   │      ┊  │                   │
-        \\│   ├╌┘         ││   │◀───────▶│                   │
-        \\└───┘           │└─┬─┘  2   ┊  └───────────────────┘
-        \\                │  ┊ x      ┊     ▲
-        \\                │  └╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘
-        \\                │           ┊
-        \\                │           ┊
-        \\                │┌───┐      ┊  ┌───┐
-        \\                └┤ C ├╌╌┐   └╌▷│ I │
-        \\                 └───┘  ┊      │   │
-        \\                        └╌╌╌╌╌▷│   │
-        \\                               └───┘
+        \\                                       │        │
+        \\                                       │        ▼
+        \\┌───┐            ┌───┐         ┌───────┴───────────┐
+        \\│ D ├───link───┐ │ B │◀────────┤         A         │
+        \\│   │n         │ │   │  4     3│                   │
+        \\│   │          │ │   │         │                   │
+        \\│   ├╌┐        │ │   │◀───────▶│                   │
+        \\└───┘ ┊        │ └─┬─┘  2   1  └───────────────────┘
+        \\      ┊        │   ┊x             ▲
+        \\      ┊        │   └╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘
+        \\      ┊        │
+        \\      ┊        │
+        \\      ┊        │ ┌───┐         ┌───┐
+        \\      ┊        └─┤ C ├╌╌┐   ┌╌▷│ I │
+        \\      ┊         1└───┘  ┊   ┊  │   │
+        \\      ┊                 └╌╌╌╌╌▷│   │
+        \\      ┊                     ┊  └───┘
+        \\      ┊                     ┊
+        \\      ┊                     ┊
+        \\      └╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘
     );
 }
 
@@ -174,18 +177,41 @@ test "multiplicities do not turn the declared direction" {
         \\┌──────┐
         \\│  A   │
         \\└┬─────┘
-        \\ │ 3  ▲
+        \\ │3   ▲
         \\ │    │
-        \\ │    │ 1
+        \\ │    │1
         \\ │    │
         \\ │    │
         \\ │    │
-        \\ │ 4  │ 2
+        \\ │4   │2
         \\ │    │
         \\ ▼    ▼
         \\┌──────┐
         \\│  B   │
         \\└──────┘
+    );
+}
+
+test "a fan-in's jog turns past the clearing, so the declared direction and the middle label stay" {
+    try expectGrid(
+        \\classDiagram
+        \\    A .. C
+        \\    B --> "many" C : owns many
+    ,
+        \\┌───┐    ┌───┐
+        \\│ A │    │ B │
+        \\└─┬─┘    └─┬─┘
+        \\  ┊        │
+        \\  ┊    owns many
+        \\  ┊        │
+        \\  ┊    ┌───┘
+        \\  ┊    │
+        \\  └╌╌┐ │many
+        \\     ┊ │
+        \\     ┊ ▼
+        \\ ┌───┴─────┐
+        \\ │    C    │
+        \\ └─────────┘
     );
 }
 
@@ -199,10 +225,11 @@ test "a fanned relation keeps room for the head, its base and the multiplicity" 
         \\    ┌──────────┐
         \\    │ Customer │
         \\    └───┬──────┘
-        \\        │ 1  △
+        \\        │1   △
+        \\        │    │
         \\    ┌───┘    │
         \\    │        │
-        \\    │ *      └──┐
+        \\    │*       └──┐
         \\    │           │
         \\    ▼           │
         \\┌───────┐    ┌──┴──┐
@@ -210,14 +237,35 @@ test "a fanned relation keeps room for the head, its base and the multiplicity" 
         \\└───────┘    └─────┘
         \\    ◆
         \\    │
-        \\    │ 1
+        \\    │1
         \\    │
         \\    │
         \\    │
         \\    │
-        \\    │ 1..*
+        \\    │1..*
         \\┌───┴──┐
         \\│ Line │
         \\└──────┘
     );
+}
+
+test "layout claims a slot for each end label of a relation inside one namespace, and none yet across a boundary" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    std.testing.log_level = .err;
+    const source =
+        \\classDiagram
+        \\    namespace Shop {
+        \\        class Customer
+        \\        class Order
+        \\    }
+        \\    Customer "1" --> "*" Order
+        \\    Order "*" --> "1" Product
+    ;
+    const g = try graph.build(a, &try parse.parse(a, source));
+    const settled = try select.settle(a, g, 80, .bridge);
+    const slots = settled.chosen.cand.sketch.slots;
+    try std.testing.expectEqual(@as(usize, 2), slots.len);
+    for (slots) |s| try std.testing.expectEqual(@as(u32, 0), s.edge);
 }

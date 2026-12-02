@@ -89,6 +89,15 @@ pub const MiddleOut = struct {
     }
 };
 
+/// Whether a text on `row` from `lx` across `cc` cells would stand in a slot's clearing.
+pub fn inClearing(slots: []const sketch.Slot, lx: i32, row: i32, cc: i32) bool {
+    for (slots) |s| {
+        var x = lx;
+        while (x < lx + cc) : (x += 1) if (s.inClearing(.{ .x = x, .y = row })) return true;
+    }
+    return false;
+}
+
 pub const Relation = enum { none, private, piercing, joined, rail_interior, foreign_run, own_box, foreign_box, frame, decoration, label };
 
 pub fn relationAt(lat: *const lattice.Lattice, h: Host, x: i32, y: i32) Relation {

@@ -28,5 +28,7 @@ pub const Fan = struct {
     rows: u32 = 1,
     lane: u32 = 0,
     labeled: bool = false,
+    /// Rows the rail rises further for a mid label above the target's end label slot.
+    end_rise: u32 = 0,
     share_key: ?u8 = 0,
 };
