@@ -131,11 +131,30 @@ pub fn writeOmissions(w: *std.Io.Writer, graph: sem_graph.SemGraph, s: sketch.Sk
         try w.print("mermaid: label \"{s}\" on edge {d} ({s} -> {s}) {s} and is not drawn\n", .{ text, el.origin, ends[0], ends[1], why });
     }
     for (plan.ends) |ep| {
-        const why = if (ep.omitted) |o| omissionWhy(o) else continue;
         const el = graph.end_labels[ep.origin][ep.end].?;
         const ends = declaredEnds(graph, ep.origin);
-        try w.print("mermaid: end label \"{s}\" at {s} on edge {d} ({s} -> {s}) {s} and is not drawn\n", .{ el.text, nodeRawId(graph, el.node), ep.origin, ends[0], ends[1], why });
+        if (ep.omitted) |o|
+            try w.print("mermaid: end label \"{s}\" at {s} on edge {d} ({s} -> {s}) {s} and is not drawn\n", .{ el.text, nodeRawId(graph, el.node), ep.origin, ends[0], ends[1], omissionWhy(o) });
+        if (ep.defect) |d|
+            try w.print("mermaid: defect: end label \"{s}\" at {s} on edge {d} ({s} -> {s}) is drawn in a slot that fails its check: {s}\n", .{ el.text, nodeRawId(graph, el.node), ep.origin, ends[0], ends[1], defectWhy(d) });
+        if (ep.clipped and ep.defect != .clipped)
+            try w.print("mermaid: defect: end label \"{s}\" at {s} on edge {d} ({s} -> {s}) is drawn in a slot that fails its check: {s}\n", .{ el.text, nodeRawId(graph, el.node), ep.origin, ends[0], ends[1], defectWhy(.clipped) });
     }
+}
+
+fn defectWhy(d: raster.EndDefect) []const u8 {
+    return switch (d) {
+        .off_run => "its end run does not begin there",
+        .far_half => "it stands past the half of the edge nearer its end",
+        .crowded => "another edge touches it",
+        .own_ink => "its own edge touches it past its end run",
+        .taken => "its cells hold other ink",
+        .beside_label => "another label touches it",
+        .clipped => "it runs past the width and is cut",
+        .unfaithful => "it reads at another end or stands by another box",
+        .off_box => "it covers more than its box's outline",
+        .unlawful => "layout found no lawful place for it",
+    };
 }
 
 fn omissionWhy(o: raster.LabelOmission) []const u8 {

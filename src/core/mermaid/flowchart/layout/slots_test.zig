@@ -12,10 +12,10 @@ fn label(node: sg.NodeId, text: []const u8) prim.EndLabel {
     return .{ .node = node, .text = text };
 }
 
-test "a label right of a vertical end run stands in the cell next to it, past the head and its base" {
+test "a label right of a vertical end run stands in the cell next to it, beside the head's base" {
     const s = slots.place(4, 1, label(1, "1..*"), .{ .x = 5, .y = 10 }, .north, true, false);
     const host = s.along(s.first_host);
-    try testing.expectEqual(P{ .x = 5, .y = 7 }, host);
+    try testing.expectEqual(P{ .x = 5, .y = 8 }, host);
     try testing.expectEqual(host.y, s.row);
     try testing.expectEqual(host.x + 1, s.first);
     try testing.expectEqual(s.first + 3, s.last);
@@ -75,7 +75,7 @@ test "layout claims one slot for every declared end label, and none for a pre-st
         try testing.expectEqual(s.along(s.first_host).x + 1, s.first);
     }
     try testing.expectEqual(@as(i32, 3), got[0].row);
-    try testing.expectEqual(@as(i32, 7), got[1].row);
+    try testing.expectEqual(@as(i32, 8), got[1].row);
 }
 
 test "a relation's two end labels keep two blank cells between them along the end runs" {
@@ -128,4 +128,36 @@ test "a route that cannot keep its own slot gives that up before the other edges
     try testing.expectEqual(@as(sg.EdgeId, 1), foreign[0].edge);
     try testing.expectEqual(@as(usize, 0), (try slots.relaxed(a, &all, foreign, 0)).?.len);
     try testing.expectEqual(null, try slots.relaxed(a, &all, &.{}, 0));
+}
+
+test "at a decorated end the first host is the decoration's base, never the decoration cell" {
+    for ([_]sketch.Dir4{ .north, .south, .east, .west }) |side| {
+        const s = slots.place(0, 0, label(0, "1"), .{ .x = 20, .y = 20 }, side, true, false);
+        try testing.expectEqual(@as(u32, 2), s.first_host);
+        const deco = s.tip();
+        const base = s.along(2);
+        if (s.vertical()) {
+            try testing.expectEqual(base.y, s.row);
+            try testing.expectEqual(base.x + 1, s.first);
+            try testing.expect(s.row != deco.y);
+        } else {
+            try testing.expectEqual(base.y + 1, s.row);
+            try testing.expect(s.first <= base.x and base.x <= s.last);
+            try testing.expect(deco.x < s.first or deco.x > s.last);
+        }
+    }
+}
+
+test "at an undecorated end the host cells start at the first run cell past the port" {
+    const s = slots.place(0, 0, label(0, "1"), .{ .x = 5, .y = 10 }, .north, false, false);
+    try testing.expectEqual(@as(u32, 1), s.first_host);
+    try testing.expectEqual(P{ .x = 5, .y = 9 }, s.along(s.first_host));
+}
+
+test "the base keeps its guards: its owner runs through it, no other line crosses it" {
+    const s = slots.place(0, 0, label(0, "1..*"), .{ .x = 5, .y = 10 }, .north, true, false);
+    const own = [_]P{ .{ .x = 5, .y = 9 }, .{ .x = 5, .y = 0 } };
+    try testing.expect(slots.kept(&.{s}, 0, &own));
+    const across_base = [_]P{ .{ .x = 0, .y = 8 }, .{ .x = 5, .y = 8 } };
+    try testing.expect(!slots.kept(&.{s}, 1, &across_base));
 }

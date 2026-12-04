@@ -78,7 +78,49 @@ pub const NodePlacement = struct {
         }
         return wanted;
     }
+
+    fn ruleAt(self: NodePlacement, off: u32, flipped: bool) bool {
+        if (!flipped) return std.mem.indexOfScalar(u32, self.rules, off) != null;
+        return off < self.rect.h and std.mem.indexOfScalar(u32, self.rules, self.rect.h - 1 - off) != null;
+    }
+
+    pub fn isFeature(self: NodePlacement, k: usize) bool {
+        return self.head_lines != 0 and k >= self.head_lines;
+    }
+
+    /// Where the box writes its line `k`: `off` rows below its top, from column `first`, the
+    /// text fitted to the box. With `flipped` the rules are read as they stand once the drawing
+    /// is turned upside down.
+    pub fn textLine(self: NodePlacement, k: usize, flipped: bool) ?TextLine {
+        if (self.rect.w < 3 or self.rect.h < 3) return null;
+        const inner: u32 = self.rect.w - 2;
+        var widest: u32 = 0;
+        for (self.lines, 0..) |line, i| {
+            if (self.isFeature(i)) widest = @max(widest, prim.displayWidth(line));
+        }
+        const feature_pad: u32 = @min(1, inner -| widest);
+        var off: u32 = 0;
+        for (0..k + 1) |_| {
+            off += 1;
+            while (self.ruleAt(off, flipped)) off += 1;
+        }
+        if (off >= self.rect.h - 1) return null;
+        const fit = fitToWidth(self.lines[k], inner);
+        const pad: u32 = if (self.isFeature(k)) feature_pad else (inner - fit.width) / 2;
+        return .{ .off = off, .first = self.rect.x + 1 + @as(i32, @intCast(pad)), .fit = fit };
+    }
 };
+
+pub const Fitted = struct { text: []const u8, width: u32, truncated: bool };
+
+pub const TextLine = struct { off: u32, first: i32, fit: Fitted };
+
+pub fn fitToWidth(text: []const u8, max: u32) Fitted {
+    const full = prim.displayWidth(text);
+    if (full <= max) return .{ .text = text, .width = full, .truncated = false };
+    const cut = prim.truncateToWidth(text, max - 1);
+    return .{ .text = cut, .width = prim.displayWidth(cut) + 1, .truncated = true };
+}
 
 pub const ClusterFrame = struct {
     id: ClusterId,
@@ -157,7 +199,8 @@ pub const Diagnostic = union(enum) {
     },
 };
 
-pub const SlotPlace = enum { ordinary };
+/// Where an end label stands: beside its end run, or under a horizontal tip over its own box.
+pub const SlotPlace = enum { ordinary, border };
 
 /// The cells layout claims for one end label before routing: the end that owns it, its end run
 /// from the port, and the row of display cells the text takes.
@@ -177,6 +220,10 @@ pub const Slot = struct {
     first: i32,
     last: i32,
     place: SlotPlace = .ordinary,
+    /// The end carries a decoration, so its ordinary hosts begin past it, at its base.
+    decorated: bool = false,
+    /// False when no lawful place was found and the claim holds the place closest to the tip.
+    lawful: bool = true,
 
     pub fn vertical(self: Slot) bool {
         return self.step.x == 0;
@@ -187,21 +234,25 @@ pub const Slot = struct {
         return .{ .x = self.port.x + self.step.x * k, .y = self.port.y + self.step.y * k };
     }
 
-    /// The stretch: the port, the decoration and its base, the host cells and one cell more.
+    /// The stretch: the port, the decoration, the host cells from its base on, and one cell more.
     pub fn onStretch(self: Slot, p: Point) bool {
         const d = self.distance(p) orelse return false;
         return d <= @as(i32, @intCast(self.last_host)) + 1;
     }
 
     /// How far a route's run at this end reaches along the step from the port, when the route
-    /// ends at the port or the cell next to it; null when it ends elsewhere or turns off the step.
+    /// ends at the port or the cell next to it; null when it ends elsewhere or turns off the step
+    /// before the tip.
     pub fn reach(self: Slot, poly: []const Point) ?i32 {
         if (poly.len < 2) return null;
         const n = poly.len;
         for ([2][2]Point{ .{ poly[0], poly[1] }, .{ poly[n - 1], poly[n - 2] } }) |run| {
             const lead = self.distance(run[0]) orelse continue;
             if (lead > 1) continue;
-            const far = self.distance(run[1]) orelse continue;
+            const far = self.distance(run[1]) orelse {
+                if (lead == 1) return 1;
+                continue;
+            };
             if (far > lead) return far;
         }
         return null;
@@ -215,9 +266,15 @@ pub const Slot = struct {
         return d;
     }
 
-    /// Whether a run reaching `d` holds the stretch.
+    /// Whether a run reaching `d` holds the stretch; under a tip the tip alone.
     pub fn holds(self: Slot, d: i32) bool {
+        if (self.place == .border) return d >= 1;
         return d > @as(i32, @intCast(self.last_host));
+    }
+
+    /// The edge's cell next to the port.
+    pub fn tip(self: Slot) Point {
+        return self.along(1);
     }
 
     /// The slot's cells and every cell that touches one.

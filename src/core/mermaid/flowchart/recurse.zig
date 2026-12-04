@@ -85,7 +85,10 @@ pub fn stitchOuter(
     const outer = try coords.layout(arena, sr.pieces[0].graph, outer_opts);
     children[0] = .{ .sketch = outer };
     const authored_cluster_run = if (opts.bundle_permits) |p| !p.isFlat() else false;
-    return cluster_stitch.stitch(arena, sr, outer, children, opts.spacing_scale, authored_cluster_run, opts.bridge_build);
+    var out = try cluster_stitch.stitch(arena, sr, outer, children, opts.spacing_scale, authored_cluster_run, opts.bridge_build);
+    const m = out.sketch;
+    out.sketch.slots = try coords.standingSlots(arena, m.slots, m.edges, m.rails, m.nodes, m.clusters);
+    return out;
 }
 
 pub fn pieceFrameOverheadX(sr: cluster_split.SplitResult, piece_idx: usize, scale: u32) u32 {

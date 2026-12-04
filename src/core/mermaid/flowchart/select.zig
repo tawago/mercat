@@ -426,16 +426,20 @@ fn illegalInk(k: score_mod.RasterCounts) u32 {
     return k.edge_cells_lost + k.foreign_junction + k.arrowhead_transit + k.arrow_base + k.crossed_base + k.arm_into_head;
 }
 
-/// Among the steps that keep the declared direction and the padding, the one that leaves out
-/// the fewest end labels, then the earliest; after them the later steps in their order.
+/// The step that leaves out the fewest end labels, whatever its direction; then among the steps
+/// that keep the declared direction and the padding, the one that draws the fewest in a slot that
+/// fails its check, then the earliest; after them the later steps in their order.
 fn inOrderBefore(a: Candidate, ea: Evaluation, b: Candidate, eb: Evaluation, declared: sem_graph.Direction) bool {
     const sa = step(a, declared);
     const sb = step(b, declared);
+    const oa = endsOmitted(ea);
+    const ob = endsOmitted(eb);
+    if (oa != ob) return oa < ob;
     const last_kept = @intFromEnum(ladder.Rung.wrap_labels);
     if (sa <= last_kept and sb <= last_kept) {
-        const oa = endsOmitted(ea);
-        const ob = endsOmitted(eb);
-        if (oa != ob) return oa < ob;
+        const ra = endsReported(ea);
+        const rb = endsReported(eb);
+        if (ra != rb) return ra < rb;
     }
     if (sa != sb) return sa < sb;
     return ea.score.lessThan(eb.score);
@@ -444,6 +448,12 @@ fn inOrderBefore(a: Candidate, ea: Evaluation, b: Candidate, eb: Evaluation, dec
 fn endsOmitted(e: Evaluation) u32 {
     var n: u32 = 0;
     for (e.report.label_plan.ends) |end| n += @intFromBool(end.omitted != null);
+    return n;
+}
+
+fn endsReported(e: Evaluation) u32 {
+    var n: u32 = 0;
+    for (e.report.label_plan.ends) |end| n += @intFromBool(end.omitted == null and end.defect != null);
     return n;
 }
 

@@ -3,10 +3,11 @@ const lattice = @import("lattice.zig");
 const prim = @import("prim");
 const glyphs = @import("paint/glyphs.zig");
 
-const OVERFLOW_MARKER: u21 = '\u{00BB}';
+const OVERFLOW_MARKER = lattice.OVERFLOW_MARKER;
 
 comptime {
-    std.debug.assert(prim.displayWidth("\u{00BB}") == 1);
+    var buf: [4]u8 = undefined;
+    std.debug.assert(prim.displayWidth(buf[0..(std.unicode.utf8Encode(OVERFLOW_MARKER, &buf) catch unreachable)]) == 1);
 }
 
 pub fn paint(allocator: std.mem.Allocator, lat: lattice.Lattice, max_width: u32) ![]u8 {

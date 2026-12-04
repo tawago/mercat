@@ -113,8 +113,8 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
             .share_key = if (sameNamespace(d, left, right)) relation.shareKey(r) else null,
             .fusion_closed = true,
         };
-        if (r.left_multiplicity) |m| end_labels[i][0] = .{ .node = left, .text = m };
-        if (r.right_multiplicity) |m| end_labels[i][1] = .{ .node = right, .text = m };
+        if (r.left_multiplicity) |m| end_labels[i][0] = .{ .node = left, .text = m, .at_source = ends.left_is_from };
+        if (r.right_multiplicity) |m| end_labels[i][1] = .{ .node = right, .text = m, .at_source = !ends.left_is_from };
         any_end = any_end or r.left_multiplicity != null or r.right_multiplicity != null;
     }
     var next = d.relations.items.len;

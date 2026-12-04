@@ -138,8 +138,9 @@ pub const Degradation = struct {
     omit_cluster_boundaries: bool = false,
 };
 
-/// Text that belongs to one end of one edge: the end that meets `node`.
-pub const EndLabel = struct { node: NodeId, text: []const u8 };
+/// Text that belongs to one end of one edge: the end that meets `node`. On an edge from a node to
+/// itself both ends meet it, and `at_source` says which end the text was written at.
+pub const EndLabel = struct { node: NodeId, text: []const u8, at_source: bool = false };
 
 pub const EndLabels = [2]?EndLabel;
 

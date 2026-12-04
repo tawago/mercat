@@ -91,10 +91,10 @@ test "a discharged edge is withheld from routing entirely" {
     };
     const ports = try port_plan.midpoint(a, g, &placements);
 
-    const routed = try routing.buildEdgesWithPlan(a, g, lg, &geom, &placements, &.{}, .{ .memberships = &memberships }, ports, .{}, &.{});
+    const routed = try routing.buildEdgesWithPlan(a, g, lg, &geom, &placements, &.{}, .{ .memberships = &memberships }, ports, .{}, &.{}, null);
     try testing.expectEqual(@as(usize, 3), routed.edges.len);
 
-    const withheld = try routing.buildEdgesWithPlan(a, g, lg, &geom, &placements, &.{}, .{ .memberships = &memberships, .discharged = &.{2} }, ports, .{}, &.{});
+    const withheld = try routing.buildEdgesWithPlan(a, g, lg, &geom, &placements, &.{}, .{ .memberships = &memberships, .discharged = &.{2} }, ports, .{}, &.{}, null);
     try testing.expectEqual(@as(usize, 2), withheld.edges.len);
     for (withheld.edges) |e| try testing.expect(e.id != 2);
 }

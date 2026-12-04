@@ -1,5 +1,4 @@
 const std = @import("std");
-const prim = @import("prim");
 const sketch = @import("../sketch.zig");
 const lattice = @import("../lattice.zig");
 const labels_edge = @import("labels_edge.zig");
@@ -20,6 +19,7 @@ pub const LabelOwner = union(enum) {
 };
 
 pub const EndPlacement = labels_end.EndPlacement;
+pub const EndDefect = labels_end.Defect;
 
 pub const Form = enum { on_run, beside_run };
 
@@ -110,6 +110,10 @@ pub fn rasterizeLabels(
         if (!try placeNodeLabel(allocator, lat, np, &glyphs)) plan.node_dropped += 1;
     }
 
+    var ends: std.ArrayList(EndPlacement) = .empty;
+    errdefer ends.deinit(allocator);
+    try labels_end.writeSlots(allocator, lat, s, &glyphs, &ends);
+
     for (s.edges) |ep| {
         const lbl = ep.label orelse continue;
         if (lbl.len == 0) continue;
@@ -144,8 +148,6 @@ pub fn rasterizeLabels(
         if (!try placeClusterLabel(allocator, lat, cf, &glyphs)) plan.cluster_dropped += 1;
     }
 
-    var ends: std.ArrayList(EndPlacement) = .empty;
-    errdefer ends.deinit(allocator);
     try labels_end.place(allocator, lat, s, &glyphs, &ends);
     plan.ends = try ends.toOwnedSlice(allocator);
 
@@ -154,14 +156,7 @@ pub fn rasterizeLabels(
     return plan;
 }
 
-const Fitted = struct { text: []const u8, width: u32, truncated: bool };
-
-fn fitToWidth(text: []const u8, max: u32) Fitted {
-    const full = prim.displayWidth(text);
-    if (full <= max) return .{ .text = text, .width = full, .truncated = false };
-    const cut = prim.truncateToWidth(text, max - 1);
-    return .{ .text = cut, .width = prim.displayWidth(cut) + 1, .truncated = true };
-}
+const fitToWidth = sketch.fitToWidth;
 
 fn writeNodeSpan(
     lat: *lattice.Lattice,
@@ -204,21 +199,15 @@ fn placeNodeLabel(
 ) RasterError!bool {
     if (np.rect.w < 3 or np.rect.h < 3) return false;
 
-    const inner_w: u32 = np.rect.w - 2;
-    const feature_pad: u32 = @min(1, inner_w -| widestFeature(np));
     var wrote: u32 = 0;
-    var off: u32 = 0;
-    for (np.lines, 0..) |line, k| {
-        off += 1;
-        while (np.isRule(.west, off)) off += 1;
-        const row_i: i32 = np.rect.y + @as(i32, @intCast(off));
-        if (row_i >= np.rect.y + @as(i32, @intCast(np.rect.h)) - 1) break;
+    for (np.lines, 0..) |_, k| {
+        const tl = np.textLine(k, false) orelse break;
+        const row_i: i32 = np.rect.y + @as(i32, @intCast(tl.off));
         if (row_i < 0 or @as(i64, row_i) >= lat.height) continue;
         const row: u32 = @intCast(row_i);
 
-        const fit = fitToWidth(line, inner_w);
-        const left_pad: u32 = if (isFeature(np, k)) feature_pad else (inner_w - fit.width) / 2;
-        const start_i: i32 = np.rect.x + 1 + @as(i32, @intCast(left_pad));
+        const fit = tl.fit;
+        const start_i: i32 = tl.first;
         if (start_i < 0) continue;
         var x: u32 = @intCast(start_i);
         const run = try lw.prepare(allocator, glyphs, fit.text);
@@ -233,18 +222,6 @@ fn placeNodeLabel(
     }
 
     return wrote > 0;
-}
-
-fn isFeature(np: sketch.NodePlacement, k: usize) bool {
-    return np.head_lines != 0 and k >= np.head_lines;
-}
-
-fn widestFeature(np: sketch.NodePlacement) u32 {
-    var widest: u32 = 0;
-    for (np.lines, 0..) |line, k| {
-        if (isFeature(np, k)) widest = @max(widest, prim.displayWidth(line));
-    }
-    return widest;
 }
 
 fn placeClusterLabel(

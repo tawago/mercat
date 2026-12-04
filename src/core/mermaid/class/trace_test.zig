@@ -290,14 +290,17 @@ test "lines meeting one class each keep room for their multiplicity at its heads
     for ([_]u32{ 60, 120 }) |w| try std.testing.expectEqualStrings("", try omissions(a, try settled(a, source, w)));
 }
 
-test "a short width gives up the room of the widest multiplicities first, not every one" {
+test "a short width takes the room of the widest multiplicity first, which then stands under its tip" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     const source = "classDiagram\n  direction LR\n  Alpha \"1\" --> \"*\" Beta\n  Beta \"1\" --> \"0..5\" Gamma\n  Gamma \"1..*\" --> \"1\" Delta\n";
     const s = try settled(a, source, 58);
     try std.testing.expectEqual(.LR, s.chosen.cand.sketch.direction);
-    try std.testing.expectEqualStrings("mermaid: end label \"0..5\" at Gamma on edge 1 (Beta -> Gamma) has no room and is not drawn\n", try omissions(a, s));
+    try std.testing.expectEqualStrings("", try omissions(a, s));
+    var under_tip: u32 = 0;
+    for (s.chosen.cand.sketch.slots) |sl| under_tip += @intFromBool(sl.place == .border);
+    try std.testing.expectEqual(@as(u32, 1), under_tip);
 }
 
 test "un-keying a stray inside a drawing with a namespace drops the key of the relation whose ink strayed" {

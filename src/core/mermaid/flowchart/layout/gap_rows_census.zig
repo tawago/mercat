@@ -108,8 +108,8 @@ pub const Census = struct {
     }
 
     /// Room for end labels beside the run, counted as a slot would take it on a run along the
-    /// Graph's direction, before any slot is claimed: along the run its stretch and
-    /// clearing past the port, less a decoration's base, which the run's margin holds, and the
+    /// Graph's direction, before any slot is claimed: along the run its stretch and clearing past
+    /// the port, less a decoration's base, the first host, which the run's margin holds, and the
     /// target's head, counted with the heads; `half` is the run that leaves each in its own half.
     /// Across the layers a label also takes the row below the run.
     pub fn endRoom(c: Census, e: sg.Edge) EndRoom {

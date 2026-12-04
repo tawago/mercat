@@ -3,12 +3,14 @@ const prim = @import("prim");
 const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");
 const rp = @import("routing_polyline.zig");
+const border = @import("slots_border.zig");
 
 const Slot = sketch.Slot;
 
 /// One slot for each end label of an edge inside this part, from the port the plan gives that end:
-/// past the decoration and its base, right of a vertical end run and below a horizontal one. With
-/// `flip` the drawing is turned upside down afterwards, so the row goes above here.
+/// past the decoration, beside its base, right of a vertical end run and below a horizontal one. A
+/// horizontal end run too short for that takes the border place under its tip. With `flip` the
+/// drawing is turned upside down afterwards, so the row goes above here.
 pub fn claim(
     a: std.mem.Allocator,
     graph: sg.SemGraph,
@@ -19,19 +21,72 @@ pub fn claim(
     if (graph.end_labels.len == 0) return &.{};
     var out: std.ArrayListUnmanaged(Slot) = .empty;
     for (graph.edges) |e| {
-        if (e.isStandIn() or e.from == e.to) continue;
+        if (e.isStandIn()) continue;
         const id = e.answersAs() orelse continue;
         const ep = plan.forEdge(e.id) orelse continue;
+        var pair: [2]?Slot = .{ null, null };
+        var points: [2]sketch.Point = .{ .{ .x = 0, .y = 0 }, .{ .x = 0, .y = 0 } };
+        var placed = true;
+        for ([2]sketch.Port{ ep.source, ep.target }, &points) |port, *pt| {
+            const np = sketch.placementById(placements, port.node) orelse {
+                placed = false;
+                continue;
+            };
+            pt.* = rp.portPoint(np, port);
+        }
         for (e.endLabelsOf(graph.end_labels), 0..) |maybe, k| {
             const el = maybe orelse continue;
-            const at_source = el.node == e.from;
+            const at_source = if (e.from == e.to) el.at_source else el.node == e.from;
             const port = if (at_source) ep.source else ep.target;
-            const np = sketch.placementById(placements, port.node) orelse continue;
+            if (sketch.placementById(placements, port.node) == null) continue;
             const decorated = (if (at_source) e.arrow_from else e.arrow_to) != .none;
-            try out.append(a, place(id, @intCast(k), el, rp.portPoint(np, port), port.side, decorated, flip));
+            pair[k] = place(id, @intCast(k), el, points[@intFromBool(!at_source)], port.side, decorated, flip);
         }
+        if (e.from != e.to and placed) try underTips(a, &pair, points, e.id, placements, plan, flip);
+        for (pair) |maybe| if (maybe) |sl| try out.append(a, sl);
     }
     return out.toOwnedSlice(a);
+}
+
+/// On a straight link between facing ports, an end whose ordinary slot cannot keep its host cells
+/// in the nearer half, or keep two blank cells from the other end's label, takes the border place
+/// when the box allows it.
+fn underTips(a: std.mem.Allocator, pair: *[2]?Slot, points: [2]sketch.Point, edge: sg.EdgeId, placements: []const sketch.NodePlacement, plan: anytype, flip: bool) error{OutOfMemory}!void {
+    if (points[0].y != points[1].y) return;
+    const length: i32 = @intCast(@abs(points[1].x - points[0].x));
+    const run = [2]sketch.Point{ points[0], points[1] };
+    for (pair) |*maybe| if (maybe.*) |sl| {
+        if (!facing(sl, points)) return;
+        if (2 * @as(i32, @intCast(sl.last_host)) >= length) maybe.* = try tryBorder(a, sl, edge, placements, plan, flip);
+    };
+    for (0..2) |_| {
+        const s = pair[0] orelse return;
+        const t = pair[1] orelse return;
+        if (apart(s, t, &run)) return;
+        const k: usize = if (s.place == .ordinary) 0 else if (t.place == .ordinary) 1 else return;
+        const next = try tryBorder(a, pair[k].?, edge, placements, plan, flip);
+        if (next.place == .ordinary) return;
+        pair[k] = next;
+    }
+}
+
+fn facing(sl: Slot, points: [2]sketch.Point) bool {
+    if (sl.vertical()) return false;
+    const other = if (sl.port.x == points[0].x) points[1] else points[0];
+    return (other.x - sl.port.x) * sl.step.x > 0;
+}
+
+/// The border place for `sl` when its box allows it, else `sl` as it was.
+fn tryBorder(a: std.mem.Allocator, sl: Slot, edge: sg.EdgeId, placements: []const sketch.NodePlacement, plan: anytype, flip: bool) error{OutOfMemory}!Slot {
+    const np = sketch.placementById(placements, sl.node) orelse return sl;
+    var ports: std.ArrayListUnmanaged(sketch.Point) = .empty;
+    defer ports.deinit(a);
+    for (plan.edges) |other| {
+        if (other.edge == edge) continue;
+        for ([2]sketch.Port{ other.source, other.target }) |port| if (port.node == sl.node) try ports.append(a, rp.portPoint(np, port));
+    }
+    const b = border.place(sl, flip);
+    return if (border.fits(b, np, ports.items, flip)) b else sl;
 }
 
 pub fn place(edge: sg.EdgeId, end: u1, el: prim.EndLabel, port: sketch.Point, side: sketch.Dir4, decorated: bool, flip: bool) Slot {
@@ -41,27 +96,36 @@ pub fn place(edge: sg.EdgeId, end: u1, el: prim.EndLabel, port: sketch.Point, si
         .west => .{ .x = -1, .y = 0 },
         .east => .{ .x = 1, .y = 0 },
     };
-    const w: u32 = @intCast(@max(prim.displayWidth(el.text), 1));
-    const first_host = firstHost(decorated);
-    var s: Slot = .{
+    const s: Slot = .{
         .edge = edge,
         .end = end,
         .node = el.node,
         .text = el.text,
         .port = port,
         .step = step,
-        .first_host = first_host,
-        .last_host = first_host,
+        .first_host = 0,
+        .last_host = 0,
         .row = 0,
         .first = 0,
         .last = 0,
+        .decorated = decorated,
     };
+    return hostedAt(s, firstHost(decorated), flip);
+}
+
+/// An ordinary slot whose host cells begin `first_host` cells from the port.
+pub fn hostedAt(base: Slot, first_host: u32, flip: bool) Slot {
+    const w: u32 = @intCast(@max(prim.displayWidth(base.text), 1));
+    var s = base;
+    s.place = .ordinary;
+    s.first_host = first_host;
+    s.last_host = first_host;
     const host = s.along(first_host);
     if (s.vertical()) {
         s.row = host.y;
         s.first = host.x + 1;
     } else {
-        s.last_host = lastHost(decorated, w, false);
+        s.last_host = first_host + w - 1;
         s.row = if (flip) host.y - 1 else host.y + 1;
         s.first = @min(host.x, s.along(s.last_host).x);
     }
@@ -69,9 +133,11 @@ pub fn place(edge: sg.EdgeId, end: u1, el: prim.EndLabel, port: sketch.Point, si
     return s;
 }
 
-/// Cells from the port to an end label's first host cell: past the decoration and its base.
+/// Cells from the port to an end label's first host cell: past the decoration, whose base is the
+/// first host. The label is text, not ink, so beside the base it keeps every guard of the base and
+/// of the decoration's sides.
 pub fn firstHost(decorated: bool) u32 {
-    return 1 + 2 * @as(u32, @intFromBool(decorated));
+    return 1 + @as(u32, @intFromBool(decorated));
 }
 
 /// Cells from the port to its last host cell: one beside a vertical end run, its width under a
@@ -163,6 +229,12 @@ fn eq(p: sketch.Point, q: sketch.Point) bool {
     return p.x == q.x and p.y == q.y;
 }
 
+/// Whether `edge` has a slot.
+pub fn of(slots: []const Slot, edge: sg.EdgeId) bool {
+    for (slots) |s| if (s.edge == edge) return true;
+    return false;
+}
+
 /// Whether `edge` has a slot at `node`.
 pub fn at(slots: []const Slot, edge: sg.EdgeId, node: sg.NodeId) bool {
     for (slots) |s| if (s.edge == edge and s.node == node) return true;
@@ -177,4 +249,6 @@ pub fn lastHostAt(slots: []const Slot, edge: sg.EdgeId, node: sg.NodeId) u32 {
 
 test {
     _ = @import("slots_test.zig");
+    _ = @import("slots_border.zig");
+    _ = @import("slots_settle.zig");
 }

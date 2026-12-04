@@ -755,7 +755,6 @@ test "multiplicities on a relation that leaves a namespace keep a row clear of t
         \\│         │        │
         \\│         │        │
         \\│         │*       │
-        \\│         │        │
         \\│         ▼        │
         \\│     ┌───────┐    │
         \\│     │ Order │    │
@@ -768,7 +767,6 @@ test "multiplicities on a relation that leaves a namespace keep a row clear of t
         \\ ┌─ Stock ─────────┐
         \\ │        │        │
         \\ │        │1       │
-        \\ │        │        │
         \\ │        ▼        │
         \\ │   ┌─────────┐   │
         \\ │   │ Product │   │
@@ -801,7 +799,6 @@ test "multiplicities are drawn when a namespace stands among classes declared be
         \\│         │        │
         \\│         │        │
         \\│         │*       │
-        \\│         │        │
         \\│         ▼        │
         \\│     ┌───────┐    │
         \\│     │ Order │    │
@@ -813,13 +810,12 @@ test "multiplicities are drawn when a namespace stands among classes declared be
         \\    ┌──┘
         \\    │   ┌───┐
         \\    └──▶│ Y │
-        \\     4  └─┬─┘
+        \\      4 └─┬─┘
         \\          │7
         \\          │
         \\          │
         \\          │
         \\          │8
-        \\          │
         \\          ▼
         \\        ┌───┐
         \\        │ Z │

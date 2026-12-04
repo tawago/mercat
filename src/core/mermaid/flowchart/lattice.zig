@@ -16,6 +16,9 @@ pub const BorderRole = enum {
 
 pub const Dir4 = prim.Dir4;
 
+/// The mark written where the width cuts a row's text.
+pub const OVERFLOW_MARKER: u21 = '\u{00BB}';
+
 pub const Neighbours = packed struct(u4) {
     n: bool = false,
     e: bool = false,

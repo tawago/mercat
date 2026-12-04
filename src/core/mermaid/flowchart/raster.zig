@@ -19,6 +19,7 @@ pub const RasterizeError = error{
 
 pub const LabelPlan = labels_r.LabelPlan;
 pub const LabelOmission = labels_r.Omission;
+pub const EndDefect = labels_r.EndDefect;
 
 pub const RasterReport = struct {
     lattice: lattice.Lattice,

@@ -85,12 +85,26 @@ All notable changes to this project will be documented in this file.
 - Multiplicities (`Customer "1" --> "*" Order`) are drawn at their own end of
   their own relation, past its mark: right of the line where it runs up and
   down, below it where it runs across. The layout leaves room for them, also
-  where several lines leave or meet one class and beside a namespace frame,
-  and they never change the direction a diagram is drawn in. When the width
-  is short, the room of the widest multiplicities goes first, not every one
-  at once. A multiplicity never touches another relation's line or mark and
-  never passes its relation's own label. One that has no clear place, such
-  as on a relation from a class to itself, is left out with a warning.
+  where several lines leave or meet one class and beside a namespace frame.
+  A drawing that leaves a multiplicity out is never chosen over one that
+  draws them all, even when that one turns the declared direction. When the
+  width is short, the room of the widest multiplicities goes first, not
+  every one at once. A multiplicity is drawn clear of other relations' lines
+  and marks and never passes its relation's own label; where it cannot be,
+  it is still drawn and the touch is reported. Where a line running across
+  is too short for it, it stands under the line's last cell and runs along
+  the class's bottom outline. A relation from a class to itself draws both
+  its multiplicities. For now its loop grows as far as they need, but never
+  round another class; where a class stands in the way, the loop keeps its
+  usual shape and the multiplicities take the room left, with a warning.
+  One with no clear place is drawn on the blank cells nearest its line's
+  end, with a warning, and never over another line, mark, class or label;
+  where it touches another label, that is reported too.
+  Where no such cells are left, or its relation crosses a namespace frame,
+  it may still be left out with a warning, placed as before. Multiplicities
+  are written before relation labels, so a relation's label keeps out of
+  their cells and out of places where it would read as a multiplicity; where
+  its line has no other place, that label is left out with a warning.
 - Not drawn yet, with a warning: styling (`classDef`, `style`, `cssClass`,
   `:::`).
 - A class diagram with no classes shows its source, with a warning.

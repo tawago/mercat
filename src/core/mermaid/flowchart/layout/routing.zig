@@ -113,15 +113,73 @@ pub fn selfLoop(
     unshared: bool,
     slots: []const sketch.Slot,
 ) error{OutOfMemory}!self_loops.SelfLoop {
+    const growth = self_loops.growthFor(slots, edge.answersAs() orelse sg.SENTINEL, node_p);
+    if (try selfLoopGrown(a, direction, edge, node_p, ep, existing, bar_views, placements, edge_ports, bundles, unshared, slots, growth)) |sl| return sl;
+    return selfLoopUsual(a, direction, edge, node_p, ep, existing, bar_views, placements, edge_ports, bundles, unshared, slots);
+}
+
+fn selfLoopUsual(
+    a: std.mem.Allocator,
+    direction: sg.Direction,
+    edge: sg.Edge,
+    node_p: sketch.NodePlacement,
+    ep: port_plan.EdgePorts,
+    existing: []const sketch.EdgePath,
+    bar_views: []const sketch.Rail,
+    placements: []const sketch.NodePlacement,
+    edge_ports: []const port_plan.EdgePorts,
+    bundles: ledger.RealizedBundles,
+    unshared: bool,
+    slots: []const sketch.Slot,
+) error{OutOfMemory}!self_loops.SelfLoop {
+    if (try selfLoopGrown(a, direction, edge, node_p, ep, existing, bar_views, placements, edge_ports, bundles, unshared, slots, .{})) |sl| return sl;
+    if (slots.len != 0) if (try selfLoopGrown(a, direction, edge, node_p, ep, existing, bar_views, placements, edge_ports, bundles, unshared, &.{}, .{})) |sl| return sl;
+    return .{ .polyline = try unrouted(a), .port_from = ep.source, .port_to = ep.target };
+}
+
+/// The loop grown for its own end labels, or null when no grown loop fits without passing round another box.
+pub fn labelledSelfLoop(
+    a: std.mem.Allocator,
+    direction: sg.Direction,
+    edge: sg.Edge,
+    node_p: sketch.NodePlacement,
+    ep: port_plan.EdgePorts,
+    existing: []const sketch.EdgePath,
+    bar_views: []const sketch.Rail,
+    placements: []const sketch.NodePlacement,
+    edge_ports: []const port_plan.EdgePorts,
+    bundles: ledger.RealizedBundles,
+    unshared: bool,
+    slots: []const sketch.Slot,
+) error{OutOfMemory}!?self_loops.SelfLoop {
+    const growth = self_loops.growthFor(slots, edge.answersAs() orelse sg.SENTINEL, node_p);
+    return selfLoopGrown(a, direction, edge, node_p, ep, existing, bar_views, placements, edge_ports, bundles, unshared, slots, growth);
+}
+
+fn selfLoopGrown(
+    a: std.mem.Allocator,
+    direction: sg.Direction,
+    edge: sg.Edge,
+    node_p: sketch.NodePlacement,
+    ep: port_plan.EdgePorts,
+    existing: []const sketch.EdgePath,
+    bar_views: []const sketch.Rail,
+    placements: []const sketch.NodePlacement,
+    edge_ports: []const port_plan.EdgePorts,
+    bundles: ledger.RealizedBundles,
+    unshared: bool,
+    slots: []const sketch.Slot,
+    growth: self_loops.Growth,
+) error{OutOfMemory}!?self_loops.SelfLoop {
     const straight = rp.Straight.forEdge(edge);
     var step: u32 = 0;
-    while (try self_loops.loopCandidate(a, direction, node_p, ep.source, ep.target, step, unshared)) |cand| : (step += 1) {
+    while (try self_loops.loopCandidate(a, direction, node_p, ep.source, ep.target, step, unshared, growth)) |cand| : (step += 1) {
         if (route_clearance.touchesForeignNode(cand.polyline, placements, edge.from, edge.to)) continue;
         if (unshared and route_clearance.loopTouchesForeignNode(cand.polyline, placements, edge.from)) continue;
+        if (self_loops.grows(growth) and self_loops.passesRound(cand.polyline, placements, edge.from)) continue;
         if (try accepts(a, edge, cand.polyline, straight, existing, bar_views, placements, edge_ports, bundles, slots)) return cand;
     }
-    if (slots.len != 0) return selfLoop(a, direction, edge, node_p, ep, existing, bar_views, placements, edge_ports, bundles, unshared, &.{});
-    return .{ .polyline = try unrouted(a), .port_from = ep.source, .port_to = ep.target };
+    return null;
 }
 
 pub fn unrouted(a: std.mem.Allocator) error{OutOfMemory}![]sketch.Point {
@@ -167,13 +225,14 @@ pub fn buildEdgesWithPlan(
     allocated_ports: port_plan.Plan,
     rows: gap_rows.Ledger,
     slots: []const sketch.Slot,
+    cut_width: ?u32,
 ) error{OutOfMemory}!EdgesResult {
-    const first = try buildEdgesOrdered(a, graph, lg, geom, placements, fans, bundles, allocated_ports, rows, &.{}, slots);
+    const first = try buildEdgesOrdered(a, graph, lg, geom, placements, fans, bundles, allocated_ports, rows, &.{}, slots, cut_width);
     if (graph.sharing_by_place) return first;
     var stuck: std.ArrayListUnmanaged(sg.EdgeId) = .empty;
     for (first.edges) |e| if (!e.routed()) try stuck.append(a, e.id);
     if (stuck.items.len == 0) return first;
-    const again = try buildEdgesOrdered(a, graph, lg, geom, placements, fans, bundles, allocated_ports, rows, stuck.items, slots);
+    const again = try buildEdgesOrdered(a, graph, lg, geom, placements, fans, bundles, allocated_ports, rows, stuck.items, slots, cut_width);
     var left: usize = 0;
     for (again.edges) |e| left += @intFromBool(!e.routed());
     return if (left < stuck.items.len) again else first;
@@ -191,6 +250,7 @@ fn buildEdgesOrdered(
     rows: gap_rows.Ledger,
     ahead: []const sg.EdgeId,
     slots: []const sketch.Slot,
+    cut_width: ?u32,
 ) error{OutOfMemory}!EdgesResult {
     const rail_alloc = try back_edges.allocateBackEdgeRails(a, graph, lg, geom, placements);
     defer a.free(rail_alloc);
@@ -237,7 +297,13 @@ fn buildEdgesOrdered(
                 var poly: []sketch.Point = undefined;
                 var routed_fan = hit.fan.*;
                 routed_fan.labeled = orig.labelText() != null or (orig.arrow_to != .none and slots_mod.at(slots, orig.answersAs() orelse sg.SENTINEL, orig.to));
-                if (orig.labelText() != null) routed_fan.end_rise = slots_mod.lastHostAt(slots, orig.answersAs() orelse sg.SENTINEL, orig.to);
+                const end_host = slots_mod.lastHostAt(slots, orig.answersAs() orelse sg.SENTINEL, orig.to);
+                if (orig.labelText() != null) {
+                    routed_fan.end_rise = end_host;
+                } else if (routed_fan.labeled) {
+                    routed_fan.end_only = true;
+                    routed_fan.end_rise = end_host -| 1;
+                }
                 const straight = rp.Straight.forEdge(orig);
                 var keep = slots;
                 attempt: while (true) {
@@ -283,11 +349,19 @@ fn buildEdgesOrdered(
         }
         if (orig.from == orig.to) {
             const node_p = findPlacement(placements, orig.from);
-            const loop: self_loops.SelfLoop = if (bundles.memberships.len == 0)
+            const ep = allocated_ports.forEdge(orig.id) orelse unreachable;
+            var labelled = slots_mod.of(slots, orig.answersAs() orelse sg.SENTINEL);
+            var loop: self_loops.SelfLoop = undefined;
+            if (labelled) {
+                loop = try labelledSelfLoop(a, graph.direction, orig, node_p, ep, out.items, bar_views, placements, allocated_ports.edges, bundles, !graph.sharing_by_place, slots) orelse
+                    try selfLoopUsual(a, graph.direction, orig, node_p, ep, out.items, bar_views, placements, allocated_ports.edges, bundles, !graph.sharing_by_place, &.{});
+                if (cut_width) |w| labelled = !self_loops.pastWidth(loop.polyline, self_loops.topRow(placements), w);
+            }
+            if (!labelled) loop = if (bundles.memberships.len == 0)
                 try self_loops.selfLoop(a, graph.direction, node_p, placements)
             else
-                try selfLoop(a, graph.direction, orig, node_p, allocated_ports.forEdge(orig.id) orelse unreachable, out.items, bar_views, placements, allocated_ports.edges, bundles, !graph.sharing_by_place, slots);
-            const flipped = if (loop.polyline.len > 0 and back_edges.selfLoopFlips(graph, lg, orig.from)) try self_loops.mirrored(a, graph.direction, node_p, loop) else loop;
+                try selfLoopUsual(a, graph.direction, orig, node_p, ep, out.items, bar_views, placements, allocated_ports.edges, bundles, !graph.sharing_by_place, slots);
+            const flipped = if (!labelled and loop.polyline.len > 0 and back_edges.selfLoopFlips(graph, lg, orig.from)) try self_loops.mirrored(a, graph.direction, node_p, loop) else loop;
             const sl = if (!graph.sharing_by_place and route_clearance.loopTouchesForeignNode(flipped.polyline, placements, orig.from)) loop else flipped;
             try out.append(a, .{
                 .id = orig.id,
@@ -464,8 +538,9 @@ pub fn buildEdges(
     rows: gap_rows.Ledger,
     plan: port_plan.Plan,
     slots: []const sketch.Slot,
+    cut_width: ?u32,
 ) error{OutOfMemory}!EdgesResult {
-    return buildEdgesWithPlan(a, graph, lg, geom, placements, fans, .{}, plan, rows, slots);
+    return buildEdgesWithPlan(a, graph, lg, geom, placements, fans, .{}, plan, rows, slots, cut_width);
 }
 
 test {

@@ -87,10 +87,10 @@ fn raiseFor(out: *EntryInset, s: sketch.Sketch, rect: sketch.Rect, leg: Leg, pad
     }
 }
 
-/// Room for an end label between the box and the frame: past a mark and its base, beside one
-/// cell of an upright run or below its own width of a level one, and one clear cell from the frame.
+/// Room for an end label between the box and the frame: past a mark, beside one cell of an
+/// upright run from its base or below its own width of a level one, and one clear cell from the frame.
 fn raiseForEndLabel(out: *EntryInset, s: sketch.Sketch, rect: sketch.Rect, leg: Leg, pad: Pad) void {
-    const mark: u32 = if (leg.head) 2 else 0;
+    const mark: u32 = if (leg.head) 1 else 0;
     switch (leg.side) {
         .north, .south => {
             out.raise(leg.side, (mark + 2) -| (pad.y - 1));

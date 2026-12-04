@@ -85,15 +85,15 @@ test "entryArrivalInset: an end label gets its run past the mark and one clear c
     const bare = [_]split_mod.Arrival{.{ .to = 100, .side = .north, .edge = 0 }};
     try t.expectEqual(@as(u32, 1), entry_inset.entryArrivalInset(&bare, &.{}, super, 0, s).north);
     const headed = [_]split_mod.Arrival{.{ .to = 100, .side = .north, .end_w = 2, .edge = 0 }};
-    try t.expectEqual(@as(u32, 3), entry_inset.entryArrivalInset(&headed, &.{}, super, 0, s).north);
+    try t.expectEqual(@as(u32, 2), entry_inset.entryArrivalInset(&headed, &.{}, super, 0, s).north);
     const headless = [_]split_mod.Arrival{.{ .to = 100, .side = .north, .end_w = 2, .head = false, .edge = 0 }};
     try t.expectEqual(@as(u32, 1), entry_inset.entryArrivalInset(&headless, &.{}, super, 0, s).north);
 
     const leave = [_]split_mod.Departure{.{ .from = 101, .side = .south, .end_w = 1, .edge = 0 }};
     try t.expectEqual(@as(u32, 1), entry_inset.entryArrivalInset(&.{}, &leave, super, 0, s).south);
     const marked = [_]split_mod.Departure{.{ .from = 101, .side = .south, .end_w = 1, .tail = true, .edge = 0 }};
-    try t.expectEqual(@as(u32, 3), entry_inset.entryArrivalInset(&.{}, &marked, super, 0, s).south);
+    try t.expectEqual(@as(u32, 2), entry_inset.entryArrivalInset(&.{}, &marked, super, 0, s).south);
 
     const level = [_]split_mod.Arrival{.{ .to = 100, .side = .west, .end_w = 5, .edge = 0 }};
-    try t.expectEqual(@as(u32, 5), entry_inset.entryArrivalInset(&level, &.{}, super, 0, s).west);
+    try t.expectEqual(@as(u32, 4), entry_inset.entryArrivalInset(&level, &.{}, super, 0, s).west);
 }

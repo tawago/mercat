@@ -162,3 +162,17 @@ test "a diamond end is fed from its base and takes no lateral arm, like an arrow
         try testing.expectEqual(@as(u32, 1), validate(&lat).violations);
     }
 }
+
+test "a label beside the base is text, not ink: the head stays fed and takes no lateral arm" {
+    var buf: [6]lattice.Cell = undefined;
+    for (&buf) |*c| c.* = lattice.Cell.empty;
+    var lat = lattice.Lattice{ .width = 2, .height = 3, .cells = &buf };
+    lat.at(0, 0).* = edgeCellE(7, .{ .n = true, .s = true });
+    lat.at(1, 0).* = .{ .occupant = .{ .label_char = '1' }, .neighbours = .{} };
+    lat.at(0, 1).* = arrowCellE(.south, 7, .{ .n = true, .s = true });
+    lat.at(0, 2).* = portCell(3);
+    const counts = validate(&lat);
+    try testing.expectEqual(@as(u32, 0), counts.violations);
+    try testing.expectEqual(@as(u32, 0), counts.lateral_arms);
+    try testing.expectEqual(@as(u32, 0), counts.crossed_base);
+}

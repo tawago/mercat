@@ -225,11 +225,12 @@ const End = struct {
     label: u32 = 0,
 
     /// Cells next to the port that the line runs straight through and nothing else enters: a
-    /// mark and its base, then the run an end label stands beside.
+    /// mark and its base; with an end label, the run it stands beside, after a mark the run from
+    /// its base and one clear cell.
     fn lead(e: End, side: Dir4) i32 {
-        const mark: i32 = if (e.marked) 2 else 0;
-        if (e.label == 0) return mark;
-        return mark + (if (side == .north or side == .south) 1 else @as(i32, @intCast(e.label)));
+        if (e.label == 0) return if (e.marked) 2 else 0;
+        const hosts: i32 = if (side == .north or side == .south) 1 else @intCast(e.label);
+        return if (e.marked) 1 + hosts + 1 else hosts;
     }
 
     /// What leaving or reaching the box at `side`, cell `c` costs; null when no line may.
@@ -262,7 +263,7 @@ const End = struct {
         return cost + step_cost * @as(u32, @intCast(e.lead(side)));
     }
 
-    /// The cell where the free part of the line starts: past the mark and its base.
+    /// The cell where the free part of the line starts: past the lead.
     fn anchor(e: End, side: Dir4, c: i32) Pt {
         const out = steps[outward(side)];
         const n = e.lead(side) + 1;

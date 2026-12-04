@@ -46,7 +46,7 @@ pub fn computeBbox(
     for (slots) |sl| {
         min_y = @min(min_y, sl.row);
         max_y = @max(max_y, sl.row + 1);
-        if (sl.last + 1 - min_x <= @as(i64, max_width)) max_x = @max(max_x, sl.last + 1);
+        max_x = @max(max_x, @min(sl.last + 1, min_x + @as(i32, @intCast(max_width))));
     }
     for (rails) |b| {
         const rail = b.rail;

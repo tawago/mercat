@@ -58,6 +58,64 @@ fn mirrorPort(dir: sg.Direction, port: sketch.Port) sketch.Port {
 const LIFT_REACH: i32 = 4;
 const OVERSHOOT_REACH: i32 = OFF_H + 2;
 
+/// How much further than its usual reach a loop may grow, across and up.
+pub const Growth = struct { across: i32 = 0, up: i32 = 0 };
+
+/// What a loop must grow by so each end label's slot fits on its end run: a horizontal end run
+/// holds its stretch and a vertical one turns past the clearing, the far leg clear of the text.
+pub fn growthFor(slots: []const sketch.Slot, edge: sg.EdgeId, node_p: sketch.NodePlacement) Growth {
+    var g: Growth = .{};
+    for (slots) |s| {
+        if (s.edge != edge) continue;
+        const past: i32 = @intCast(s.last_host + 2);
+        if (s.vertical()) {
+            g.up = @max(g.up, past);
+            g.across = @max(g.across, s.last + 2 - (node_p.rect.right() - 1));
+        } else g.across = @max(g.across, past);
+    }
+    return g;
+}
+
+/// True when a loop rises above the top row and reaches the last column the width allows.
+pub fn cutByWidth(polyline: []const sketch.Point, top: i32, max_width: u32) bool {
+    var above = false;
+    var cut = false;
+    for (polyline) |pt| {
+        above = above or pt.y < top;
+        cut = cut or pt.x >= @as(i32, @intCast(max_width)) - 1;
+    }
+    return above and cut;
+}
+
+/// True when another box stands inside the span a loop encloses.
+pub fn passesRound(polyline: []const sketch.Point, placements: []const sketch.NodePlacement, node: sg.NodeId) bool {
+    if (polyline.len == 0) return false;
+    var lo = polyline[0];
+    var hi = polyline[0];
+    for (polyline) |pt| {
+        lo = .{ .x = @min(lo.x, pt.x), .y = @min(lo.y, pt.y) };
+        hi = .{ .x = @max(hi.x, pt.x), .y = @max(hi.y, pt.y) };
+    }
+    const span: sketch.Rect = .{ .x = lo.x, .y = lo.y, .w = @intCast(hi.x - lo.x + 1), .h = @intCast(hi.y - lo.y + 1) };
+    for (placements) |p| if (p.id != node and span.overlaps(p.rect)) return true;
+    return false;
+}
+
+pub fn grows(g: Growth) bool {
+    return g.across != 0 or g.up != 0;
+}
+
+/// True when a loop rises above the top row and reaches past the last column the width allows.
+pub fn pastWidth(polyline: []const sketch.Point, top: i32, max_width: u32) bool {
+    return cutByWidth(polyline, top, max_width + 1);
+}
+
+pub fn topRow(placements: []const sketch.NodePlacement) i32 {
+    var top: i32 = if (placements.len == 0) 0 else placements[0].rect.y;
+    for (placements) |p| top = @min(top, p.rect.y);
+    return top;
+}
+
 pub fn loopCandidate(
     a: std.mem.Allocator,
     dir: sg.Direction,
@@ -66,14 +124,16 @@ pub fn loopCandidate(
     port_to: sketch.Port,
     step: u32,
     unshared: bool,
+    growth: Growth,
 ) error{OutOfMemory}!?SelfLoop {
     const r = node_p.rect;
     const k: i32 = @intCast(step);
+    const lift_reach = LIFT_REACH + growth.up;
     if (dir == .TD or dir == .BT) {
-        const per_lift = OVERSHOOT_REACH;
-        if (k >= per_lift * (LIFT_REACH + 2)) return null;
+        const per_lift = OVERSHOOT_REACH + growth.across;
+        if (k >= per_lift * (lift_reach + 2)) return null;
         const rung = @divTrunc(k, per_lift);
-        const lift = if (rung <= LIFT_REACH) OFF_V + rung else OFF_V - 1;
+        const lift = if (rung <= lift_reach) OFF_V + rung else OFF_V - 1;
         const overshoot = 1 + @rem(k + @as(i32, if (unshared) OFF_H - 1 else 0), per_lift);
         if (r.y < lift and !unshared) return null;
         const east_y = r.y + @as(i32, @intCast(port_from.offset));
@@ -88,7 +148,7 @@ pub fn loopCandidate(
         });
         return .{ .polyline = poly, .port_from = port_from, .port_to = port_to };
     }
-    if (k > LIFT_REACH) return null;
+    if (k > lift_reach) return null;
     const exit_x = r.x + @as(i32, @intCast(port_from.offset));
     const enter_x = r.x + @as(i32, @intCast(port_to.offset));
     const south_y = r.bottom() - 1;
