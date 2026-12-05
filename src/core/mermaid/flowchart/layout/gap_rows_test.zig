@@ -634,3 +634,25 @@ test "a placement edge that stands for two crossings into a plain node claims th
         try testing.expect(ledger.gaps[0].base_used);
     }
 }
+
+test "a denial takes an end label's room only on a boundary-crossing edge or in gaps counted in columns" {
+    const census = @import("gap_rows_census.zig");
+    const prim = @import("prim");
+    const nodes = [_]sg.Node{
+        .{ .id = 0, .raw_id = "A", .label = "A", .shape = .rect, .classes = &.{}, .cluster = null },
+        .{ .id = 1, .raw_id = "B", .label = "B", .shape = .rect, .classes = &.{}, .cluster = null },
+    };
+    var plain: sg.Edge = .{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .open, .label = null };
+    const end_labels = [_]prim.EndLabels{.{ .{ .node = 0, .text = "1" }, null }};
+    const edges = [_]sg.Edge{plain};
+    for ([_]sg.Direction{ .TD, .BT, .LR, .RL }) |d| {
+        const g: sg.SemGraph = .{ .direction = d, .nodes = &nodes, .edges = &edges, .clusters = &.{}, .classes = &.{}, .end_labels = &end_labels, .arena = null };
+        var c: census.Census = .{ .graph = g, .lg = undefined, .geom = &.{}, .plan = undefined, .sub_gaps = &.{}, .supers = &.{}, .departures = &.{}, .room_denied = &.{}, .flow_down = true, .ngaps = 0 };
+        try testing.expect(c.endLabelled(plain));
+        c.room_denied = &.{0};
+        try testing.expectEqual(d == .TD or d == .BT, c.endLabelled(plain));
+        plain.stands_for_edges = &.{0};
+        try testing.expect(!c.endLabelled(plain));
+        plain.stands_for_edges = &.{};
+    }
+}

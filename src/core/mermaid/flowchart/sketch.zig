@@ -156,6 +156,11 @@ pub const EdgePath = struct {
     pub fn routed(self: EdgePath) bool {
         return self.polyline.len >= 2 or self.kind == .invisible;
     }
+
+    /// The edge's Graph name.
+    pub fn declaredId(self: EdgePath) EdgeId {
+        return if (self.origin == std.math.maxInt(EdgeId)) self.id else self.origin;
+    }
 };
 
 pub const Tap = struct {
@@ -167,6 +172,11 @@ pub const Tap = struct {
     arrow: ArrowKind = .filled,
     continues: bool = false,
     origin: EdgeId = std.math.maxInt(EdgeId),
+
+    /// The edge's Graph name.
+    pub fn declaredId(self: Tap) EdgeId {
+        return if (self.origin == std.math.maxInt(EdgeId)) self.edge else self.origin;
+    }
 };
 
 pub const Rail = struct {
@@ -185,7 +195,26 @@ pub const Rail = struct {
         }
         return .{ tap.at, tap.landing };
     }
+
+    /// Ink a tap's edge takes on the rail: the stem, the crossbar from the junction to the tap,
+    /// and the tap down to its landing.
+    pub fn inkOf(self: Rail, tap: Tap) i32 {
+        const junction = self.stem[self.stem.len - 1];
+        return length(self.stem) + manhattan(junction, tap.at) + manhattan(tap.at, tap.landing);
+    }
 };
+
+fn manhattan(p: Point, q: Point) i32 {
+    return @intCast(@abs(p.x - q.x) + @abs(p.y - q.y));
+}
+
+/// Cells a polyline runs, end to end.
+pub fn length(points: []const Point) i32 {
+    if (points.len < 2) return 0;
+    var total: i32 = 0;
+    for (points[0 .. points.len - 1], points[1..]) |p, q| total += manhattan(p, q);
+    return total;
+}
 
 pub const WidthBudget = struct {
     max_width: u32,
@@ -304,11 +333,27 @@ pub const Sketch = struct {
     edge_colours: []const ?prim.Rgb = &.{},
     /// Indexed by `EdgePath.origin`.
     end_labels: []const prim.EndLabels = &.{},
+    /// Indexed by `EdgePath.origin`: the edge's ends read on the end side.
+    end_side: []const bool = &.{},
     /// One per end label layout claimed room for; an end label without one is placed by search.
     slots: []const Slot = &.{},
+    /// Claims omitted once the routes were drawn: end labels layout claimed room for that have no slot.
+    slots_omitted: u32 = 0,
     diagnostics: []const Diagnostic,
     budget: WidthBudget,
 };
+
+/// Ink an edge takes, port to port, by its Graph name: its routes and its share of any rail.
+pub fn inkLength(s: Sketch, origin: EdgeId) i32 {
+    var total: i32 = 0;
+    for (s.edges) |ep| if (ep.declaredId() == origin) {
+        total += length(ep.polyline);
+    };
+    for (s.rails) |rail| for (rail.taps) |tap| if (tap.declaredId() == origin and rail.stem.len > 0) {
+        total += rail.inkOf(tap);
+    };
+    return total;
+}
 
 pub fn placementById(placements: []const NodePlacement, id: NodeId) ?NodePlacement {
     for (placements) |placement| if (placement.id == id) return placement;

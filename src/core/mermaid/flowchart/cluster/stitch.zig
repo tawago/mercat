@@ -71,6 +71,7 @@ const Stitcher = struct {
     edges: std.ArrayListUnmanaged(sketch.EdgePath) = .empty,
     rails: std.ArrayListUnmanaged(sketch.Rail) = .empty,
     slots: std.ArrayListUnmanaged(sketch.Slot) = .empty,
+    slots_omitted: u32 = 0,
     bundles: std.ArrayListUnmanaged(bundle_mod.Bundle) = .empty,
     piece_joins: std.ArrayListUnmanaged(stitch_sharing.PieceBundles) = .empty,
     child_claims: [][]const rail_star.RailClaim,
@@ -157,6 +158,7 @@ const Stitcher = struct {
             for (child.sketch.edges) |ce| try self.edges.append(arena, try translateEdge(arena, ce, off));
             for (child.sketch.rails) |cr| try self.rails.append(arena, try translateRail(arena, cr, off));
             for (child.sketch.slots) |sl| try self.slots.append(arena, sl.moved(off.dx, off.dy));
+            self.slots_omitted += child.sketch.slots_omitted;
             for (child.sketch.sharing.bundles) |cs| {
                 if (cs.origin != .port_share) try self.bundles.append(arena, try stitch_sharing.moveSet(arena, cs, off.dx, off.dy));
             }
@@ -171,6 +173,7 @@ const Stitcher = struct {
             try self.edges.append(arena, try translateEdge(arena, oe, .{}));
         }
         try self.slots.appendSlice(arena, self.outer.slots);
+        self.slots_omitted += self.outer.slots_omitted;
         for (self.outer.rails) |orail| {
             if (try self.survivingRail(orail)) |kept| try self.rails.append(arena, kept);
         }
@@ -236,7 +239,9 @@ const Stitcher = struct {
             .sharing = sharing,
             .edge_colours = self.outer.edge_colours,
             .end_labels = self.sr.end_labels,
+            .end_side = self.sr.end_side,
             .slots = try self.slots.toOwnedSlice(arena),
+            .slots_omitted = self.slots_omitted,
             .diagnostics = self.outer.diagnostics,
             .budget = self.outer.budget,
         };

@@ -102,7 +102,8 @@ pub const Census = struct {
 
     pub fn endLabelled(c: Census, e: sg.Edge) bool {
         const id = e.answersAs() orelse return false;
-        if (std.mem.indexOfScalar(sg.EdgeId, c.room_denied, id) != null) return false;
+        const deniable = e.isStandIn() or c.graph.direction == .LR or c.graph.direction == .RL;
+        if (deniable and std.mem.indexOfScalar(sg.EdgeId, c.room_denied, id) != null) return false;
         const labels = e.endLabelsOf(c.graph.end_labels);
         return labels[0] != null or labels[1] != null;
     }

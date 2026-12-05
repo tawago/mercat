@@ -155,6 +155,10 @@ pub const SemGraph = struct {
     edge_colours: []const ?prim.Rgb = &.{},
     /// Indexed by declared edge id; empty when no edge has end labels.
     end_labels: []const prim.EndLabels = &.{},
+    /// Indexed by declared edge id: the edge's ends read on the end side, right of a vertical end
+    /// run and below a horizontal one, so no other text stands where it reads as one of them.
+    /// Empty when no edge's ends do.
+    end_side: []const bool = &.{},
     skipped_lines: u32 = 0,
     /// Two edges' ink may run together where their routes meet, outside a rail the plan records.
     sharing_by_place: bool = true,

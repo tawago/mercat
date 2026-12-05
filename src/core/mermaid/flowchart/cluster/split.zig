@@ -59,6 +59,8 @@ pub const SplitResult = struct {
     departures: []const Departure,
     /// The cut graph's end labels.
     end_labels: []const prim.EndLabels = &.{},
+    /// The cut graph's end sides.
+    end_side: []const bool = &.{},
 
     pub fn childArrivals(self: SplitResult, arena: std.mem.Allocator, piece_idx: usize) error{OutOfMemory}![]const Arrival {
         var out: std.ArrayListUnmanaged(Arrival) = .empty;
@@ -189,6 +191,7 @@ fn cut(arena: std.mem.Allocator, graph: sg.SemGraph, inherited: Inherited) error
         .arrivals = legs.arrivals,
         .departures = legs.departures,
         .end_labels = graph.end_labels,
+        .end_side = graph.end_side,
     };
 }
 

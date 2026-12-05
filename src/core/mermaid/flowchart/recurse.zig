@@ -88,6 +88,7 @@ pub fn stitchOuter(
     var out = try cluster_stitch.stitch(arena, sr, outer, children, opts.spacing_scale, authored_cluster_run, opts.bridge_build);
     const m = out.sketch;
     out.sketch.slots = try coords.standingSlots(arena, m.slots, m.edges, m.rails, m.nodes, m.clusters);
+    out.sketch.slots_omitted += @intCast(m.slots.len - out.sketch.slots.len);
     return out;
 }
 

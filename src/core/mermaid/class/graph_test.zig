@@ -36,7 +36,7 @@ test "a class with any feature shows both feature compartments, an empty one bla
     try std.testing.expectEqual(.TD, g.direction);
     try std.testing.expect(!g.sharing_by_place);
     try std.testing.expect(g.plain_base and g.plain_member_base and g.one_rail_line and g.related_divergent_apart);
-    try std.testing.expectEqual(@as(@TypeOf(g.degradation), .{ .walk = .in_order, .unshare_strays = true, .omit_cut_loops = true, .omit_cluster_boundaries = true }), g.degradation);
+    try std.testing.expectEqual(@as(@TypeOf(g.degradation), .{ .walk = .in_order, .unshare_strays = true, .omit_cluster_boundaries = true }), g.degradation);
     for (g.edges) |e| try std.testing.expect(e.fusion_closed);
     try std.testing.expectEqual(@as(usize, 0), g.clusters.len);
 }

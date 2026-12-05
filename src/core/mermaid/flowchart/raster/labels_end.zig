@@ -108,7 +108,7 @@ fn checkOrdinary(lat: *const lattice.Lattice, s: sketch.Sketch, slot: sketch.Slo
     const path = slotPath(s, slot) orelse return .off_run;
     const cc: i32 = @intCast(run.cell_count);
     if (labelNear(lat, s, slot.first, slot.row, cc)) return .beside_label;
-    if (2 * @as(i32, @intCast(slot.last_host)) >= inkLength(s, slot.edge)) return .far_half;
+    if (2 * @as(i32, @intCast(slot.last_host)) >= sketch.inkLength(s, slot.edge)) return .far_half;
     const vertical = slot.vertical();
     const far = slot.along(slot.last_host + 1);
     const host: ink.Host = .{
@@ -202,23 +202,10 @@ fn writeAnyway(lat: *lattice.Lattice, lx: i32, ly: i32, run: lw.Run) bool {
 
 fn slotPath(s: sketch.Sketch, slot: sketch.Slot) ?sketch.EdgePath {
     for (s.edges) |ep| {
-        if (declared(ep) != slot.edge) continue;
+        if (ep.declaredId() != slot.edge) continue;
         if (slot.holds(slot.reach(ep.polyline) orelse continue)) return ep;
     }
     return null;
-}
-
-fn declared(ep: sketch.EdgePath) sketch.EdgeId {
-    return if (ep.origin == std.math.maxInt(sketch.EdgeId)) ep.id else ep.origin;
-}
-
-fn inkLength(s: sketch.Sketch, origin: sketch.EdgeId) i32 {
-    var total: i32 = 0;
-    for (s.edges) |ep| {
-        if (declared(ep) != origin or ep.polyline.len < 2) continue;
-        for (ep.polyline[0 .. ep.polyline.len - 1], ep.polyline[1..]) |p, q| total += @intCast(@abs(p.x - q.x) + @abs(p.y - q.y));
-    }
-    return total;
 }
 
 fn rectGap(r: sketch.Rect, p: sketch.Point) i32 {
@@ -232,7 +219,7 @@ const EndRun = struct { path: sketch.EdgePath, at: sketch.Point, toward: sketch.
 fn endRun(s: sketch.Sketch, origin: sketch.EdgeId, node: sketch.NodeId) ?EndRun {
     const np = sketch.placementById(s.nodes, node) orelse return null;
     for (s.edges) |ep| {
-        if (declared(ep) != origin or ep.polyline.len < 2) continue;
+        if (ep.declaredId() != origin or ep.polyline.len < 2) continue;
         if (ep.from == ep.to or (ep.from != node and ep.to != node)) continue;
         const pts = ep.polyline;
         const first = rectGap(np.rect, pts[0]) <= rectGap(np.rect, pts[pts.len - 1]);
@@ -248,7 +235,7 @@ fn placeOne(lat: *lattice.Lattice, s: sketch.Sketch, origin: sketch.EdgeId, node
     if (!vertical and er.at.y != er.toward.y) return .no_faithful_place;
     const step: sketch.Point = .{ .x = std.math.sign(er.toward.x - er.at.x), .y = std.math.sign(er.toward.y - er.at.y) };
     const len: i32 = @intCast(@abs(er.toward.x - er.at.x) + @abs(er.toward.y - er.at.y));
-    const total = inkLength(s, origin);
+    const total = sketch.inkLength(s, origin);
     const cc: i32 = @intCast(run.cell_count);
     const host: ink.Host = .{
         .edge = er.path.id,
@@ -311,7 +298,7 @@ fn labelBeside(lat: *const lattice.Lattice, p: sketch.Point, vertical: bool) boo
 }
 
 fn ownPath(s: sketch.Sketch, origin: sketch.EdgeId, id: sketch.EdgeId) bool {
-    for (s.edges) |ep| if (ep.id == id) return declared(ep) == origin;
+    for (s.edges) |ep| if (ep.id == id) return ep.declaredId() == origin;
     return false;
 }
 

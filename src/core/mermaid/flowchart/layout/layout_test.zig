@@ -191,25 +191,3 @@ test "drift compaction fires on natural TD but is suppressed by is_direction_rot
     const mean_bc_cy = @divTrunc(b_cy + c_cy, 2);
     try testing.expect(mean_bc_cy != a_cy);
 }
-
-test "a self loop above the top row is left undrawn only where the width would cut it" {
-    const box = sketch.NodePlacement{ .id = 0, .rect = .{ .x = 30, .y = 3, .w = 8, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
-    const lower = sketch.NodePlacement{ .id = 1, .rect = .{ .x = 0, .y = 9, .w = 8, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
-    const placements = [_]sketch.NodePlacement{ box, lower };
-    const above = [_]sketch.Point{ .{ .x = 37, .y = 4 }, .{ .x = 41, .y = 4 }, .{ .x = 41, .y = 0 }, .{ .x = 34, .y = 0 }, .{ .x = 34, .y = 3 } };
-    const beside = [_]sketch.Point{ .{ .x = 7, .y = 10 }, .{ .x = 41, .y = 10 }, .{ .x = 41, .y = 12 }, .{ .x = 4, .y = 12 } };
-    const loop = sketch.EdgePath{ .id = 0, .from = 0, .to = 0, .polyline = &above, .port_from = .{ .node = 0, .side = .east, .offset = 1 }, .port_to = .{ .node = 0, .side = .north, .offset = 4 }, .arrow_from = .none, .arrow_to = .filled, .label = null, .kind = .solid, .role = .self_loop };
-    var low = loop;
-    low.id = 1;
-    low.polyline = &beside;
-    const bbox = sketch.Rect{ .x = 0, .y = 0, .w = 42, .h = 12 };
-
-    var fits = [_]sketch.EdgePath{ loop, low };
-    try testing.expect(!coords.dropCutLoops(&fits, &placements, bbox, 42));
-    try testing.expectEqual(@as(usize, 5), fits[0].polyline.len);
-
-    var cut = [_]sketch.EdgePath{ loop, low };
-    try testing.expect(coords.dropCutLoops(&cut, &placements, bbox, 40));
-    try testing.expectEqual(@as(usize, 0), cut[0].polyline.len);
-    try testing.expectEqual(@as(usize, 4), cut[1].polyline.len);
-}

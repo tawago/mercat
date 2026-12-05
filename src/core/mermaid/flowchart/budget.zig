@@ -5,6 +5,7 @@ const sketch = @import("sketch.zig");
 const sem_graph = @import("sem_graph.zig");
 const coords = @import("layout.zig");
 const recurse = @import("recurse.zig");
+const slots = @import("layout/slots.zig");
 
 pub const Rung = enum(u8) {
     natural = 0,
@@ -131,33 +132,48 @@ pub fn runTurned(
         var bare = opts;
         bare.label_room = false;
         const without = try recurse.layoutPieces(arena, g, bare);
-        s = if (graph.degradation.walk == .in_order and !hasWidthOverflow(without.diagnostics)) try denyEndRoom(arena, g, opts, without) else without;
+        s = if (graph.degradation.walk == .in_order) try denyEndRoom(arena, g, opts, bare, without) else without;
     }
     return .{ .rung = rung, .sketch = s, .transform = transform };
 }
 
-/// Room for end labels given up a relation at a time, widest first, doubling the count each
-/// try, until the drawing fits; `without`, the drawing with no label room, when none does.
-fn denyEndRoom(arena: std.mem.Allocator, g: sem_graph.SemGraph, room: coords.LayoutOptions, without: sketch.Sketch) !sketch.Sketch {
-    var opts = room;
+/// Room for end labels given up an edge at a time, widest first, doubling the count each try,
+/// first with room for mid labels, then, when `without` overflows, with none, until the drawing
+/// fits with every slot kept; `without`, the drawing with no mid label room, when none does. An
+/// edge gives its end labels' room up only where it crosses a boundary or where the gaps are
+/// counted in columns, and there a short end run holds its label under its tip.
+fn denyEndRoom(arena: std.mem.Allocator, g: sem_graph.SemGraph, room: coords.LayoutOptions, bare: coords.LayoutOptions, without: sketch.Sketch) !sketch.Sketch {
+    const columns = g.direction == .LR or g.direction == .RL;
     var order: std.ArrayListUnmanaged(Room) = .empty;
-    for (g.end_labels, 0..) |pair, id| {
+    for (g.edges) |e| {
+        if (e.from == e.to or (g.clusterOf(e.from) == g.clusterOf(e.to) and !columns)) continue;
         var w: usize = 0;
-        for (pair) |maybe| if (maybe) |el| {
+        for (e.endLabelsOf(g.end_labels)) |maybe| if (maybe) |el| {
             w += prim.displayWidth(el.text);
         };
-        if (w > 0) try order.append(arena, .{ .edge = @intCast(id), .width = w });
+        if (w > 0) try order.append(arena, .{ .edge = e.declaredId(), .width = w });
     }
     std.mem.sort(Room, order.items, {}, Room.wider);
     const denied = try arena.alloc(ledger.EdgeId, order.items.len);
     for (order.items, denied) |r, *d| d.* = r.edge;
+    if (denied.len == 0) return without;
+    var tightest = bare;
+    tightest.room_denied = denied;
+    if (hasWidthOverflow((try recurse.layoutPieces(arena, g, tightest)).diagnostics)) return without;
+    if (try fewestDenied(arena, g, room, denied)) |s| return s;
+    if (!hasWidthOverflow(without.diagnostics)) return without;
+    return try fewestDenied(arena, g, bare, denied) orelse without;
+}
+
+fn fewestDenied(arena: std.mem.Allocator, g: sem_graph.SemGraph, room: coords.LayoutOptions, denied: []const ledger.EdgeId) !?sketch.Sketch {
+    var opts = room;
     var n: usize = 1;
-    while (n < denied.len) : (n *= 2) {
+    while (n <= denied.len) : (n = if (n < denied.len and 2 * n > denied.len) denied.len else 2 * n) {
         opts.room_denied = denied[0..n];
         const s = try recurse.layoutPieces(arena, g, opts);
-        if (!hasWidthOverflow(s.diagnostics)) return s;
+        if (!hasWidthOverflow(s.diagnostics) and slots.allKept(s)) return s;
     }
-    return without;
+    return null;
 }
 
 const Room = struct {

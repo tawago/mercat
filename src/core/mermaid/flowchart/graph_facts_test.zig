@@ -99,24 +99,13 @@ test "strays lose their sharing group only where the Graph's degradation unshare
     try testing.expect(!std.mem.eql(u8, before, try drawn(a, g, 120)));
 }
 
-test "a self loop the width cuts stays drawn unless the Graph's degradation omits it" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    var g = try parse(a, "graph TD\nA[a very long label right here]-->A\nA-->B[another long one]\n");
-    g.sharing_by_place = false;
-    const before = try drawn(a, g, 30);
-    g.degradation.omit_cut_loops = true;
-    try testing.expect(!std.mem.eql(u8, before, try drawn(a, g, 30)));
-}
-
 test "cluster boundaries stay drawn unless the Graph's degradation omits them" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     var g = try parse(a, "graph TD\nsubgraph S\nA\nB\nC\nend\nsubgraph T\nD\nE\nend\nA-->A\nD---F\nD---G\n");
     g.sharing_by_place = false;
-    g.degradation = .{ .walk = .in_order, .unshare_strays = true, .omit_cut_loops = true };
+    g.degradation = .{ .walk = .in_order, .unshare_strays = true };
     const edges = try a.dupe(sem_graph.Edge, g.edges);
     for (edges) |*e| e.share_key = null;
     g.edges = edges;

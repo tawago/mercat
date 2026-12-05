@@ -225,7 +225,7 @@ pub fn buildEdgesWithPlan(
     allocated_ports: port_plan.Plan,
     rows: gap_rows.Ledger,
     slots: []const sketch.Slot,
-    cut_width: ?u32,
+    cut_width: u32,
 ) error{OutOfMemory}!EdgesResult {
     const first = try buildEdgesOrdered(a, graph, lg, geom, placements, fans, bundles, allocated_ports, rows, &.{}, slots, cut_width);
     if (graph.sharing_by_place) return first;
@@ -250,7 +250,7 @@ fn buildEdgesOrdered(
     rows: gap_rows.Ledger,
     ahead: []const sg.EdgeId,
     slots: []const sketch.Slot,
-    cut_width: ?u32,
+    cut_width: u32,
 ) error{OutOfMemory}!EdgesResult {
     const rail_alloc = try back_edges.allocateBackEdgeRails(a, graph, lg, geom, placements);
     defer a.free(rail_alloc);
@@ -355,7 +355,7 @@ fn buildEdgesOrdered(
             if (labelled) {
                 loop = try labelledSelfLoop(a, graph.direction, orig, node_p, ep, out.items, bar_views, placements, allocated_ports.edges, bundles, !graph.sharing_by_place, slots) orelse
                     try selfLoopUsual(a, graph.direction, orig, node_p, ep, out.items, bar_views, placements, allocated_ports.edges, bundles, !graph.sharing_by_place, &.{});
-                if (cut_width) |w| labelled = !self_loops.pastWidth(loop.polyline, self_loops.topRow(placements), w);
+                labelled = !self_loops.pastWidth(loop.polyline, self_loops.topRow(placements), cut_width);
             }
             if (!labelled) loop = if (bundles.memberships.len == 0)
                 try self_loops.selfLoop(a, graph.direction, node_p, placements)
@@ -538,7 +538,7 @@ pub fn buildEdges(
     rows: gap_rows.Ledger,
     plan: port_plan.Plan,
     slots: []const sketch.Slot,
-    cut_width: ?u32,
+    cut_width: u32,
 ) error{OutOfMemory}!EdgesResult {
     return buildEdgesWithPlan(a, graph, lg, geom, placements, fans, .{}, plan, rows, slots, cut_width);
 }

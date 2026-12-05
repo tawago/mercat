@@ -97,6 +97,8 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
     const edges = try arena.alloc(sg.Edge, d.relations.items.len + anchors);
     const end_labels = try arena.alloc(prim.EndLabels, edges.len);
     @memset(end_labels, .{ null, null });
+    const end_side = try arena.alloc(bool, edges.len);
+    for (end_side, 0..) |*side, i| side.* = i < d.relations.items.len;
     var any_end = false;
     for (d.relations.items, edges[0..d.relations.items.len], 0..) |r, *e, i| {
         const ends = relation.ends(r);
@@ -140,12 +142,13 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
         .clusters = try clusters(arena, d, nodes),
         .classes = &.{},
         .end_labels = if (any_end) end_labels else &.{},
+        .end_side = end_side,
         .sharing_by_place = false,
         .plain_base = true,
         .plain_member_base = true,
         .one_rail_line = true,
         .related_divergent_apart = true,
-        .degradation = .{ .walk = .in_order, .unshare_strays = true, .omit_cut_loops = true, .omit_cluster_boundaries = true },
+        .degradation = .{ .walk = .in_order, .unshare_strays = true, .omit_cluster_boundaries = true },
         .arena = null,
     };
 }

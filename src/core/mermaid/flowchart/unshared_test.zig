@@ -11,7 +11,7 @@ fn unshare(a: std.mem.Allocator, g: *@import("sem_graph.zig").SemGraph) !void {
     g.plain_member_base = true;
     g.one_rail_line = true;
     g.related_divergent_apart = true;
-    g.degradation = .{ .unshare_strays = true, .omit_cut_loops = true, .omit_cluster_boundaries = true };
+    g.degradation = .{ .unshare_strays = true, .omit_cluster_boundaries = true };
     const edges = try a.dupe(@import("sem_graph.zig").Edge, g.edges);
     for (edges) |*e| {
         e.share_key = null;

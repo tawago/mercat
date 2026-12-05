@@ -22,8 +22,10 @@ pub const LayoutOptions = struct {
     justify: Justify = .center,
     spacing_scale: u8 = 0,
     bridge_build: prim.BridgeBuild = .plain,
+    /// Mid labels get room in the gaps. End labels always do, except on a boundary-crossing edge.
     label_room: bool = true,
-    /// Edges whose end labels get no room in the gaps.
+    /// Edges whose end labels get no room in the gaps: on a boundary-crossing edge, and in gaps
+    /// counted in columns, where a short end run then holds its label under its tip.
     room_denied: []const ledger.EdgeId = &.{},
     crossing_room: bool = true,
     back_edge_tracks: BackEdgeTracks = .lower,

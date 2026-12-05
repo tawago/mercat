@@ -132,8 +132,6 @@ pub const Degradation = struct {
     walk: Walk = .scored,
     /// A shared edge whose ink strays from its rail loses its sharing group and becomes a stroke.
     unshare_strays: bool = false,
-    /// A self loop the width cuts is left undrawn.
-    omit_cut_loops: bool = false,
     /// Cluster boundaries are left undrawn when edges cannot cross them in ink that reads back.
     omit_cluster_boundaries: bool = false,
 };

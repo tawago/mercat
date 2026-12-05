@@ -84,19 +84,6 @@ fn framed(s: Slot, clusters: []const sketch.ClusterFrame, clearing: bool) bool {
     return false;
 }
 
-/// The claims whose edge is still drawn.
-pub fn drawnOnly(claimed: []Slot, edges: []const sketch.EdgePath) []Slot {
-    var n: usize = 0;
-    for (claimed) |s| {
-        var drawn = false;
-        for (edges) |ep| drawn = drawn or (declared(ep) == s.edge and ep.polyline.len >= 2);
-        if (!drawn) continue;
-        claimed[n] = s;
-        n += 1;
-    }
-    return claimed[0..n];
-}
-
 fn again(a: std.mem.Allocator, s: Slot, all: []const Slot, open: []const bool, i: usize, ink: Ink, flip: bool) error{OutOfMemory}!?Slot {
     const run = drawnRun(s, ink.edges) orelse return null;
     var base = s;

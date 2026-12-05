@@ -82,7 +82,9 @@ pub fn vertical(a: std.mem.Allocator, s: sketch.Sketch, direction: sketch.Direct
         .sharing = .{ .realized = s.sharing.realized, .bundles = bundles, .claims = claims },
         .edge_colours = s.edge_colours,
         .end_labels = s.end_labels,
+        .end_side = s.end_side,
         .slots = slots,
+        .slots_omitted = s.slots_omitted,
         .diagnostics = s.diagnostics,
         .budget = s.budget,
     };

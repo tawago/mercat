@@ -5,6 +5,7 @@ const labels_edge = @import("labels_edge.zig");
 const labels_onrun = @import("labels_onrun.zig");
 const labels_ink = @import("labels_ink.zig");
 const labels_end = @import("labels_end.zig");
+const end_reading = @import("end_reading.zig");
 const lw = @import("labels_write.zig");
 
 const log = std.log.scoped(.@"mermaid.raster.labels");
@@ -72,19 +73,19 @@ const Subject = struct {
     origin: sketch.EdgeId,
     hosts: []const labels_ink.Host,
     left_of_run: bool = false,
-    slots: []const sketch.Slot = &.{},
+    kept: labels_ink.Kept = .{},
 };
 
 fn placeEdgeLabel(lat: *lattice.Lattice, sub: Subject, run: lw.Run) EdgeLabel {
     var label: EdgeLabel = .{ .owner = sub.owner, .origin = sub.origin, .form = null, .first_choice = false, .omitted = null };
     for (sub.hosts, 0..) |h, i| {
-        if (labels_onrun.tryOnRun(lat, h, run, sub.slots)) {
+        if (labels_onrun.tryOnRun(lat, h, run, sub.kept)) {
             label.form = .on_run;
             label.first_choice = i == 0;
             return label;
         }
     }
-    switch (labels_edge.beside(lat, sub.hosts, run, sub.left_of_run, sub.slots)) {
+    switch (labels_edge.beside(lat, sub.hosts, run, sub.left_of_run, sub.kept)) {
         .placed => label.form = .beside_run,
         .no_room => label.omitted = .no_room,
         .no_faithful_place => label.omitted = .no_faithful_place,
@@ -113,6 +114,9 @@ pub fn rasterizeLabels(
     var ends: std.ArrayList(EndPlacement) = .empty;
     errdefer ends.deinit(allocator);
     try labels_end.writeSlots(allocator, lat, s, &glyphs, &ends);
+    const end_list = try end_reading.ends(allocator, s);
+    defer allocator.free(end_list);
+    const kept: labels_ink.Kept = .{ .slots = s.slots, .ends = end_list };
 
     for (s.edges) |ep| {
         const lbl = ep.label orelse continue;
@@ -125,7 +129,7 @@ pub fn rasterizeLabels(
         }
         const hosts = try labels_ink.hosts(allocator, ep.id, .{ ep.from, ep.to }, ep.polyline);
         defer allocator.free(hosts);
-        const sub: Subject = .{ .owner = owner, .origin = ep.origin, .hosts = hosts, .left_of_run = ep.label_left_of_run, .slots = s.slots };
+        const sub: Subject = .{ .owner = owner, .origin = ep.origin, .hosts = hosts, .left_of_run = ep.label_left_of_run, .kept = kept };
         try edges.append(allocator, placeEdgeLabel(lat, sub, run));
     }
 
@@ -138,7 +142,7 @@ pub fn rasterizeLabels(
             const dropper = [2]sketch.Point{ tap.at, tap.landing };
             const hosts = try labels_ink.hosts(allocator, tap.edge, .{ rail.pivot, tap.node }, &dropper);
             defer allocator.free(hosts);
-            const sub: Subject = .{ .owner = owner, .origin = tap.origin, .hosts = hosts, .slots = s.slots };
+            const sub: Subject = .{ .owner = owner, .origin = tap.origin, .hosts = hosts, .kept = kept };
             try edges.append(allocator, placeEdgeLabel(lat, sub, run));
         }
     }
@@ -275,4 +279,5 @@ test {
     _ = @import("labels_test.zig");
     _ = @import("labels_ladder_test.zig");
     _ = @import("labels_eaw_test.zig");
+    _ = @import("end_reading.zig");
 }

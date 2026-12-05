@@ -63,7 +63,9 @@ All notable changes to this project will be documented in this file.
 - A relation never crosses another relation right next to its triangle,
   diamond or arrowhead, and never runs along another class's border. When a
   direction can only be drawn that way, the diagram turns; when a relation
-  has no clean path at all, it is left out with a warning.
+  has no clean path at all, it is left out with a warning. A relation is
+  never left out to make room: a class's loop to itself that the width
+  would cut is drawn and clipped, with a warning.
 - Notes are drawn as rounded boxes. `note for X "text"` hangs off its
   class on a dashed line with no head; `note "text"` stands alone. `\n` or
   `<br>` breaks a note's line, and a long note breaks at more of its spaces
@@ -88,9 +90,12 @@ All notable changes to this project will be documented in this file.
   where several lines leave or meet one class and beside a namespace frame.
   A drawing that leaves a multiplicity out is never chosen over one that
   draws them all, even when that one turns the declared direction. When the
-  width is short, the room of the widest multiplicities goes first, not
-  every one at once. A multiplicity is drawn clear of other relations' lines
-  and marks and never passes its relation's own label; where it cannot be,
+  width is short, a left-right drawing first moves the widest multiplicities
+  under their lines' last cells, a few at a time, wherever they fit there;
+  then relation labels give up their room. A top-down drawing keeps the rows
+  its multiplicities need, and only relation labels give theirs up. A
+  multiplicity is drawn clear of other relations' lines and marks and never
+  passes its relation's own label; where it cannot be,
   it is still drawn and the touch is reported. Where a line running across
   is too short for it, it stands under the line's last cell and runs along
   the class's bottom outline. A relation from a class to itself draws both
@@ -103,8 +108,9 @@ All notable changes to this project will be documented in this file.
   Where no such cells are left, or its relation crosses a namespace frame,
   it may still be left out with a warning, placed as before. Multiplicities
   are written before relation labels, so a relation's label keeps out of
-  their cells and out of places where it would read as a multiplicity; where
-  its line has no other place, that label is left out with a warning.
+  their cells and out of every place where it would read as a multiplicity
+  at any relation's end, written or not; where its line has no other place,
+  that label is left out with a warning.
 - Not drawn yet, with a warning: styling (`classDef`, `style`, `cssClass`,
   `:::`).
 - A class diagram with no classes shows its source, with a warning.

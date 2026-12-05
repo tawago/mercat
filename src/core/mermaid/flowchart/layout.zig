@@ -21,7 +21,6 @@ const port_plan = @import("layout/port_plan.zig");
 const options = @import("layout/options.zig");
 const slots_mod = @import("layout/slots.zig");
 const slots_settle = @import("layout/slots_settle.zig");
-const self_loops = @import("layout/routing_self_loops.zig");
 
 pub const FixedSize = options.FixedSize;
 pub const LayoutOptions = options.LayoutOptions;
@@ -144,7 +143,7 @@ fn buildSketch(
     const predicted_ports = try port_plan.predict(a, graph, lg, geom, decision.attachments, decision.bundles, decision.port_active, node_lines, flip_rules);
     const supers = try a.alloc(gap_rows.Super, opts.fixed_sizes.len);
     for (opts.fixed_sizes, supers) |fixed, *sup| sup.* = .{ .node = fixed.node, .drawn = !fixed.synthetic };
-    const rows = try gap_rows.buildPiece(a, graph, lg, geom, fans, decision.bundles, predicted_ports, v_sp_per_gap, supers, opts.departures, opts.label_room, opts.room_denied);
+    const rows = try gap_rows.buildPiece(a, graph, lg, geom, fans, decision.bundles, predicted_ports, v_sp_per_gap, supers, opts.departures, .{ .mid = opts.label_room, .denied = opts.room_denied });
     restack(lg, geom, layer_h, v_sp_per_gap, rows);
 
     mirror.applyDirection(geom, graph.direction);
@@ -153,24 +152,19 @@ fn buildSketch(
     const allocated_ports = try port_plan.allocate(a, graph, placements, decision.attachments, decision.bundles);
     const route_ports = if (decision.port_active) allocated_ports else try port_plan.midpoint(a, graph, placements);
     const claimed = try a.dupe(sketch.Slot, try slots_mod.claim(a, graph, placements, route_ports, flip_rules));
-    const cut_width: ?u32 = if (graph.degradation.omit_cut_loops) opts.max_width else null;
     const edges_result = if (decision.port_active)
-        try routing.buildEdgesWithPlan(a, graph, lg, geom, placements, fans, decision.bundles, allocated_ports, rows, claimed, cut_width)
+        try routing.buildEdgesWithPlan(a, graph, lg, geom, placements, fans, decision.bundles, allocated_ports, rows, claimed, opts.max_width)
     else
-        try routing.buildEdges(a, graph, lg, geom, placements, fans, rows, route_ports, claimed, cut_width);
+        try routing.buildEdges(a, graph, lg, geom, placements, fans, rows, route_ports, claimed, opts.max_width);
     const edges_out = edges_result.edges;
 
     const rails_drawn = try a.alloc(sketch.Rail, edges_result.rails.len);
     for (edges_result.rails, rails_drawn) |b, *out| out.* = b.rail;
-    var slots = if (claimed.len == 0) claimed else try slots_settle.settle(a, claimed, edges_out, rails_drawn, placements, flip_rules);
+    const slots = if (claimed.len == 0) claimed else try slots_settle.settle(a, claimed, edges_out, rails_drawn, placements, flip_rules);
 
     const rail_lever = (opts.spacing_scale > 0) and
         (graph.direction == .TD) and !opts.is_direction_rotated;
-    var bbox = bounds.computeBbox(placements, edges_out, graph.end_labels, edges_result.polylines, edges_result.rails, slots, rail_lever, opts.max_width);
-    if (graph.degradation.omit_cut_loops and dropCutLoops(edges_out, placements, bbox, opts.max_width)) {
-        slots = slots_settle.drawnOnly(slots, edges_out);
-        bbox = bounds.computeBbox(placements, edges_out, graph.end_labels, edges_result.polylines, edges_result.rails, slots, rail_lever, opts.max_width);
-    }
+    const bbox = bounds.computeBbox(placements, edges_out, graph.end_labels, edges_result.polylines, edges_result.rails, slots, rail_lever, opts.max_width);
     var diagnostics: std.ArrayListUnmanaged(sketch.Diagnostic) = .empty;
     if (bbox.w > opts.max_width) {
         try diagnostics.append(a, .width_overflow);
@@ -200,7 +194,9 @@ fn buildSketch(
         },
         .edge_colours = graph.edge_colours,
         .end_labels = graph.end_labels,
+        .end_side = graph.end_side,
         .slots = slots,
+        .slots_omitted = @intCast(claimed.len - slots.len),
         .diagnostics = try diagnostics.toOwnedSlice(a),
         .budget = .{ .max_width = opts.max_width, .rung = opts.rung },
     };
@@ -241,20 +237,6 @@ fn outsiders(a: std.mem.Allocator, graph: sg.SemGraph, members: []const sg.EdgeI
         try out.append(a, e.id);
     }
     return out.items;
-}
-
-/// Leaves undrawn every self loop that rises above the top row where the width would cut it; true when one was.
-pub fn dropCutLoops(edges: []sketch.EdgePath, placements: []const sketch.NodePlacement, bbox: sketch.Rect, max_width: u32) bool {
-    if (bbox.w <= max_width or placements.len == 0) return false;
-    const top = self_loops.topRow(placements);
-    var dropped = false;
-    for (edges) |*e| {
-        if (e.role != .self_loop) continue;
-        if (!self_loops.cutByWidth(e.polyline, top, max_width)) continue;
-        e.polyline = &.{};
-        dropped = true;
-    }
-    return dropped;
 }
 
 fn ownFans(a: std.mem.Allocator, fans: []const fan_mod.Fan) error{OutOfMemory}![]fan_mod.Fan {

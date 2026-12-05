@@ -2,9 +2,9 @@ const lattice = @import("../lattice.zig");
 const lw = @import("labels_write.zig");
 const ink = @import("labels_ink.zig");
 const geo = @import("geometry.zig");
-const sketch = @import("../sketch.zig");
+const end_reading = @import("end_reading.zig");
 
-pub fn tryOnRun(lat: *lattice.Lattice, h: ink.Host, run: lw.Run, slots: []const sketch.Slot) bool {
+pub fn tryOnRun(lat: *lattice.Lattice, h: ink.Host, run: lw.Run, kept: ink.Kept) bool {
     if (run.cell_count == 0) return false;
     const cc: i32 = @intCast(run.cell_count);
     const lo: i32, const hi: i32 = switch (h.axis) {
@@ -14,12 +14,12 @@ pub fn tryOnRun(lat: *lattice.Lattice, h: ink.Host, run: lw.Run, slots: []const 
     if (lo > hi) return false;
     var it = ink.MiddleOut.init(lo, hi);
     while (it.next()) |t| {
-        if (tryAt(lat, h, t, run, slots)) return true;
+        if (tryAt(lat, h, t, run, kept)) return true;
     }
     return false;
 }
 
-fn tryAt(lat: *lattice.Lattice, h: ink.Host, t: i32, run: lw.Run, slots: []const sketch.Slot) bool {
+fn tryAt(lat: *lattice.Lattice, h: ink.Host, t: i32, run: lw.Run, kept: ink.Kept) bool {
     const cc: i32 = @intCast(run.cell_count);
     const w: i64 = lat.width;
     switch (h.axis) {
@@ -34,7 +34,7 @@ fn tryAt(lat: *lattice.Lattice, h: ink.Host, t: i32, run: lw.Run, slots: []const
                 if (cx != x and lat.atConst(@intCast(cx), @intCast(t)).occupant != .empty) return false;
             }
             if (!stretchClear(lat, h, x, t - 1, 0, -1) or !stretchClear(lat, h, x, t + 1, 0, 1)) return false;
-            return place(lat, h, start_x, t, run, slots);
+            return place(lat, h, start_x, t, run, kept);
         },
         .horizontal => {
             const y = h.lo.y;
@@ -44,14 +44,14 @@ fn tryAt(lat: *lattice.Lattice, h: ink.Host, t: i32, run: lw.Run, slots: []const
                 if (!privateRun(lat, h, cx, y)) return false;
             }
             if (!stretchClear(lat, h, t - 1, y, -1, 0) or !stretchClear(lat, h, t + cc, y, 1, 0)) return false;
-            return place(lat, h, t, y, run, slots);
+            return place(lat, h, t, y, run, kept);
         },
     }
 }
 
-fn place(lat: *lattice.Lattice, h: ink.Host, start_x: i32, row: i32, run: lw.Run, slots: []const sketch.Slot) bool {
+fn place(lat: *lattice.Lattice, h: ink.Host, start_x: i32, row: i32, run: lw.Run, kept: ink.Kept) bool {
     const cc: i32 = @intCast(run.cell_count);
-    if (ink.inClearing(slots, start_x, row, cc)) return false;
+    if (ink.inClearing(kept.slots, start_x, row, cc) or end_reading.reads(kept.ends, start_x, row, cc)) return false;
     var cx = start_x;
     while (cx < start_x + cc) : (cx += 1) {
         if (touchesBox(lat, h, cx, row - 1) or touchesBox(lat, h, cx, row + 1)) return false;

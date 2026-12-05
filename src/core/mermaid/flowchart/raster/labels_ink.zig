@@ -3,6 +3,7 @@ const sketch = @import("../sketch.zig");
 const lattice = @import("../lattice.zig");
 const geo = @import("geometry.zig");
 const crossings = @import("crossings.zig");
+const end_reading = @import("end_reading.zig");
 
 pub const Axis = enum { vertical, horizontal };
 
@@ -87,6 +88,12 @@ pub const MiddleOut = struct {
         }
         return null;
     }
+};
+
+/// What a mid label keeps out of: the slots' clearings, and places that read as an end.
+pub const Kept = struct {
+    slots: []const sketch.Slot = &.{},
+    ends: []const end_reading.End = &.{},
 };
 
 /// Whether a text on `row` from `lx` across `cc` cells would stand in a slot's clearing.

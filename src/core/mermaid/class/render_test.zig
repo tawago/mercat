@@ -572,7 +572,7 @@ test "the direction switches, then the padding drops, before any name is clipped
     try expectChosen(source, 32, .LR);
 }
 
-test "a self loop the width would cut is left out, never the classes beside it" {
+test "a self loop the width would cut is still drawn and the clip is reported" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const result = try render.render(arena.allocator(),
@@ -585,20 +585,24 @@ test "a self loop the width would cut is left out, never the classes beside it" 
         \\    Node --> B
         \\    Node --> C
     , .{ .max_width = 50 });
-    try std.testing.expect(!result.clipped);
+    try std.testing.expect(result.clipped);
     try std.testing.expectEqualStrings(
-        \\┌────────────────────────────────────────────────┐
-        \\│                      Node                      │
-        \\├────────────────────────────────────────────────┤
-        \\│ +String aVeryLongAttributeNameThatIsWideEnough │
-        \\├────────────────────────────────────────────────┤
-        \\│                                                │
-        \\└────────────────────────┬───────────────────────┘
-        \\                ┌────────┼────────┐
-        \\                │        │        │
-        \\                ▼        ▼        ▼
-        \\              ┌───┐    ┌───┐    ┌───┐
-        \\              │ A │    │ B │    │ C │
-        \\              └───┘    └───┘    └───┘
+        \\
+        \\                        ┌───────────next─────────»
+        \\                        │                        »
+        \\                        ▼                        »
+        \\┌──────────────────────────────────────────────┐ »
+        \\│                     Node                     │ »
+        \\├──────────────────────────────────────────────┤ »
+        \\│+String aVeryLongAttributeNameThatIsWideEnough├─»
+        \\├──────────────────────────────────────────────┤
+        \\│                                              │
+        \\└───────────────────────┬──────────────────────┘
+        \\                   ┌────┼────┐
+        \\                   │    │    │
+        \\                   ▼    ▼    ▼
+        \\                  ┌─┐  ┌─┐  ┌─┐
+        \\                  │A│  │B│  │C│
+        \\                  └─┘  └─┘  └─┘
     , std.mem.trimEnd(u8, result.output, "\n"));
 }

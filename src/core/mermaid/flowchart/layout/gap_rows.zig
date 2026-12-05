@@ -30,7 +30,13 @@ fn shaftClaim(a: std.mem.Allocator, gap: u32, col: i32, edge: sg.EdgeId) error{O
     return claim;
 }
 
-fn edgeClaims(a: std.mem.Allocator, c: Census, fans: []const fan_mod.Fan, eligible: []const bool, bundles: pb.RealizedBundles, per_peer: std.AutoHashMapUnmanaged(sg.EdgeId, void), label_room: bool, claims: *std.ArrayListUnmanaged(Claim), posts: *std.ArrayListUnmanaged(Post)) error{OutOfMemory}!void {
+/// Who gets room in the gaps: mid labels, and end labels, which keep theirs unless denied.
+pub const Room = struct {
+    mid: bool = true,
+    denied: []const sg.EdgeId = &.{},
+};
+
+fn edgeClaims(a: std.mem.Allocator, c: Census, fans: []const fan_mod.Fan, eligible: []const bool, bundles: pb.RealizedBundles, per_peer: std.AutoHashMapUnmanaged(sg.EdgeId, void), room: Room, claims: *std.ArrayListUnmanaged(Claim), posts: *std.ArrayListUnmanaged(Post)) error{OutOfMemory}!void {
     for (c.graph.edges) |e| {
         if (e.kind == .invisible or e.from == e.to or c.isReversed(e.id) or c.isPlacement(e)) continue;
         if (rail_closure.contains(bundles.discharged, e.id) or per_peer.contains(e.id)) continue;
@@ -52,7 +58,8 @@ fn edgeClaims(a: std.mem.Allocator, c: Census, fans: []const fan_mod.Fan, eligib
                 from_col = c.corridorColumn(si, ti, tcol, true);
                 if (from_col != scol) try claims.append(a, plainBase(c, bundles, e, try edgeClaim(a, entry_gap, scol, from_col, .corridor_entry, .entry, e.arrow_from == .none, e.arrow_from != .none, e.id)));
             };
-            const roomed = label_room and (e.labelText() != null or c.endLabelled(e)) and !sharedArrival(c, e, tcol);
+            const kept_ends = c.endLabelled(e) and !e.isStandIn();
+            const roomed = ((room.mid and (e.labelText() != null or c.endLabelled(e))) or kept_ends) and !sharedArrival(c, e, tcol);
             if (from_col != tcol) {
                 var claim = try edgeClaim(a, exit_gap, from_col, tcol, if (from_col == scol) .run else .corridor_exit, .exit, e.arrow_to == .none and e.arrow_from == .none and from_col == scol, e.arrow_from != .none and from_col == scol, e.id);
                 if (roomed) claim.base_ok = false;
@@ -61,7 +68,7 @@ fn edgeClaims(a: std.mem.Allocator, c: Census, fans: []const fan_mod.Fan, eligib
                 if (e.arrow_to != .none or roomed) try posts.append(a, .{ .gap = exit_gap, .x = tcol });
                 if (!roomed and e.arrow_to != .none and e.arrow_from != .none) try claims.append(a, try shaftClaim(a, exit_gap, tcol, e.id));
             }
-            if (roomed) if (labelRoom(c, e, exit_gap, tcol, from_col == tcol)) |room| try claims.append(a, room);
+            if (roomed) if (labelRoom(c, e, exit_gap, tcol, from_col == tcol, room.mid)) |claim| try claims.append(a, claim);
             continue;
         }
         if (!c.flow_down) continue;
@@ -102,8 +109,8 @@ fn sharedArrival(c: Census, e: sg.Edge, tcol: i32) bool {
     return false;
 }
 
-fn labelRoom(c: Census, e: sg.Edge, gap: u32, tcol: i32, straight: bool) ?Claim {
-    const w: i32 = if (e.labelText()) |label| @intCast(prim.displayWidth(label)) else 0;
+fn labelRoom(c: Census, e: sg.Edge, gap: u32, tcol: i32, straight: bool, mid_room: bool) ?Claim {
+    const w: i32 = if (!mid_room) 0 else if (e.labelText()) |label| @intCast(prim.displayWidth(label)) else 0;
     const ends = c.endRoom(e);
     const mid: u32 = if (c.graph.direction == .TD) @intFromBool(w > 0) else @intCast(w);
     const heads = @as(u32, @intFromBool(e.arrow_to != .none)) + @intFromBool(straight and e.arrow_from != .none);
@@ -169,11 +176,10 @@ pub fn buildPiece(
     bases: []const u32,
     supers: []const Super,
     departures: []const sg.NodeId,
-    label_room: bool,
-    room_denied: []const sg.EdgeId,
+    room: Room,
 ) error{OutOfMemory}!Ledger {
     if (bases.len == 0) return .{};
-    const c = try Census.init(a, graph, lg, geom, plan, supers, departures, room_denied, bases.len);
+    const c = try Census.init(a, graph, lg, geom, plan, supers, departures, room.denied, bases.len);
     const all_bases = try a.alloc(u32, bases.len + c.sub_gaps.len);
     @memcpy(all_bases[0..bases.len], bases);
     for (c.sub_gaps) |s| all_bases[s.gap] = s.base;
@@ -188,7 +194,7 @@ pub fn buildPiece(
     for (graph.edges) |e| if (c.isPlacement(e)) try proxies.append(a, e.id);
     try fans_mod.fanClaims(a, c, fans, eligible, bundles, &claims, &per_peer);
     try fans_mod.strokeClaims(a, c, fans, eligible, bundles, &claims);
-    try edgeClaims(a, c, fans, eligible, bundles, per_peer, label_room, &claims, &posts);
+    try edgeClaims(a, c, fans, eligible, bundles, per_peer, room, &claims, &posts);
     try returnClaims(a, c, &claims);
     try bridge.jogClaims(a, c, &claims);
     try departureClaims(a, c, &claims);

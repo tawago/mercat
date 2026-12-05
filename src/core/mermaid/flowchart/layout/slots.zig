@@ -229,6 +229,18 @@ fn eq(p: sketch.Point, q: sketch.Point) bool {
     return p.x == q.x and p.y == q.y;
 }
 
+/// Whether every claim keeps a slot and every slot keeps the slot law as laid out: a lawful
+/// place, and an ordinary slot's host cells in the half of its edge's ink nearer its end.
+pub fn allKept(s: sketch.Sketch) bool {
+    if (s.slots_omitted > 0) return false;
+    for (s.slots) |sl| {
+        if (!sl.lawful) return false;
+        if (sl.place == .border) continue;
+        if (2 * @as(i64, sl.last_host) >= sketch.inkLength(s, sl.edge)) return false;
+    }
+    return true;
+}
+
 /// Whether `edge` has a slot.
 pub fn of(slots: []const Slot, edge: sg.EdgeId) bool {
     for (slots) |s| if (s.edge == edge) return true;

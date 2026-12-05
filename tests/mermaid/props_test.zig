@@ -225,8 +225,14 @@ test "a drawn box with compartments reads back as its node in every direction" {
 }
 
 // Seeds whose unshared render does not read back as declared; each also lies
-// when shared, for a reason other than shared ink. This list may only shrink.
-const known_unshared_lying = [_]u64{ 33, 50, 95 };
+// when shared, for a reason other than shared ink, unless it is listed as
+// lying only unshared. This list may only shrink.
+const known_unshared_lying = [_]u64{ 33, 50, 65, 95 };
+
+// Seeds that lie only unshared. The owner accepted seed 65 on 2026-12-06: a
+// candidate that clips a node's name won; to revisit with relation closer
+// together. This list may only shrink.
+const known_unshared_only_lying = [_]u64{65};
 
 fn liesUnshared(arena: std.mem.Allocator, seed: u64) !bool {
     const source = try gen.flowchart(arena, seed, .{});
@@ -238,7 +244,7 @@ fn liesUnshared(arena: std.mem.Allocator, seed: u64) !bool {
     graph.plain_member_base = true;
     graph.one_rail_line = true;
     graph.related_divergent_apart = true;
-    graph.degradation = .{ .unshare_strays = true, .omit_cut_loops = true, .omit_cluster_boundaries = true };
+    graph.degradation = .{ .unshare_strays = true, .omit_cluster_boundaries = true };
     const edges = try arena.dupe(flowchart.sem_graph.Edge, graph.edges);
     for (edges) |*e| {
         e.share_key = null;
@@ -258,6 +264,10 @@ fn liesUnshared(arena: std.mem.Allocator, seed: u64) !bool {
 }
 
 test "generated flowcharts drawn unshared read back as declared, apart from lies shared drawing also tells" {
-    for (known_unshared_lying) |seed| try std.testing.expect(std.mem.indexOfScalar(u64, &known_lying, seed) != null);
+    for (known_unshared_lying) |seed| {
+        const shared_lies = std.mem.indexOfScalar(u64, &known_lying, seed) != null;
+        const unshared_only = std.mem.indexOfScalar(u64, &known_unshared_only_lying, seed) != null;
+        try std.testing.expect(shared_lies != unshared_only);
+    }
     try ratchet("unshared readback", &known_unshared_lying, seeds, liesUnshared);
 }

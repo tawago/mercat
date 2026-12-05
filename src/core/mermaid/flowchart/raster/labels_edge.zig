@@ -2,15 +2,15 @@ const lattice = @import("../lattice.zig");
 const lw = @import("labels_write.zig");
 const ink = @import("labels_ink.zig");
 const geo = @import("geometry.zig");
-const sketch = @import("../sketch.zig");
+const end_reading = @import("end_reading.zig");
 
 pub const Omission = enum { unrouted_host, no_room, no_faithful_place };
 
 pub const Verdict = enum { placed, no_room, no_faithful_place };
 
-pub fn beside(lat: *lattice.Lattice, hosts: []const ink.Host, run: lw.Run, left_of_run: bool, slots: []const sketch.Slot) Verdict {
+pub fn beside(lat: *lattice.Lattice, hosts: []const ink.Host, run: lw.Run, left_of_run: bool, kept: ink.Kept) Verdict {
     var refused = false;
-    for (hosts) |h| switch (tryHost(lat, run, h, left_of_run, slots)) {
+    for (hosts) |h| switch (tryHost(lat, run, h, left_of_run, kept)) {
         .placed => return .placed,
         .no_faithful_place => refused = true,
         .no_room => {},
@@ -18,13 +18,13 @@ pub fn beside(lat: *lattice.Lattice, hosts: []const ink.Host, run: lw.Run, left_
     return if (refused) .no_faithful_place else .no_room;
 }
 
-fn tryHost(lat: *lattice.Lattice, run: lw.Run, h: ink.Host, left_of_run: bool, slots: []const sketch.Slot) Verdict {
+fn tryHost(lat: *lattice.Lattice, run: lw.Run, h: ink.Host, left_of_run: bool, kept: ink.Kept) Verdict {
     var refused = false;
     switch (h.axis) {
         .horizontal => {
             for ([2]i32{ h.lo.y - 1, h.lo.y + 1 }) |row| {
                 var it = ink.MiddleOut.init(h.lo.x, h.hi.x);
-                while (it.next()) |x| switch (tryWrite(lat, run, h, x, row, slots)) {
+                while (it.next()) |x| switch (tryWrite(lat, run, h, x, row, kept)) {
                     .placed => return .placed,
                     .no_faithful_place => refused = true,
                     .no_room => {},
@@ -37,7 +37,7 @@ fn tryHost(lat: *lattice.Lattice, run: lw.Run, h: ink.Host, left_of_run: bool, s
             const sides = if (left_of_run) [2]i32{ left_x, right_x } else [2]i32{ right_x, left_x };
             for (sides) |x| {
                 var it = ink.MiddleOut.init(h.lo.y, h.hi.y);
-                while (it.next()) |y| switch (tryWrite(lat, run, h, x, y, slots)) {
+                while (it.next()) |y| switch (tryWrite(lat, run, h, x, y, kept)) {
                     .placed => return .placed,
                     .no_faithful_place => refused = true,
                     .no_room => {},
@@ -48,10 +48,10 @@ fn tryHost(lat: *lattice.Lattice, run: lw.Run, h: ink.Host, left_of_run: bool, s
     return if (refused) .no_faithful_place else .no_room;
 }
 
-fn tryWrite(lat: *lattice.Lattice, run: lw.Run, h: ink.Host, lx: i32, ly: i32, slots: []const sketch.Slot) Verdict {
+fn tryWrite(lat: *lattice.Lattice, run: lw.Run, h: ink.Host, lx: i32, ly: i32, kept: ink.Kept) Verdict {
     if (ly < 0 or @as(i64, ly) >= lat.height or lx < 0) return .no_room;
     const cc: i32 = @intCast(run.cell_count);
-    if (ink.inClearing(slots, lx, ly, cc)) return .no_room;
+    if (ink.inClearing(kept.slots, lx, ly, cc)) return .no_room;
     if (@as(i64, lx) + cc > lat.width) return .no_room;
     var x = lx;
     while (x < lx + cc) : (x += 1) {
@@ -64,6 +64,7 @@ fn tryWrite(lat: *lattice.Lattice, run: lw.Run, h: ink.Host, lx: i32, ly: i32, s
     for ([_]i32{ lx - 2, lx - 1, lx + cc, lx + cc + 1 }) |sx| {
         if (ink.relationAt(lat, h, sx, ly) == .label) return .no_room;
     }
+    if (end_reading.reads(kept.ends, lx, ly, cc)) return .no_faithful_place;
     if (!faithful(lat, h, lx, ly, cc)) return .no_faithful_place;
     lw.writeRun(lat, @intCast(lx), @intCast(ly), run);
     return .placed;

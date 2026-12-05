@@ -501,3 +501,64 @@ test "at an undecorated end the label starts at the first run cell past the port
     try std.testing.expectEqual(@as(u21, '│'), at(lines, port[0] + 1, port[1]));
     try std.testing.expectEqual(@as(u21, '1'), at(lines, port[0] + 1, port[1] + 1));
 }
+
+test "a squeezed width never takes an end label: an end the column gaps cannot hold stands under its tip" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const source = "classDiagram\n  direction LR\n  Alpha \"1\" --> \"*\" Beta\n  Beta \"1\" --> \"0..5\" Gamma\n  Gamma \"1..*\" --> \"1\" Delta\n";
+    var under_tip: [2]u32 = .{ 0, 0 };
+    for ([_]u32{ 58, 50 }, &under_tip) |w, *n| {
+        const g = try graph.build(a, &try parse.parse(a, source));
+        const settled = try select.settle(a, g, w, .bridge);
+        const s = settled.chosen.cand.sketch;
+        try std.testing.expectEqual(.LR, s.direction);
+        try std.testing.expectEqual(@as(usize, 6), s.slots.len);
+        for (s.slots) |sl| n.* += @intFromBool(sl.place == .border);
+        try std.testing.expectEqualStrings("", try omissionsAt(a, source, w));
+    }
+    try std.testing.expect(under_tip[0] >= 1 and under_tip[1] > under_tip[0]);
+}
+
+test "a vertical end run keeps its rows however short the width" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const source = "classDiagram\n  Alpha \"1\" --> \"0..many\" Beta\n  Alpha \"1\" --> \"0..many\" Gamma\n  Alpha \"1\" --> \"0..many\" Delta\n";
+    const g = try graph.build(a, &try parse.parse(a, source));
+    const settled = try select.settle(a, g, 30, .bridge);
+    const s = settled.chosen.cand.sketch;
+    try std.testing.expectEqual(.TD, s.direction);
+    try std.testing.expectEqual(@as(usize, 6), s.slots.len);
+    for (s.slots) |sl| try std.testing.expect(sl.place == .ordinary and sl.vertical());
+}
+
+test "a self relation the width would cut is still drawn" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const source =
+        \\classDiagram
+        \\    class Node {
+        \\        +String aVeryLongAttributeNameThatIsWideEnough
+        \\    }
+        \\    Node --> Node : next
+        \\    Node --> A
+    ;
+    const g = try graph.build(a, &try parse.parse(a, source));
+    const settled = try select.settle(a, g, 50, .bridge);
+    var loops: u32 = 0;
+    for (settled.chosen.cand.sketch.edges) |e| loops += @intFromBool(e.from == e.to and e.polyline.len >= 2);
+    try std.testing.expectEqual(@as(u32, 1), loops);
+}
+
+test "making room keeps a multiplicity whose end run grew too short: a drawing that omits its claim is not taken" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const source = "classDiagram\n  class K5 {\n    +ID INT\n    +RUN() VOID\n  }\n  K4 --|> K1\n  K0 -- K2 : REFERS TO IT\n  K2 \"a\" .. \"bmany\" K1 : REFERS TO IT\n  K4 ..|> \"c\" K0\n  K4 \"d0..1\" --> \"e\" K0 : X\n  K1 .. K0\n  K5 ..> K1\n";
+    const g = try graph.build(a, &try parse.parse(a, source));
+    const settled = try select.settle(a, g, 64, .bridge);
+    try std.testing.expectEqual(@as(u32, 0), settled.chosen.cand.sketch.slots_omitted);
+    try std.testing.expect(std.mem.indexOf(u8, try omissionsAt(a, source, 64), "d0..1") == null);
+}
