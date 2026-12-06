@@ -78,8 +78,10 @@ pub fn assignLayers(allocator: std.mem.Allocator, graph: sg.SemGraph) LayoutErro
 
     var links: std.ArrayListUnmanaged(Link) = .empty;
     for (graph.edges) |e| {
-        const from = index.get(e.from) orelse return error.InconsistentEdge;
-        const to = index.get(e.to) orelse return error.InconsistentEdge;
+        const first = e.earlier orelse e.from;
+        if (first != e.from and first != e.to) return error.InconsistentEdge;
+        const from = index.get(first) orelse return error.InconsistentEdge;
+        const to = index.get(if (first == e.from) e.to else e.from) orelse return error.InconsistentEdge;
         if (from != to) try links.append(a, .{ .id = e.id, .from = from, .to = to });
     }
 

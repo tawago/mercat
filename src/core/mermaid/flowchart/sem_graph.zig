@@ -62,6 +62,8 @@ pub const Edge = struct {
     share_key: ?u8 = 0,
     /// The fusion licence is closed to this edge's sharing group.
     fusion_closed: bool = false,
+    /// The node that goes on the earlier layer; null for the source.
+    earlier: ?NodeId = null,
 
     pub fn declaredId(self: Edge) EdgeId {
         return if (self.origin == SENTINEL) self.id else self.origin;

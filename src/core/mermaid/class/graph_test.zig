@@ -147,3 +147,34 @@ test "each namespace holding a class or note is a cluster titled by its name; an
     try std.testing.expect(g.nodes[2].cluster == null);
     try std.testing.expectEqual(@as(?u32, 1), g.nodes[3].cluster);
 }
+
+test "each relation states its earlier-layer class: the one structural end, else the class written first" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const d = try parse.parse(a,
+        \\classDiagram
+        \\    Child --|> Parent
+        \\    Whole *-- Part
+        \\    User ..> Service
+        \\    Txn --o Ledger
+        \\    Order <-- Cart
+        \\    Pair *--* Twin
+        \\    note for Child "leaf"
+    );
+    const g = try graph.build(a, &d);
+    const names = [_][]const u8{ "Child", "Parent", "Whole", "Part", "User", "Service", "Txn", "Ledger", "Order", "Cart", "Pair", "Twin" };
+    const want = [_][]const u8{ "Parent", "Whole", "User", "Ledger", "Order", "Pair" };
+    for (g.edges[0..want.len], want) |e, w| try std.testing.expectEqualStrings(w, names[e.earlier.?]);
+    try std.testing.expect(g.edges[want.len].earlier == null);
+}
+
+test "the Graph carries the skipped source lines" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const d = try parse.parse(a, "classDiagram\nclass A extra words\nclass B\n<<interface>> A B");
+    const g = try graph.build(a, &d);
+    try std.testing.expectEqual(@as(u32, 2), g.skipped_lines);
+    try std.testing.expectEqual(d.skipped, g.skipped_lines);
+}

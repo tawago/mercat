@@ -395,6 +395,7 @@ fn buildOuter(arena: std.mem.Allocator, graph: sg.SemGraph, tops: []const usize,
                 .label = null,
                 .stands_for = class,
                 .share_key = e.share_key,
+                .earlier = if (e.earlier) |n| (if (n == e.from) rf else rt) else null,
             });
         }
     }
@@ -448,6 +449,7 @@ fn pieceEdge(e: sg.Edge) sg.Edge {
         .stands_for_edges = e.stands_for_edges,
         .origin = e.declaredId(),
         .share_key = e.share_key,
+        .earlier = e.earlier,
     };
 }
 

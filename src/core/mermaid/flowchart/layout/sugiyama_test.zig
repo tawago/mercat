@@ -179,3 +179,20 @@ test "empty graph errors" {
     };
     try testing.expectError(error.EmptyGraph, assignLayers(testing.allocator, g));
 }
+
+test "the earlier-layer fact decides which end is laid out first; none means the source" {
+    const nodes = [_]sg.Node{ mkNode(0, "A"), mkNode(1, "B") };
+    for ([_]?sg.NodeId{ null, 0, 1 }, [_]sg.NodeId{ 0, 0, 1 }) |earlier, first| {
+        var edges = [_]sg.Edge{mkEdge(0, 0, 1)};
+        edges[0].earlier = earlier;
+        const g = sg.SemGraph{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &.{}, .classes = &.{}, .arena = null };
+        var lg = try assignLayers(testing.allocator, g);
+        defer lg.deinit(testing.allocator);
+        try testing.expectEqual(@as(usize, 0), lg.reversed_edges.len);
+        try testing.expectEqual(sugiyama.LayerNode{ .real = first }, lg.nodes[lg.layers[0][0]]);
+    }
+    var stray = [_]sg.Edge{mkEdge(0, 0, 1)};
+    stray[0].earlier = 2;
+    const bad = sg.SemGraph{ .direction = .TD, .nodes = &nodes, .edges = &stray, .clusters = &.{}, .classes = &.{}, .arena = null };
+    try testing.expectError(error.InconsistentEdge, assignLayers(testing.allocator, bad));
+}
