@@ -116,7 +116,9 @@ pub fn giveRoom(arena: std.mem.Allocator, graph: sg.SemGraph, sr: SplitResult, i
 
 fn identity(arena: std.mem.Allocator, graph: sg.SemGraph, inherited: Inherited) error{OutOfMemory}!SplitResult {
     const pieces = try arena.alloc(Piece, 1);
-    pieces[0] = .{ .graph = graph, .cluster_id = null, .index = .{} };
+    var part = graph;
+    part.nodes = try withMolecules(arena, graph, graph.nodes, &.{});
+    pieces[0] = .{ .graph = part, .cluster_id = null, .index = .{} };
     return .{ .pieces = pieces, .supers = &.{}, .crossings = &.{}, .arrivals = inherited.arrivals, .departures = inherited.departures };
 }
 
@@ -403,7 +405,7 @@ fn buildOuter(arena: std.mem.Allocator, graph: sg.SemGraph, tops: []const usize,
     for (seen.items) |p| edges.items[p.edge].stands_for_edges = p.members.items;
 
     var outer_graph = graph;
-    outer_graph.nodes = try nodes.toOwnedSlice(arena);
+    outer_graph.nodes = try withMolecules(arena, graph, nodes.items, supers);
     outer_graph.edges = try edges.toOwnedSlice(arena);
     outer_graph.clusters = &.{};
     outer_graph.arena = null;
@@ -438,6 +440,33 @@ fn firstNamed(graph: sg.SemGraph, top: sg.ClusterId) u32 {
         if (topClusterOf(graph, n.id) == top) first = @min(first, n.named);
     }
     return first;
+}
+
+/// The part's nodes with their molecule nodes set from the stamps: a plain node holds its own, a
+/// pre-cluster those of every node its cluster holds.
+fn withMolecules(arena: std.mem.Allocator, graph: sg.SemGraph, part: []const sg.Node, supers: []const SuperNode) error{OutOfMemory}![]sg.Node {
+    const stamps = try arena.alloc([]const u32, part.len);
+    const named = try arena.alloc(u32, part.len);
+    for (part, stamps, named) |n, *held, *at| {
+        at.* = n.named;
+        held.* = try heldStamps(arena, graph, supers, n);
+    }
+    const molecules = try sg.partMolecules(arena, stamps, named);
+    const out = try arena.dupe(sg.Node, part);
+    for (out, molecules) |*n, m| n.molecule = m;
+    return out;
+}
+
+fn heldStamps(arena: std.mem.Allocator, graph: sg.SemGraph, supers: []const SuperNode, n: sg.Node) error{OutOfMemory}![]const u32 {
+    for (supers) |s| {
+        if (s.outer_node != n.id) continue;
+        var held: std.ArrayListUnmanaged(u32) = .empty;
+        for (graph.nodes) |m| {
+            if (topClusterOf(graph, m.id) == s.cluster_id) try held.append(arena, m.graph_molecule);
+        }
+        return held.toOwnedSlice(arena);
+    }
+    return arena.dupe(u32, &.{n.graph_molecule});
 }
 
 fn pieceNode(src: sg.Node, cluster: ?sg.ClusterId) sg.Node {

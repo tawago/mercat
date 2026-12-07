@@ -576,3 +576,85 @@ test "a pre-cluster is named where the source first names a node its cluster hol
     }
     for (r.pieces[1].graph.nodes) |n| try std.testing.expectEqual(nodes[n.id].named, n.named);
 }
+
+fn plainNode(id: sg.NodeId, name: []const u8, cluster: ?sg.ClusterId, named: u32) sg.Node {
+    return .{ .id = id, .raw_id = name, .label = name, .shape = .rect, .classes = &.{}, .cluster = cluster, .named = named };
+}
+
+fn plainEdge(id: sg.EdgeId, from: sg.NodeId, to: sg.NodeId, kind: sg.EdgeKind) sg.Edge {
+    return .{ .id = id, .from = from, .to = to, .kind = kind, .arrow_from = .none, .arrow_to = .filled, .label = null };
+}
+
+fn expectMolecules(nodes: []const sg.Node, want: []const struct { []const u8, u32 }) !void {
+    try std.testing.expectEqual(want.len, nodes.len);
+    for (nodes, want) |n, w| {
+        try std.testing.expectEqualStrings(w[0], n.raw_id);
+        try std.testing.expectEqual(w[1], n.molecule);
+    }
+}
+
+test "an edge connects its two nodes whatever its kind; an edge from a node to itself connects nothing" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    const nodes = [_]sg.Node{
+        plainNode(0, "A", null, 0), plainNode(1, "B", null, 1), plainNode(2, "C", null, 2),
+        plainNode(3, "D", null, 3), plainNode(4, "E", null, 4), plainNode(5, "F", null, 5),
+    };
+    var anchor = plainEdge(2, 4, 3, .dotted);
+    anchor.arrow_to = .none;
+    const edges = [_]sg.Edge{ plainEdge(0, 1, 0, .solid), plainEdge(1, 2, 3, .invisible), anchor, plainEdge(3, 5, 5, .solid) };
+    const g: sg.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &.{}, .classes = &.{}, .arena = null };
+
+    const r = try split.split(a, try sg.stampMolecules(a, g), .{});
+    // An invisible edge and a note's anchor connect; F, with only an edge to itself, stands alone.
+    try expectMolecules(r.pieces[0].graph.nodes, &.{ .{ "A", 0 }, .{ "B", 0 }, .{ "C", 1 }, .{ "D", 1 }, .{ "E", 1 }, .{ "F", 2 } });
+}
+
+test "a pre-cluster connects as every node its cluster holds, though those nodes are unrelated inside it" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    // X --> a and Y --> b, with a and b in K; Z is related to nothing.
+    const nodes = [_]sg.Node{
+        plainNode(0, "Z", null, 0), plainNode(1, "X", null, 1), plainNode(2, "Y", null, 2),
+        plainNode(3, "a", 0, 3),    plainNode(4, "b", 0, 4),
+    };
+    const members = [_]sg.NodeId{ 3, 4 };
+    const clusters = [_]sg.Cluster{.{ .id = 0, .raw_id = "K", .label = "K", .parent = null, .members = &members, .sub_clusters = &.{} }};
+    const edges = [_]sg.Edge{ plainEdge(0, 1, 3, .solid), plainEdge(1, 2, 4, .solid) };
+    const g: sg.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &clusters, .classes = &.{}, .arena = null };
+
+    const r = try split.split(a, try sg.stampMolecules(a, g), .{});
+    try expectMolecules(r.pieces[0].graph.nodes, &.{ .{ "Z", 0 }, .{ "X", 1 }, .{ "Y", 1 }, .{ "K", 1 } });
+    const inner = try split.split(a, r.pieces[1].graph, try r.childInherited(a, 1));
+    try expectMolecules(inner.pieces[0].graph.nodes, &.{ .{ "a", 0 }, .{ "b", 1 } });
+}
+
+test "two members of a cluster fed from one node outside it are one molecule nodes of its part, though no edge of the part joins them" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    // P --> a and P --> b feed K from outside; c in K is related to nothing; d in L inside K is fed by P.
+    const nodes = [_]sg.Node{
+        plainNode(0, "P", null, 0), plainNode(1, "c", 0, 1), plainNode(2, "a", 0, 2),
+        plainNode(3, "b", 0, 3),    plainNode(4, "d", 1, 4),
+    };
+    const k_members = [_]sg.NodeId{ 1, 2, 3 };
+    const l_members = [_]sg.NodeId{4};
+    const clusters = [_]sg.Cluster{
+        .{ .id = 0, .raw_id = "K", .label = "K", .parent = null, .members = &k_members, .sub_clusters = &[_]sg.ClusterId{1} },
+        .{ .id = 1, .raw_id = "L", .label = "L", .parent = 0, .members = &l_members, .sub_clusters = &.{} },
+    };
+    const edges = [_]sg.Edge{ plainEdge(0, 0, 2, .solid), plainEdge(1, 0, 3, .solid), plainEdge(2, 0, 4, .solid) };
+    const g: sg.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &clusters, .classes = &.{}, .arena = null };
+
+    const r = try split.split(a, try sg.stampMolecules(a, g), .{});
+    const inner = try split.split(a, r.pieces[1].graph, try r.childInherited(a, 1));
+    try std.testing.expectEqual(@as(usize, 0), inner.pieces[0].graph.edges.len);
+    // a, b and the pre-cluster L are fed from P; c is named first and stands alone.
+    try expectMolecules(inner.pieces[0].graph.nodes, &.{ .{ "c", 0 }, .{ "a", 1 }, .{ "b", 1 }, .{ "L", 1 } });
+}

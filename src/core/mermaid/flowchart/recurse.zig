@@ -15,7 +15,7 @@ pub fn layoutPieces(
     graph: sem_graph.SemGraph,
     opts: coords.LayoutOptions,
 ) RecurseError!sketch.Sketch {
-    return (try layoutClustered(arena, graph, opts, .{})).sketch;
+    return (try layoutClustered(arena, try sem_graph.stampMolecules(arena, graph), opts, .{})).sketch;
 }
 
 pub fn layoutClustered(

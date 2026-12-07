@@ -43,6 +43,12 @@ pub const Node = struct {
     head_breaks: HeadBreaks = .anywhere,
     /// Its place in the order the source first names the nodes; the node list may keep another.
     named: u32 = 0,
+    /// The molecule nodes of the whole Graph it is in, stamped once at the top; a node cut into a
+    /// part keeps it.
+    graph_molecule: u32 = 0,
+    /// Its molecule nodes in its part, numbered in the order the source names them. The cut sets
+    /// it from the stamps, never from the cut Graph's edges.
+    molecule: u32 = 0,
 };
 
 /// Where the head lines (all lines, without compartments) may break to fit a width.
@@ -199,6 +205,81 @@ pub const SemGraph = struct {
         self.* = undefined;
     }
 };
+
+/// The Graph with each node stamped with the molecule nodes of the whole Graph it is in. An edge
+/// connects its two nodes, read without direction, whatever its kind; an edge from a node to
+/// itself connects nothing.
+pub fn stampMolecules(arena: std.mem.Allocator, graph: SemGraph) error{OutOfMemory}!SemGraph {
+    var span: usize = 0;
+    for (graph.nodes) |n| span = @max(span, @as(usize, n.id) + 1);
+    const slot = try arena.alloc(u32, span);
+    @memset(slot, SENTINEL);
+    for (graph.nodes, 0..) |n, i| slot[n.id] = @intCast(i);
+    const parent = try arena.alloc(u32, graph.nodes.len);
+    for (parent, 0..) |*p, i| p.* = @intCast(i);
+    for (graph.edges) |e| {
+        if (e.from == e.to or e.from >= span or e.to >= span) continue;
+        const a = slot[e.from];
+        const b = slot[e.to];
+        if (a == SENTINEL or b == SENTINEL) continue;
+        unite(parent, a, b);
+    }
+    const nodes = try arena.dupe(Node, graph.nodes);
+    for (nodes, 0..) |*n, i| n.graph_molecule = root(parent, @intCast(i));
+    var out = graph;
+    out.nodes = nodes;
+    return out;
+}
+
+/// A part's molecule nodes, one number for each of its nodes. `stamps[i]` are the whole Graph's
+/// molecule nodes node `i` stands for: its own, or for a pre-cluster those of every node its
+/// cluster holds. Two nodes sharing a stamp are in one molecule nodes, and so through any node of
+/// the part. They are numbered in the order the source names them (`named`), ties in list order.
+pub fn partMolecules(arena: std.mem.Allocator, stamps: []const []const u32, named: []const u32) error{OutOfMemory}![]u32 {
+    const n = stamps.len;
+    var span: usize = 0;
+    for (stamps) |held| for (held) |s| {
+        span = @max(span, @as(usize, s) + 1);
+    };
+    const first = try arena.alloc(u32, span);
+    @memset(first, SENTINEL);
+    const parent = try arena.alloc(u32, n);
+    for (parent, 0..) |*p, i| p.* = @intCast(i);
+    for (stamps, 0..) |held, i| for (held) |s| {
+        if (first[s] == SENTINEL) first[s] = @intCast(i) else unite(parent, first[s], @intCast(i));
+    };
+    const earliest = try arena.alloc(u32, n);
+    @memset(earliest, SENTINEL);
+    for (0..n) |i| {
+        const r = root(parent, @intCast(i));
+        earliest[r] = @min(earliest[r], named[i]);
+    }
+    var roots: std.ArrayListUnmanaged(u32) = .empty;
+    for (0..n) |i| if (parent[i] == i) try roots.append(arena, @intCast(i));
+    std.mem.sort(u32, roots.items, earliest, namedFirst);
+    const number = try arena.alloc(u32, n);
+    for (roots.items, 0..) |r, k| number[r] = @intCast(k);
+    const out = try arena.alloc(u32, n);
+    for (out, 0..) |*m, i| m.* = number[root(parent, @intCast(i))];
+    return out;
+}
+
+fn namedFirst(earliest: []const u32, a: u32, b: u32) bool {
+    return earliest[a] < earliest[b] or (earliest[a] == earliest[b] and a < b);
+}
+
+fn root(parent: []u32, x: u32) u32 {
+    var r = x;
+    while (parent[r] != r) r = parent[r];
+    return r;
+}
+
+/// The smaller index stays the root, so a root is the first node of its molecule nodes.
+fn unite(parent: []u32, a: u32, b: u32) void {
+    const ra = root(parent, a);
+    const rb = root(parent, b);
+    if (ra < rb) parent[rb] = ra else if (rb < ra) parent[ra] = rb;
+}
 
 test "stands-for classes: backward one-way blocks but is never a forward head" {
     try std.testing.expectEqual(StandsFor.backward_one_way, standsForClass(.filled, .none));
