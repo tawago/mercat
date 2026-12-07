@@ -178,3 +178,30 @@ test "the Graph carries the skipped source lines" {
     try std.testing.expectEqual(@as(u32, 2), g.skipped_lines);
     try std.testing.expectEqual(d.skipped, g.skipped_lines);
 }
+
+test "a note takes its place in the naming order where it is written, though the node list holds every class first" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const d = try parse.parse(a,
+        \\classDiagram
+        \\    note "first"
+        \\    class A
+        \\    note for B "on B"
+        \\    A --> B
+        \\    note "last"
+    );
+    const g = try graph.build(a, &d);
+    const want = [_]struct { []const u8, u32 }{
+        .{ "A", 1 },
+        .{ "B", 3 },
+        .{ "`note0`", 0 },
+        .{ "`note1`", 2 },
+        .{ "`note2`", 4 },
+    };
+    try std.testing.expectEqual(want.len, g.nodes.len);
+    for (g.nodes, want) |n, w| {
+        try std.testing.expectEqualStrings(w[0], n.raw_id);
+        try std.testing.expectEqual(w[1], n.named);
+    }
+}

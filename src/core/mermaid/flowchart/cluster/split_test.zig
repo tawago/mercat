@@ -545,3 +545,34 @@ test "a cluster-free part keeps the Graph's node and edge names, in today's orde
     try std.testing.expectEqual(@as(sg.EdgeId, 3), deeper.crossings[0].id);
     try std.testing.expectEqual(@as(sg.NodeId, 4), deeper.arrivals[0].to);
 }
+
+test "a pre-cluster is named where the source first names a node its cluster holds, at any depth" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    const nodes = [_]sg.Node{
+        .{ .id = 0, .raw_id = "T", .label = "T", .shape = .rect, .classes = &.{}, .cluster = null, .named = 3 },
+        .{ .id = 1, .raw_id = "A", .label = "A", .shape = .rect, .classes = &.{}, .cluster = 0, .named = 2 },
+        .{ .id = 2, .raw_id = "B", .label = "B", .shape = .rect, .classes = &.{}, .cluster = 1, .named = 0 },
+        .{ .id = 3, .raw_id = "U", .label = "U", .shape = .rect, .classes = &.{}, .cluster = null, .named = 1 },
+    };
+    const m0 = [_]sg.NodeId{1};
+    const m1 = [_]sg.NodeId{2};
+    const clusters = [_]sg.Cluster{
+        .{ .id = 0, .raw_id = "K", .label = "K", .parent = null, .members = &m0, .sub_clusters = &[_]sg.ClusterId{1} },
+        .{ .id = 1, .raw_id = "L", .label = "L", .parent = 0, .members = &m1, .sub_clusters = &.{} },
+    };
+    const g: sg.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &.{}, .clusters = &clusters, .classes = &.{}, .arena = null };
+
+    const r = try split.split(a, g, .{});
+    const outer = r.pieces[0].graph.nodes;
+    // The list keeps plain nodes first; the naming order puts K, named through B, before them.
+    const want = [_]struct { []const u8, u32 }{ .{ "T", 3 }, .{ "U", 1 }, .{ "K", 0 } };
+    try std.testing.expectEqual(want.len, outer.len);
+    for (outer, want) |n, w| {
+        try std.testing.expectEqualStrings(w[0], n.raw_id);
+        try std.testing.expectEqual(w[1], n.named);
+    }
+    for (r.pieces[1].graph.nodes) |n| try std.testing.expectEqual(nodes[n.id].named, n.named);
+}

@@ -41,6 +41,8 @@ pub const Node = struct {
     outline: ?prim.Rgb = null,
     compartment_starts: []const u32 = &.{},
     head_breaks: HeadBreaks = .anywhere,
+    /// Its place in the order the source first names the nodes; the node list may keep another.
+    named: u32 = 0,
 };
 
 /// Where the head lines (all lines, without compartments) may break to fit a width.

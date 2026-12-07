@@ -69,6 +69,8 @@ pub const Note = struct {
     text: []const u8,
     /// The namespace open where the note is written, by index.
     namespace: ?usize = null,
+    /// How many classes the source has named where the note is written; null reads as all of them.
+    after_classes: ?usize = null,
 };
 
 pub const Namespace = struct {

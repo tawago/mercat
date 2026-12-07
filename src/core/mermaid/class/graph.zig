@@ -94,6 +94,7 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
             .head_breaks = .at_spaces,
         };
     }
+    nameInOrder(d, nodes);
     const edges = try arena.alloc(sg.Edge, d.relations.items.len + anchors);
     const end_labels = try arena.alloc(prim.EndLabels, edges.len);
     @memset(end_labels, .{ null, null });
@@ -153,6 +154,23 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
         .degradation = .{ .walk = .in_order, .unshare_strays = true, .omit_cluster_boundaries = true },
         .arena = null,
     };
+}
+
+/// Each node's place in the order the source first names classes and notes: a note comes after
+/// the classes named before it is written, and notes keep their own order.
+fn nameInOrder(d: *const model.Diagram, nodes: []sg.Node) void {
+    const classes = d.classes.items.len;
+    const notes = d.notes.items;
+    for (nodes[0..classes], 0..) |*n, i| {
+        var before: usize = i;
+        for (notes) |note| before += @intFromBool(writtenAfter(note, classes) <= i);
+        n.named = @intCast(before);
+    }
+    for (notes, nodes[classes..], 0..) |note, *n, k| n.named = @intCast(writtenAfter(note, classes) + k);
+}
+
+fn writtenAfter(note: model.Note, classes: usize) usize {
+    return @min(note.after_classes orelse classes, classes);
 }
 
 /// The class a note is attached to; null for a diagram note or a target that is not a class.

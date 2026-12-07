@@ -528,3 +528,17 @@ test "linkStyle reads the stroke past an interpolate curve" {
     try t.expectEqual(rgb(0xff, 0, 0), g.edge_colours[0]);
     try t.expectEqual(@as(?Rgb, null), g.edge_colours[1]);
 }
+
+test "each node keeps the place where the source first names it, though a later line names it again" {
+    var g = try parse(t.allocator,
+        \\graph TD
+        \\  subgraph S
+        \\    b
+        \\  end
+        \\  a --> b
+        \\  c --> a
+    );
+    defer g.deinit(t.allocator);
+    const want = [_]struct { []const u8, u32 }{ .{ "b", 0 }, .{ "a", 1 }, .{ "c", 2 } };
+    for (want) |w| try t.expectEqual(w[1], g.nodes[findNode(g, w[0]).?].named);
+}

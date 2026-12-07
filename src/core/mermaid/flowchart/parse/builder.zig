@@ -64,6 +64,7 @@ pub const Builder = struct {
             .shape = .rect,
             .classes = &.{},
             .cluster = b.open,
+            .named = id,
         });
         try b.links.append(b.a, .{ 0, 0 });
         try b.node_ids.put(b.a, raw_id, id);

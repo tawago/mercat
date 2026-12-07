@@ -345,6 +345,7 @@ fn buildOuter(arena: std.mem.Allocator, graph: sg.SemGraph, tops: []const usize,
             .shape = .rect,
             .classes = &.{},
             .cluster = null,
+            .named = firstNamed(graph, c.id),
         });
         supers[k].outer_node = super_id;
     }
@@ -428,6 +429,15 @@ fn sameCluster(a: ?sg.ClusterId, b: ?sg.ClusterId) bool {
 
 fn withoutRoot(cluster: ?sg.ClusterId, root: sg.ClusterId) ?sg.ClusterId {
     return if (cluster == root) null else cluster;
+}
+
+/// A pre-cluster is named where the source first names a node its cluster holds.
+fn firstNamed(graph: sg.SemGraph, top: sg.ClusterId) u32 {
+    var first: u32 = std.math.maxInt(u32);
+    for (graph.nodes) |n| {
+        if (topClusterOf(graph, n.id) == top) first = @min(first, n.named);
+    }
+    return first;
 }
 
 fn pieceNode(src: sg.Node, cluster: ?sg.ClusterId) sg.Node {

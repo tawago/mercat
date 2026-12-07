@@ -185,7 +185,12 @@ const Parser = struct {
         const q = quoted(tail) orelse return p.skip();
         const after = trim(tail[q.end..]);
         if (after.len != 0 and after[0] != '}') return p.skip();
-        try p.d.notes.append(p.arena, .{ .target = target, .text = q.text, .namespace = p.open() });
+        try p.d.notes.append(p.arena, .{
+            .target = target,
+            .text = q.text,
+            .namespace = p.open(),
+            .after_classes = p.d.classes.items.len,
+        });
         return p.statement(after);
     }
 
