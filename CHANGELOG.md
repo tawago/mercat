@@ -21,6 +21,14 @@ All notable changes to this project will be documented in this file.
   lines. Before, both copies looped round the side and crossed (#143).
 - A straight edge with a head at each end (`A <--> B`, `o--o`, `x--x`) now
   shows a line between its heads, so a dotted or thick edge shows its kind.
+- Groups of nodes that no edge joins no longer share rows. Each group is laid
+  out by itself, and the groups stand side by side in the order the source
+  names them, with the usual gap between them. Their first boxes line up. A
+  row that would pass the width wraps, and inside a subgraph it wraps to fit
+  the subgraph. A loop back stays beside its own group. This holds in class
+  diagrams too, notes included. A subgraph whose groups have an edge to its
+  border is laid out as before, and in a narrow terminal its unrelated nodes
+  are still packed side by side.
 
 ### Class diagrams
 

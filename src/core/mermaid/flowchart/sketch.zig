@@ -341,6 +341,9 @@ pub const Sketch = struct {
     slots_omitted: u32 = 0,
     diagnostics: []const Diagnostic,
     budget: WidthBudget,
+    /// The rectangle of each molecule nodes of the part laid out last, in their order; empty when
+    /// the part is one molecule nodes.
+    molecules: []const Rect = &.{},
 };
 
 /// Ink an edge takes, port to port, by its Graph name: its routes and its share of any rail.

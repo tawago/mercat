@@ -244,6 +244,7 @@ const Stitcher = struct {
             .slots_omitted = self.slots_omitted,
             .diagnostics = self.outer.diagnostics,
             .budget = self.outer.budget,
+            .molecules = self.outer.molecules,
         };
         return .{ .sketch = merged };
     }

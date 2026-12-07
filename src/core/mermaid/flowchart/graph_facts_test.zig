@@ -103,7 +103,7 @@ test "cluster boundaries stay drawn unless the Graph's degradation omits them" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    var g = try parse(a, "graph TD\nsubgraph S\nA\nB\nC\nend\nsubgraph T\nD\nE\nend\nA-->A\nD---F\nD---G\n");
+    var g = try parse(a, "graph TD\nsubgraph S\nA\nB\nC\nend\nsubgraph T\nD\nE\nend\nA-->A\nC-->F\nD---F\nD---G\n");
     g.sharing_by_place = false;
     g.degradation = .{ .walk = .in_order, .unshare_strays = true };
     const edges = try a.dupe(sem_graph.Edge, g.edges);

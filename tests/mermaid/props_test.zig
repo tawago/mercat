@@ -14,7 +14,7 @@ const widths = [_]u32{ 120, 48 };
 // Seeds whose render at some width in `widths` does not read back as
 // declared today. Each list below may only shrink: a seed that starts to
 // hold must leave its list, and no seed may join one.
-const known_lying = [_]u64{ 1, 4, 9, 17, 19, 21, 23, 24, 30, 33, 47, 50, 54, 55, 56, 62, 64, 75, 80, 86, 87, 89, 90, 94, 95, 98, 99, 109, 110, 111, 112, 113, 117 };
+const known_lying = [_]u64{ 1, 4, 9, 17, 19, 21, 23, 24, 30, 33, 47, 50, 54, 55, 56, 62, 64, 80, 86, 87, 89, 90, 94, 95, 98, 99, 109, 110, 112, 113, 117 };
 
 // Seeds whose labelled drawing changes when only node ids change.
 const known_renaming = [_]u64{ 0, 17, 18, 19, 38, 46 };
@@ -227,12 +227,10 @@ test "a drawn box with compartments reads back as its node in every direction" {
 // Seeds whose unshared render does not read back as declared; each also lies
 // when shared, for a reason other than shared ink, unless it is listed as
 // lying only unshared. This list may only shrink.
-const known_unshared_lying = [_]u64{ 33, 50, 65, 95 };
+const known_unshared_lying = [_]u64{ 33, 50, 95 };
 
-// Seeds that lie only unshared. The owner accepted seed 65 on 2026-12-06: a
-// candidate that clips a node's name won; to revisit with relation closer
-// together. This list may only shrink.
-const known_unshared_only_lying = [_]u64{65};
+// Seeds that lie only unshared. This list may only shrink.
+const known_unshared_only_lying = [_]u64{};
 
 fn liesUnshared(arena: std.mem.Allocator, seed: u64) !bool {
     const source = try gen.flowchart(arena, seed, .{});

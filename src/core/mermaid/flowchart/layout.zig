@@ -83,6 +83,11 @@ pub fn layout(
     return result;
 }
 
+/// The spacing in a layer: the blank cells between two neighbours across the flow.
+pub fn layerSpacing(direction: sg.Direction, opts: LayoutOptions) u32 {
+    return if (direction == .LR or direction == .RL) opts.column_gap orelse opts.h_spacing else opts.h_spacing;
+}
+
 /// Each node's layer, by the node's place in `graph.nodes`.
 pub fn flowRanks(allocator: std.mem.Allocator, graph: sg.SemGraph) CoordsError![]u32 {
     var flow = graph;
@@ -125,8 +130,7 @@ fn buildSketch(
 
     const compact_x = (graph.direction == .TD) and !opts.is_direction_rotated;
 
-    const column_gap = if (graph.direction == .LR or graph.direction == .RL) opts.column_gap orelse opts.h_spacing else opts.h_spacing;
-    try x_assign.spread(a, graph, geom, lg, column_gap, compact_x);
+    try x_assign.spread(a, graph, geom, lg, layerSpacing(graph.direction, opts), compact_x);
 
     if (fans.len > 0) fan_mod.gateFanInSharedLabels(NodeGeom, fans, geom);
     if (fans.len > 0) try fan_lanes.assignLanes(NodeGeom, a, graph, lg, geom, fans, decision.bundles);

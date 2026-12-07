@@ -5,6 +5,9 @@ const sem_graph = @import("sem_graph.zig");
 const coords = @import("layout.zig");
 const cluster_split = @import("cluster/split.zig");
 const cluster_stitch = @import("cluster/stitch.zig");
+const molecules = @import("cluster/molecules.zig");
+const bundle_commit = @import("layout/bundle_commit.zig");
+const ledger = @import("base/ledger.zig");
 
 pub const RecurseError = coords.CoordsError || cluster_stitch.StitchError;
 
@@ -31,7 +34,7 @@ pub fn layoutClustered(
         var flat_opts = opts;
         flat_opts.departures = try departingNodes(arena, inherited.departures, null);
         flat_opts.crossing_ends = try crossingEnds(arena, inherited, null);
-        return .{ .sketch = try coords.layout(arena, sr.pieces[0].graph, flat_opts) };
+        return .{ .sketch = try layoutPart(arena, sr.pieces[0].graph, flat_opts) };
     }
     var outer_opts = opts;
     outer_opts.part_of_flat_plan = flatPlan(opts);
@@ -82,7 +85,7 @@ pub fn stitchOuter(
     }
     var outer_opts = opts;
     outer_opts.fixed_sizes = fixed;
-    const outer = try coords.layout(arena, sr.pieces[0].graph, outer_opts);
+    const outer = try layoutPart(arena, sr.pieces[0].graph, outer_opts);
     children[0] = .{ .sketch = outer };
     const authored_cluster_run = if (opts.bundle_permits) |p| !p.isFlat() else false;
     var out = try cluster_stitch.stitch(arena, sr, outer, children, opts.spacing_scale, authored_cluster_run, opts.bridge_build);
@@ -90,6 +93,43 @@ pub fn stitchOuter(
     out.sketch.slots = try coords.standingSlots(arena, m.slots, m.edges, m.rails, m.nodes, m.clusters);
     out.sketch.slots_omitted += @intCast(m.slots.len - out.sketch.slots.len);
     return out;
+}
+
+/// A part laid out. With no edge to its own boundary, each molecule nodes is laid out alone and
+/// they are put together side by side across the flow, in their order, the spacing in a layer
+/// apart and never less than one blank cell; else the part is laid out as one.
+pub fn layoutPart(arena: std.mem.Allocator, graph: sem_graph.SemGraph, opts: coords.LayoutOptions) RecurseError!sketch.Sketch {
+    const n = molecules.count(graph);
+    if (n < 2 or opts.crossing_ends.len != 0 or opts.departures.len != 0) return coords.layout(arena, graph, opts);
+    const flat_plan: ?ledger.BundlePermits = if (opts.bundle_permits) |p| (if (!p.isFlat()) null else if (opts.part_of_flat_plan) try bundle_commit.byPlace(arena, graph, p.*) else p.*) else null;
+    const parts = try arena.alloc(molecules.Part, n);
+    for (parts, 0..) |*part, m| {
+        const alone = try molecules.cut(arena, graph, @intCast(m));
+        var own = opts;
+        own.fixed_sizes = try ownSizes(arena, opts.fixed_sizes, alone);
+        if (flat_plan) |plan| {
+            const cut_plan = try arena.create(ledger.BundlePermits);
+            cut_plan.* = try molecules.cutPlan(arena, plan, alone);
+            own.bundle_permits = cut_plan;
+            own.part_of_flat_plan = false;
+        }
+        const s = try coords.layout(arena, alone, own);
+        part.* = .{ .sketch = s, .first = molecules.firstLine(s, try earliestLayer(arena, alone)) };
+    }
+    return molecules.join(arena, parts, @max(coords.layerSpacing(graph.direction, opts), 1));
+}
+
+fn ownSizes(arena: std.mem.Allocator, sizes: []const coords.FixedSize, part: sem_graph.SemGraph) RecurseError![]const coords.FixedSize {
+    var out: std.ArrayListUnmanaged(coords.FixedSize) = .empty;
+    for (sizes) |f| if (molecules.holds(part.nodes, f.node)) try out.append(arena, f);
+    return out.toOwnedSlice(arena);
+}
+
+fn earliestLayer(arena: std.mem.Allocator, graph: sem_graph.SemGraph) RecurseError![]const sem_graph.NodeId {
+    const ranks = try coords.flowRanks(arena, graph);
+    var out: std.ArrayListUnmanaged(sem_graph.NodeId) = .empty;
+    for (graph.nodes, ranks) |node, r| if (r == 0) try out.append(arena, node.id);
+    return out.toOwnedSlice(arena);
 }
 
 pub fn pieceFrameOverheadX(sr: cluster_split.SplitResult, piece_idx: usize, scale: u32) u32 {

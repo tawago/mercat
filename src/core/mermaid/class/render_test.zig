@@ -176,6 +176,7 @@ test "a self loop on a top-row class rises above it, clear of a class beside it"
     try expectDrawn(
         \\classDiagram
         \\    Node --> Node : next
+        \\    Node --> B
         \\    A --> B
     , 60,
         \\
@@ -184,12 +185,13 @@ test "a self loop on a top-row class rises above it, clear of a class beside it"
         \\    ▼      │
         \\┌──────┐   │┌───┐
         \\│ Node ├───┘│ A │
-        \\└──────┘    └─┬─┘
-        \\              │
-        \\              ▼
-        \\            ┌───┐
-        \\            │ B │
-        \\            └───┘
+        \\└───┬──┘    └─┬─┘
+        \\    └────┬────┘
+        \\         │
+        \\         ▼
+        \\       ┌───┐
+        \\       │ B │
+        \\       └───┘
     );
 }
 
@@ -390,16 +392,16 @@ test "notes draw as rounded boxes; a class's note hangs on a dashed line with no
         \\    Invoice --> Refund
         \\    note for Invoice "Issued once<br>never edited"
     , 60,
-        \\    ┌─────────┐    ╭─────────────────╮
-        \\    │ Invoice │    │ Totals in cents │
-        \\    └───┬─┬───┘    ╰─────────────────╯
-        \\     ┌──┘ └╌╌╌╌╌╌╌╌╌╌╌┐
-        \\     │                ┊
-        \\     ▼                ┊
-        \\┌────────┐    ╭───────┴──────╮
-        \\│ Refund │    │ Issued once  │
-        \\└────────┘    │ never edited │
-        \\              ╰──────────────╯
+        \\╭─────────────────╮            ┌─────────┐
+        \\│ Totals in cents │            │ Invoice │
+        \\╰─────────────────╯            └───┬─┬───┘
+        \\                            ┌──────┘ └╌╌╌╌╌╌╌┐
+        \\                            │                ┊
+        \\                            ▼                ┊
+        \\                       ┌────────┐    ╭───────┴──────╮
+        \\                       │ Refund │    │ Issued once  │
+        \\                       └────────┘    │ never edited │
+        \\                                     ╰──────────────╯
     );
 }
 

@@ -145,7 +145,7 @@ test "a self relation whose labels' growth the width would cut keeps the loop it
     }
 }
 
-test "a self relation's loop never grows round another class; it keeps its usual loop instead" {
+test "a self relation's loop with no class beside it grows to carry its label on its top run" {
     try expectGrid(
         \\classDiagram
         \\    class Category {
@@ -156,15 +156,16 @@ test "a self relation's loop never grows round another class; it keeps its usual
         \\    class Product
         \\    Category "0..1 parent" --> "0..* children" Category : contains
     ,
-        \\                        contains
-        \\               ┌─────────────────┐
-        \\               │0..* children    │
-        \\               ▼                 │
-        \\┌────────────────────────────┐   │┌─────────┐
-        \\│          Category          │   ││ Product │
-        \\├────────────────────────────┤   │└─────────┘
-        \\│ +String name               │   │
-        \\│ +List<Category> children   ├───┘
+        \\
+        \\               ┌────────contains─────────┐
+        \\               │                         │
+        \\               │0..* children            │
+        \\               ▼                         │
+        \\┌────────────────────────────┐           │    ┌─────────┐
+        \\│          Category          │           │    │ Product │
+        \\├────────────────────────────┤           │    └─────────┘
+        \\│ +String name               │           │
+        \\│ +List<Category> children   ├───────────┘
         \\├────────────────────────────┤0..1 parent
         \\│ +addChild(Category c) void │
         \\└────────────────────────────┘
@@ -257,23 +258,24 @@ test "an end label does not pass its relation's middle label" {
         \\    C ..|> I
         \\    D ..|> I
     ,
-        \\       ┌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┐
-        \\       ┊                 ┊
-        \\┌───┐  ┊         ┌───┐   ┊   ┌───────────────────┐
-        \\│ D ├────link──┐ │ B │◀──────┤         A         │
-        \\│   │n ┊       │ │   │ 4 ┊  3│                   │
-        \\│   │  ┊       │ │   │   ┊   │                   │
-        \\│   ├╌╌┘       │ │   │◀─────▶│                   │
-        \\└───┘          │ └─┬─┘ 2 ┊ 1 └───────┬───────────┘
-        \\               │   ┊x    ┊      ▲    │self1   ▲
-        \\               │   └╌╌╌╌╌╌╌╌╌╌╌╌┘    │        │self2
-        \\               │         ┊      y    └────────┘
-        \\               │         ┊
-        \\               │ ┌───┐   ┊   ┌───┐
-        \\               └─┤ C ├╌╌┐└╌╌▷│ I │
-        \\                1└───┘  ┊    │   │
-        \\                        └╌╌╌▷│   │
-        \\                             └───┘
+        \\┌───┐       ┌───────────────────┐
+        \\│ B │◀──────┤         A         │
+        \\│   │ 4    3│                   │
+        \\│   │       │                   │
+        \\│   │◀─────▶│                   │
+        \\└─┬─┘ 2   1 └───────┬───────────┘
+        \\  ┊x           ▲    │self1   ▲
+        \\  └╌╌╌╌╌╌╌╌╌╌╌╌┘    │        │self2
+        \\               y    └────────┘
+        \\
+        \\          ┌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┐
+        \\          ┊              ┊
+        \\   ┌───┐  ┊        ┌───┐ ┊  ┌───┐
+        \\   │ D ├────link───┤ C ├╌╌╌▷│ I │
+        \\   │   │n ┊       1└───┘ ┊  │   │
+        \\   │   │  ┊              └╌▷│   │
+        \\   │   ├╌╌┘                 └───┘
+        \\   └───┘
     );
 }
 
