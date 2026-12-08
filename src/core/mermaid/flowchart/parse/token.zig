@@ -234,8 +234,8 @@ fn isWordByte(c: u8) bool {
 
 fn keyword(text: []const u8) Kind {
     const table = [_]struct { []const u8, Kind }{
-        .{ "flowchart", .header },   .{ "graph", .header }, .{ "subgraph", .subgraph },   .{ "end", .end },
-        .{ "classDef", .class_def }, .{ "classdef", .class_def }, .{ "class", .class }, .{ "direction", .direction },
+        .{ "flowchart", .header },   .{ "graph", .header },       .{ "subgraph", .subgraph }, .{ "end", .end },
+        .{ "classDef", .class_def }, .{ "classdef", .class_def }, .{ "class", .class },       .{ "direction", .direction },
     };
     if (prim.DirectionWord.parse(text) != null) return .dir;
     for (table) |entry| if (std.mem.eql(u8, text, entry[0])) return entry[1];

@@ -6,11 +6,15 @@ pub fn rows(items: anytype, comptime fields: []const u8) ![]const u8 {
     for (items, 0..) |item, i| {
         if (i != 0) try out.writer.writeAll("; ");
         comptime var names = std.mem.tokenizeScalar(u8, fields, ' ');
-        comptime var first = true;
+        comptime var sep: []const u8 = "";
         inline while (comptime names.next()) |name| {
-            if (!first) try out.writer.writeByte(' ');
-            first = false;
-            try show(&out.writer, @field(item, name));
+            if (comptime std.mem.eql(u8, name, "|")) {
+                sep = "|";
+            } else {
+                try out.writer.writeAll(sep);
+                sep = " ";
+                try show(&out.writer, @field(item, name));
+            }
         }
     }
     return out.written();
@@ -44,9 +48,9 @@ pub fn show(w: *std.Io.Writer, v: anytype) !void {
         },
         .@"struct" => |s| if (@hasField(T, "items")) try show(w, v.items) else if (@hasField(T, "r")) {
             try w.print("#{x:0>2}{x:0>2}{x:0>2}", .{ v.r, v.g, v.b });
-        } else inline for (s.fields, 0..) |f, i| {
+        } else inline for (s.field_names, 0..) |name, i| {
             if (i != 0) try w.writeByte('/');
-            try show(w, @field(v, f.name));
+            try show(w, @field(v, name));
         },
         else => try w.print("{any}", .{v}),
     }

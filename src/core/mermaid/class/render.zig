@@ -2,7 +2,6 @@ const std = @import("std");
 const engine = @import("../engine/render.zig");
 const parse = @import("parse.zig");
 const graph = @import("graph.zig");
-const model = @import("model.zig");
 
 pub fn render(allocator: std.mem.Allocator, source: []const u8, options: engine.RenderOptions) !engine.RenderResult {
     var arena = std.heap.ArenaAllocator.init(allocator);
@@ -22,7 +21,7 @@ pub fn render(allocator: std.mem.Allocator, source: []const u8, options: engine.
     return result;
 }
 
-fn warnUndrawn(aa: std.mem.Allocator, d: *const model.Diagram) !void {
+fn warnUndrawn(aa: std.mem.Allocator, d: *const parse.Diagram) !void {
     for (d.relations.items) |r| {
         if (r.glued_o) std.log.warn("mermaid: class relation {s} - {s}: the 'o' glued to the line is read as part of the name; write '--o {s}' for aggregation", .{ r.left, r.right, r.right[1..] });
     }
@@ -38,13 +37,6 @@ fn warnUndrawn(aa: std.mem.Allocator, d: *const model.Diagram) !void {
 }
 
 test {
-    _ = @import("relation_test.zig");
     _ = @import("parse_test.zig");
-    _ = @import("graph_test.zig");
-    _ = @import("render_test.zig");
-    _ = @import("ink_test.zig");
-    _ = @import("share_test.zig");
-    _ = @import("namespace_test.zig");
-    _ = @import("end_label_test.zig");
-    _ = @import("trace_test.zig");
+    _ = @import("draw_test.zig");
 }
