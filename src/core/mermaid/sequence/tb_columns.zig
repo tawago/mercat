@@ -1,367 +1,277 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const seq = @import("seq.zig");
-const Texts = @import("tb_text.zig").Texts;
+const Texts = @import("text.zig").Texts;
 const tb_rows = @import("tb_rows.zig");
-const Rows = tb_rows.Rows;
-const frames = @import("tb_frames.zig");
 
 pub const box_gap: i32 = 2;
 const max_rounds = 256;
 
-pub const NoteBox = struct { left: i32, right: i32 };
+pub const Span = struct { left: i32, right: i32 };
 
 pub const Layout = struct {
-    margin: u32,
     x: []i32,
-    half_l: []i32,
-    half_r: []i32,
     label_gap: []usize,
     label_col: []i32,
-    notes: []NoteBox,
-    loop_col: []i32,
+    steps: []Span,
     guard_col: [][]i32,
-    frames: []frames.FrameCols,
-    width: u32,
+    frames: []Span,
+    width: u32 = 0,
     gap_width: []i32,
     owners: []std.ArrayList(seq.TextIx),
 };
+
+pub fn halves(inner: i32) [2]i32 {
+    return .{ @divFloor(inner + 4, 2), inner + 3 - @divFloor(inner + 4, 2) };
+}
+
+pub fn place(arena: Allocator, s: *const seq.Sequence, texts: *const Texts, rows: *const tb_rows.Rows, margin: u32) !Layout {
+    const n = s.names.len;
+    var b = Builder{ .arena = arena, .s = s, .texts = texts, .rows = rows, .m = @intCast(margin), .dem = try arena.alloc(i32, n + 1), .out = .{
+        .x = try arena.alloc(i32, n),
+        .label_gap = try arena.alloc(usize, s.steps.len),
+        .label_col = try arena.alloc(i32, s.steps.len),
+        .steps = try arena.alloc(Span, s.steps.len),
+        .guard_col = try arena.alloc([]i32, s.frags.len),
+        .frames = try arena.alloc(Span, s.frags.len),
+        .gap_width = try arena.alloc(i32, n + 1),
+        .owners = try arena.alloc(std.ArrayList(seq.TextIx), n + 1),
+    } };
+    @memset(b.dem, 0);
+    @memset(b.out.label_gap, 0);
+    for (b.out.owners) |*o| o.* = .empty;
+    for (s.frags, b.out.guard_col) |f, *cols| cols.* = try arena.alloc(i32, f.guards.len);
+
+    for (s.names, 0..) |name, p| {
+        b.need(p, halves(texts.widest(name))[0] + if (p == 0) 0 else halves(texts.widest(s.names[p - 1]))[1] + 1 + box_gap);
+        try b.own(p, name);
+        try b.own(p + 1, name);
+    }
+    var floating: std.ArrayList(usize) = .empty;
+    for (s.steps, rows.steps, 0..) |step, sr, ix| switch (step) {
+        .message => |msg| {
+            const lo = @min(msg.from, msg.to);
+            const hi = @max(msg.from, msg.to);
+            b.out.label_gap[ix] = if (lo == hi) lo + 1 else hi;
+            if (lo == hi) {
+                try b.own(lo + 1, msg.label);
+                if (lo + 1 < n) b.room(lo + 1, sr.first, sr.stroke + 1, @max(3, b.m + texts.widest(msg.label)) + b.m);
+            } else if (texts.count(msg.label) > 0 and hi - lo > 1) {
+                try floating.append(arena, ix);
+            } else if (texts.count(msg.label) > 0) {
+                try b.own(hi, msg.label);
+                b.labelRoom(ix, hi);
+            }
+        },
+        .note => |note| {
+            const d = b.noteSpan(note, sr);
+            var g = note.first + @intFromBool(note.position == .right_of);
+            while (g <= note.last + @intFromBool(note.position != .left_of)) : (g += 1) try b.own(g, note.text);
+            if (note.position != .right_of) b.need(note.first, -d[0] + if (note.first == 0) 0 else rows.right(note.first - 1, sr.first, sr.stroke) + 2);
+            if (note.position != .left_of and note.last + 1 < n) b.need(note.last + 1, d[1] + 2 + rows.left(note.last + 1, sr.first, sr.stroke));
+        },
+    };
+    for (s.frags, rows.frames) |f, fr| for (f.guards, fr.sides) |guard, top| {
+        const g = guard orelse continue;
+        try b.own(f.lo + 1, g);
+        if (f.lo + 1 < n) b.room(f.lo + 1, top, top + texts.count(g) - 1, texts.widest(g) + 2 * b.m);
+    };
+
+    b.fixed = try arena.dupe(i32, b.dem);
+    for (floating.items) |ix| b.out.label_gap[ix] = b.preferred(ix);
+    var round: usize = 0;
+    while (true) : (round += 1) {
+        if (round == max_rounds) return error.ColumnsDoNotSettle;
+        b.settle(floating.items);
+        const grew = b.spanNotes();
+        b.columns();
+        if (!b.frames() and !grew) break;
+    }
+    for (floating.items) |ix| try b.own(b.out.label_gap[ix], s.steps[ix].message.label);
+
+    var right: i32 = 0;
+    for (b.out.x, s.names) |x, name| right = @max(right, x + halves(texts.widest(name))[1]);
+    for (b.out.steps) |span| right = @max(right, span.right);
+    for (b.out.frames) |fc| right = @max(right, fc.right);
+    for (s.frags, b.out.guard_col) |f, cols| for (f.guards, cols) |guard, col| {
+        if (guard) |g| right = @max(right, col + texts.widest(g) - 1);
+    };
+    b.out.width = @intCast(right + 1);
+    for (b.out.gap_width, 0..) |*w, g| w.* = if (g == n) right - b.out.x[n - 1] else b.gapOf(g);
+    return b.out;
+}
 
 const Builder = struct {
     arena: Allocator,
     s: *const seq.Sequence,
     texts: *const Texts,
-    rows: *const Rows,
+    rows: *const tb_rows.Rows,
     m: i32,
-    n: usize,
     dem: []i32,
-    owners: []std.ArrayList(seq.TextIx),
+    fixed: []i32 = &.{},
+    out: Layout,
 
-    fn own(self: *Builder, gap: usize, t: seq.TextIx) !void {
-        if (self.texts.count(t) == 0) return;
-        try self.owners[gap].append(self.arena, t);
+    fn own(b: *Builder, gap: usize, t: seq.TextIx) !void {
+        if (b.texts.count(t) > 0) try b.out.owners[gap].append(b.arena, t);
     }
 
-    fn need(self: *Builder, gap: usize, v: i32) void {
-        self.dem[gap] = @max(self.dem[gap], v);
+    fn need(b: *Builder, gap: usize, v: i32) void {
+        b.dem[gap] = @max(b.dem[gap], v);
     }
 
-    fn rr(self: *const Builder, p: usize, r0: u32, r1: u32) i32 {
-        return @intCast(self.rows.right(p, r0, r1));
+    fn room(b: *Builder, g: usize, r0: u32, r1: u32, empty: i32) void {
+        b.need(g, b.rows.right(g - 1, r0, r1) + 1 + empty + b.rows.left(g, r0, r1));
     }
 
-    fn rl(self: *const Builder, p: usize, r0: u32, r1: u32) i32 {
-        return @intCast(self.rows.left(p, r0, r1));
+    fn labelRoom(b: *Builder, ix: usize, g: usize) void {
+        const sr = b.rows.steps[ix];
+        b.room(g, sr.first, sr.stroke - 1, b.texts.widest(b.s.steps[ix].message.label) + 2 * b.m);
     }
 
-    fn room(self: *Builder, g: usize, r0: u32, r1: u32, empty: i32) void {
-        self.need(g, self.rr(g - 1, r0, r1) + 1 + empty + self.rl(g, r0, r1));
+    fn gapOf(b: *const Builder, g: usize) i32 {
+        return if (g == 0) b.out.x[0] else b.out.x[g] - b.out.x[g - 1];
     }
 
-    fn widest(self: *const Builder, t: seq.TextIx) i32 {
-        return @intCast(self.texts.widest(t));
-    }
-};
-
-pub fn place(arena: Allocator, s: *const seq.Sequence, texts: *const Texts, rows: *const Rows, margin: u32) !Layout {
-    const n = s.partCount();
-    var b = Builder{
-        .arena = arena,
-        .s = s,
-        .texts = texts,
-        .rows = rows,
-        .m = @intCast(margin),
-        .n = n,
-        .dem = try arena.alloc(i32, n + 1),
-        .owners = try arena.alloc(std.ArrayList(seq.TextIx), n + 1),
-    };
-    @memset(b.dem, 0);
-    for (b.owners) |*o| o.* = .empty;
-
-    const half_l = try arena.alloc(i32, n);
-    const half_r = try arena.alloc(i32, n);
-    for (s.names, 0..) |name, p| {
-        const bw = b.widest(name) + 4;
-        half_l[p] = @divFloor(bw, 2);
-        half_r[p] = bw - half_l[p] - 1;
-    }
-    b.need(0, half_l[0]);
-    try b.own(0, s.names[0]);
-    try b.own(n, s.names[n - 1]);
-    for (1..n) |g| {
-        b.need(g, half_r[g - 1] + 1 + box_gap + half_l[g]);
-        try b.own(g, s.names[g - 1]);
-        try b.own(g, s.names[g]);
-    }
-
-    const label_gap = try arena.alloc(usize, s.steps.len);
-    @memset(label_gap, 0);
-    for (s.steps, 0..) |step, ix| try fixedStep(&b, step, rows.steps[ix], &label_gap[ix]);
-    for (s.frags, 0..) |f, fi| {
-        for (f.operands, 0..) |op, oi| {
-            const g = op.guard orelse continue;
-            const top = rows.frames[fi].sides[oi];
-            const slot = f.lo + 1;
-            try b.own(slot, g);
-            if (slot < n) b.room(slot, top, top + texts.count(g) - 1, b.widest(g) + 2 * b.m);
+    fn lifelines(b: *Builder) void {
+        var at: i32 = 0;
+        for (b.out.x, b.dem[0..b.out.x.len]) |*x, dem| {
+            at += dem;
+            x.* = at;
         }
     }
 
-    const fixed = try arena.dupe(i32, b.dem);
-    var floating: std.ArrayList(Floating) = .empty;
-    for (s.steps, 0..) |step, ix| {
-        const msg = switch (step) {
-            .message => |msg| msg,
-            .note => continue,
-        };
-        if (@max(msg.from, msg.to) - @min(msg.from, msg.to) < 2 or texts.count(msg.label) == 0) continue;
-        const sr = rows.steps[ix];
-        try floating.append(arena, .{ .step = ix, .msg = msg, .r0 = sr.first, .r1 = sr.first + sr.labels - 1, .need = b.widest(msg.label) + 2 * b.m });
-    }
-    for (floating.items) |f| label_gap[f.step] = preferred(&b, f);
-
-    var layout = Layout{
-        .margin = margin,
-        .x = try arena.alloc(i32, n),
-        .half_l = half_l,
-        .half_r = half_r,
-        .label_gap = label_gap,
-        .label_col = try arena.alloc(i32, s.steps.len),
-        .notes = try arena.alloc(NoteBox, s.steps.len),
-        .loop_col = try arena.alloc(i32, s.steps.len),
-        .guard_col = try arena.alloc([]i32, s.frags.len),
-        .frames = try arena.alloc(frames.FrameCols, s.frags.len),
-        .width = 0,
-        .gap_width = try arena.alloc(i32, n + 1),
-        .owners = b.owners,
-    };
-    for (s.frags, layout.guard_col) |f, *gc| gc.* = try arena.alloc(i32, f.operands.len);
-    const step_lo = try arena.alloc(i32, s.steps.len);
-    const step_hi = try arena.alloc(i32, s.steps.len);
-    const guard_end = try arena.alloc([]i32, s.frags.len);
-    for (s.frags, guard_end) |f, *ge| ge.* = try arena.alloc(i32, f.operands.len);
-    const step_frames = try frames.stepFrames(arena, s);
-
-    var widen: std.ArrayList(frames.Widen) = .empty;
-    var round: usize = 0;
-    while (round < max_rounds) : (round += 1) {
-        settle(&b, fixed, floating.items, label_gap);
-        const grew = spanNotes(&b, &layout, fixed);
-        placeColumns(&b, &layout, step_lo, step_hi, guard_end);
-        widen.clearRetainingCapacity();
-        try frames.place(s, rows, layout.x, .{ .step_lo = step_lo, .step_hi = step_hi, .guard_end = guard_end }, step_frames, layout.frames, &widen, arena);
-        if (widen.items.len == 0 and !grew) break;
-        for (widen.items) |w| fixed[w.gap] = @max(fixed[w.gap], gapOf(&layout, w.gap) + w.by);
-    } else return error.ColumnsDoNotSettle;
-    for (floating.items) |f| try b.own(label_gap[f.step], f.msg.label);
-
-    var right: i32 = 0;
-    for (layout.x, half_r) |x, h| right = @max(right, x + h);
-    for (step_hi) |hi| right = @max(right, hi);
-    for (layout.frames) |fc| right = @max(right, fc.right);
-    for (guard_end) |ends| for (ends) |e| {
-        right = @max(right, e);
-    };
-    layout.width = @intCast(right + 1);
-    layout.gap_width[0] = layout.x[0];
-    for (1..n) |g| layout.gap_width[g] = layout.x[g] - layout.x[g - 1];
-    layout.gap_width[n] = right - layout.x[n - 1];
-    return layout;
-}
-
-const Floating = struct { step: usize, msg: seq.Message, r0: u32, r1: u32, need: i32 };
-
-fn settle(b: *Builder, fixed: []const i32, floating: []const Floating, label_gap: []usize) void {
-    var pass: usize = 0;
-    while (true) : (pass += 1) {
-        @memcpy(b.dem, fixed);
-        for (floating) |f| b.room(label_gap[f.step], f.r0, f.r1, f.need);
-        if (pass == max_rounds) return;
-        var moved = false;
-        for (floating) |f| {
-            const g = preferred(b, f);
-            moved = moved or g != label_gap[f.step];
-            label_gap[f.step] = g;
+    fn settle(b: *Builder, floating: []const usize) void {
+        var pass: usize = 0;
+        while (true) : (pass += 1) {
+            @memcpy(b.dem, b.fixed);
+            for (floating) |ix| b.labelRoom(ix, b.out.label_gap[ix]);
+            if (pass == max_rounds) return;
+            var moved = false;
+            for (floating) |ix| {
+                const g = b.preferred(ix);
+                moved = moved or g != b.out.label_gap[ix];
+                b.out.label_gap[ix] = g;
+            }
+            if (!moved) return;
         }
-        if (!moved) return;
     }
-}
 
-fn preferred(b: *const Builder, f: Floating) usize {
-    const lo = @min(f.msg.from, f.msg.to);
-    const hi = @max(f.msg.from, f.msg.to);
-    var best: usize = 0;
-    var best_room: i32 = std.math.minInt(i32);
-    var k: usize = 0;
-    while (k < hi - lo) : (k += 1) {
-        const g = if (f.msg.from < f.msg.to) lo + 1 + k else hi - k;
-        const r = b.dem[g] - 1 - b.rr(g - 1, f.r0, f.r1) - b.rl(g, f.r0, f.r1);
-        if (r > best_room) {
+    fn preferred(b: *const Builder, ix: usize) usize {
+        const msg = b.s.steps[ix].message;
+        const sr = b.rows.steps[ix];
+        const lo = @min(msg.from, msg.to);
+        const hi = @max(msg.from, msg.to);
+        var best: usize = 0;
+        var best_room: i32 = std.math.minInt(i32);
+        var k: usize = 0;
+        while (k < hi - lo) : (k += 1) {
+            const g = if (msg.from < msg.to) lo + 1 + k else hi - k;
+            const r = b.dem[g] - 1 - b.rows.right(g - 1, sr.first, sr.stroke - 1) - b.rows.left(g, sr.first, sr.stroke - 1);
+            if (r <= best_room) continue;
             best = g;
             best_room = r;
         }
+        return best;
     }
-    return best;
-}
 
-fn fixedStep(b: *Builder, step: seq.Step, sr: tb_rows.StepRows, label_gap: *usize) !void {
-    const n = b.n;
-    switch (step) {
-        .message => |msg| {
-            const w = b.widest(msg.label);
-            if (msg.from == msg.to) {
-                const p = msg.from;
-                label_gap.* = p + 1;
-                try b.own(p + 1, msg.label);
-                if (p + 1 < n) b.room(p + 1, sr.first, sr.stroke + 1, @max(3, b.m + w) + b.m);
-                return;
-            }
-            const lo = @min(msg.from, msg.to);
-            const hi = @max(msg.from, msg.to);
-            label_gap.* = hi;
-            if (hi - lo == 1 and b.texts.count(msg.label) > 0) {
-                try b.own(hi, msg.label);
-                b.room(hi, sr.first, sr.first + sr.labels - 1, w + 2 * b.m);
-            }
-        },
-        .note => |note| {
-            const bw = b.widest(note.text) + 4;
-            const r0 = sr.first;
-            const r1 = sr.stroke;
-            const a = note.first;
-            switch (note.position) {
-                .right_of => {
-                    try b.own(a + 1, note.text);
-                    if (a + 1 < n) b.room(a + 1, r0, r1, bw + 2);
-                },
-                .left_of => {
-                    try b.own(a, note.text);
-                    if (a == 0) b.need(0, b.rl(0, r0, r1) + 1 + bw) else b.room(a, r0, r1, bw + 2);
-                },
-                .over => {
-                    const z = note.last;
-                    const hl: i32 = if (a == z) @divFloor(bw, 2) else -side(b, a, r0, r1, .left);
-                    const hr: i32 = if (a == z) bw - hl - 1 else side(b, z, r0, r1, .right);
-                    try b.own(a, note.text);
-                    try b.own(z + 1, note.text);
-                    var g = a + 1;
-                    while (g <= z) : (g += 1) try b.own(g, note.text);
-                    if (a == 0) b.need(0, hl) else b.need(a, b.rr(a - 1, r0, r1) + hl + 2);
-                    if (z + 1 < n) b.need(z + 1, hr + 2 + b.rl(z + 1, r0, r1));
-                },
-            }
-        },
-    }
-}
-
-fn spanNotes(b: *Builder, layout: *Layout, fixed: []i32) bool {
-    lifelines(b, layout);
-    var grew = false;
-    for (b.s.steps, b.rows.steps) |step, sr| {
-        const note = switch (step) {
-            .note => |note| note,
-            .message => continue,
+    fn noteSpan(b: *const Builder, note: seq.Note, sr: tb_rows.StepRows) [2]i32 {
+        const reach = [2]i32{ b.rows.right(note.first, sr.first, sr.stroke), b.rows.right(note.last, sr.first, sr.stroke) };
+        const half = halves(b.texts.widest(note.text));
+        return switch (note.position) {
+            .right_of => .{ reach[0] + 2, reach[0] + half[0] + half[1] + 2 },
+            .left_of => .{ -@min(reach[0], 1) - half[0] - half[1] - 2, -@min(reach[0], 1) - 2 },
+            .over => if (note.first == note.last) .{ -half[0], half[1] } else .{ if (reach[0] > 0) reach[0] - 1 else -1, if (reach[1] > 0) reach[1] - 1 else 1 },
         };
-        if (note.first == note.last) continue;
-        const box = overBox(b, layout.x, note, sr.first, sr.stroke);
-        const short = b.widest(note.text) - (box.right - box.left + 1 - 4);
-        if (short <= 0) continue;
-        grew = true;
-        const k: i32 = @intCast(note.last - note.first);
-        var g = note.first + 1;
-        var i: i32 = 0;
-        while (g <= note.last) : ({
-            g += 1;
-            i += 1;
-        }) {
-            const add = @divFloor(short, k) + @intFromBool(i < @mod(short, k));
-            b.dem[g] = gapOf(layout, g) + add;
-            fixed[g] = @max(fixed[g], b.dem[g]);
-        }
-        lifelines(b, layout);
     }
-    return grew;
-}
 
-fn overBox(b: *const Builder, x: []const i32, note: seq.Note, r0: u32, r1: u32) NoteBox {
-    return .{ .left = x[note.first] + side(b, note.first, r0, r1, .left), .right = x[note.last] + side(b, note.last, r0, r1, .right) };
-}
+    fn spanNotes(b: *Builder) bool {
+        b.lifelines();
+        var grew = false;
+        for (b.s.steps, b.rows.steps) |step, sr| {
+            if (step != .note or step.note.first == step.note.last) continue;
+            const note = step.note;
+            const d = b.noteSpan(note, sr);
+            const short = b.texts.widest(note.text) - (b.out.x[note.last] + d[1] - b.out.x[note.first] - d[0] - 3);
+            if (short <= 0) continue;
+            grew = true;
+            const k: i32 = @intCast(note.last - note.first);
+            var i: i32 = 0;
+            while (i < k) : (i += 1) {
+                const g = note.first + 1 + @as(usize, @intCast(i));
+                b.dem[g] = b.gapOf(g) + @divFloor(short, k) + @intFromBool(i < @mod(short, k));
+                b.fixed[g] = @max(b.fixed[g], b.dem[g]);
+            }
+            b.lifelines();
+        }
+        return grew;
+    }
 
-fn side(b: *const Builder, p: usize, r0: u32, r1: u32, which: enum { left, right }) i32 {
-    if (b.rl(p, r0, r1) > 0) return b.rr(p, r0, r1) - 1;
-    return if (which == .left) -1 else 1;
-}
-
-fn lifelines(b: *const Builder, layout: *Layout) void {
-    layout.x[0] = b.dem[0];
-    for (1..b.n) |g| layout.x[g] = layout.x[g - 1] + b.dem[g];
-}
-
-fn placeColumns(b: *Builder, layout: *Layout, step_lo: []i32, step_hi: []i32, guard_end: [][]i32) void {
-    const s = b.s;
-    const x = layout.x;
-    for (s.steps, 0..) |step, ix| {
-        const sr = b.rows.steps[ix];
-        switch (step) {
-            .message => |msg| {
-                const w = b.widest(msg.label);
-                if (msg.from == msg.to) {
-                    const r = b.rr(msg.from, sr.first, sr.stroke + 1);
-                    layout.loop_col[ix] = x[msg.from] + r + 3;
-                    layout.label_col[ix] = x[msg.from] + r + 1 + b.m;
-                    step_lo[ix] = x[msg.from];
-                    step_hi[ix] = @max(layout.loop_col[ix], if (w > 0) layout.label_col[ix] + w - 1 else 0);
-                    continue;
-                }
-                const g = layout.label_gap[ix];
-                const r1 = sr.first + @max(sr.labels, 1) - 1;
-                layout.label_col[ix] = x[g - 1] + b.rr(g - 1, sr.first, r1) + 1 + b.m;
-                step_lo[ix] = x[@min(msg.from, msg.to)];
-                step_hi[ix] = x[@max(msg.from, msg.to)];
+    fn columns(b: *Builder) void {
+        const x = b.out.x;
+        for (b.s.steps, b.rows.steps, b.out.steps, b.out.label_col, b.out.label_gap) |step, sr, *span, *col, g| switch (step) {
+            .message => |msg| if (msg.from == msg.to) {
+                const w = b.texts.widest(msg.label);
+                col.* = x[msg.from] + b.rows.right(msg.from, sr.first, sr.stroke + 1) + 1 + b.m;
+                span.* = .{ .left = x[msg.from], .right = @max(col.* + 2 - b.m, if (w > 0) col.* + w - 1 else 0) };
+            } else {
+                col.* = x[g - 1] + b.rows.right(g - 1, sr.first, @max(sr.stroke - 1, sr.first)) + 1 + b.m;
+                span.* = .{ .left = x[@min(msg.from, msg.to)], .right = x[@max(msg.from, msg.to)] };
             },
             .note => |note| {
-                const bw = b.widest(note.text) + 4;
-                const a = note.first;
-                const box: NoteBox = switch (note.position) {
-                    .right_of => blk: {
-                        const left = x[a] + b.rr(a, sr.first, sr.stroke) + 2;
-                        break :blk .{ .left = left, .right = left + bw - 1 };
-                    },
-                    .left_of => blk: {
-                        const right = x[a] - b.rl(a, sr.first, sr.stroke) - 2;
-                        break :blk .{ .left = right - bw + 1, .right = right };
-                    },
-                    .over => blk: {
-                        if (a == note.last) {
-                            const left = x[a] - @divFloor(bw, 2);
-                            break :blk .{ .left = left, .right = left + bw - 1 };
-                        }
-                        break :blk overBox(b, x, note, sr.first, sr.stroke);
-                    },
-                };
-                layout.notes[ix] = box;
-                layout.label_col[ix] = box.left;
-                step_lo[ix] = box.left;
-                step_hi[ix] = box.right;
+                const d = b.noteSpan(note, sr);
+                span.* = .{ .left = x[note.first] + d[0], .right = x[note.last] + d[1] };
             },
-        }
+        };
+        for (b.s.frags, b.rows.frames, b.out.guard_col) |f, fr, cols| for (f.guards, fr.sides, cols) |guard, top, *col| {
+            if (guard) |g| col.* = x[f.lo] + b.rows.right(f.lo, top, top + b.texts.count(g) - 1) + 1 + b.m;
+        };
     }
-    for (s.frags, 0..) |f, fi| {
-        for (f.operands, 0..) |op, oi| {
-            guard_end[fi][oi] = std.math.minInt(i32);
-            const g = op.guard orelse continue;
-            const top = b.rows.frames[fi].sides[oi];
-            const col = x[f.lo] + b.rr(f.lo, top, top + b.texts.count(g) - 1) + 1 + b.m;
-            layout.guard_col[fi][oi] = col;
-            guard_end[fi][oi] = col + b.widest(g) - 1;
+
+    fn frames(b: *Builder) bool {
+        const s = b.s;
+        const x = b.out.x;
+        const out = b.out.frames;
+        for (s.frags, b.rows.frames, out, b.out.guard_col) |f, fr, *fc, cols| {
+            fc.* = .{ .left = x[f.lo] - @as(i32, @intCast(@tagName(f.kind).len + 4)), .right = x[f.hi] + 4 };
+            var p = f.lo;
+            while (p <= f.hi) : (p += 1) grow(fc, x[p] - b.rows.left(p, fr.sides[0], fr.bottom), x[p] + b.rows.right(p, fr.sides[0], fr.bottom));
+            for (f.guards, cols) |guard, col| {
+                if (guard) |g| fc.right = @max(fc.right, col + b.texts.widest(g) + 2);
+            }
+            for (b.rows.steps, b.out.steps) |sr, span| {
+                if (sr.first > fr.sides[0] and sr.first < fr.bottom) grow(fc, span.left, span.right);
+            }
         }
+        var i = s.frags.len;
+        while (i > 0) {
+            i -= 1;
+            const parent = s.frags[i].parent orelse continue;
+            out[parent].left = @min(out[parent].left, out[i].left - 1);
+            out[parent].right = @max(out[parent].right, out[i].right + 1);
+        }
+        for (s.frags, out) |f, *fc| {
+            const parent = f.parent orelse continue;
+            if (f.lo == s.frags[parent].lo) fc.left = out[parent].left + 1;
+            if (f.hi == s.frags[parent].hi) fc.right = out[parent].right - 1;
+        }
+        var widened = false;
+        for (s.frags, b.rows.frames, out) |f, fr, fc| {
+            const before = if (f.lo == 0) -2 else x[f.lo - 1] + b.rows.right(f.lo - 1, fr.sides[0], fr.bottom);
+            if (fc.left < before + 2) widened = b.widen(f.lo, before + 2 - fc.left);
+            if (f.hi + 1 == x.len) continue;
+            const after = x[f.hi + 1] - b.rows.left(f.hi + 1, fr.sides[0], fr.bottom);
+            if (fc.right > after - 2) widened = b.widen(f.hi + 1, fc.right - after + 2);
+        }
+        return widened;
     }
-}
 
-fn gapOf(layout: *const Layout, g: usize) i32 {
-    return if (g == 0) layout.x[0] else layout.x[g] - layout.x[g - 1];
-}
+    fn grow(fc: *Span, lo: i32, hi: i32) void {
+        fc.left = @min(fc.left, lo - 2);
+        fc.right = @max(fc.right, hi + 2);
+    }
 
-test {
-    _ = @import("tb_columns_test.zig");
-}
+    fn widen(b: *Builder, g: usize, by: i32) bool {
+        b.fixed[g] = @max(b.fixed[g], b.gapOf(g) + by);
+        return true;
+    }
+};
