@@ -144,7 +144,6 @@ test "the node-clearance run is read along the face's own axis" {
     const blocked = [_]sketch.NodePlacement{ place(0, src, null), place(1, n1, 1), place(2, n2, 1) };
     const got2 = try corridors.discipline(a, &pairs, &frames, &blocked);
     try testing.expectEqual(got2[0].to_coord, got2[1].to_coord);
-    // A west face measures its port offset down from the box top.
     try testing.expectEqual(@as(u32, @intCast(got2[0].to_coord - n1.y)), got2[0].to_off);
 }
 

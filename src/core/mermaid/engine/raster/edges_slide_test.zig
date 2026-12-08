@@ -46,9 +46,9 @@ test "a head does not slide when abutting, behind an occupied gap, before a corn
     const a = testing.allocator;
     const Row = struct { head_x: i32, gap_x: i32, corner: bool = false, occupied: bool = false };
     const rows = [_]Row{
-        .{ .head_x = 5, .gap_x = 6 }, // already abutting the wall
+        .{ .head_x = 5, .gap_x = 6 },
         .{ .head_x = 4, .gap_x = 5, .occupied = true },
-        .{ .head_x = 4, .gap_x = 5, .corner = true }, // the landing is refused, not attached
+        .{ .head_x = 4, .gap_x = 5, .corner = true },
         .{ .head_x = 3, .gap_x = 5 },
     };
     for (rows) |r| {

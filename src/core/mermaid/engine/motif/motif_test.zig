@@ -80,7 +80,6 @@ test "non-parallel shapes decompose to a partition with no parallel motif, and p
         .sub_clusters = &.{},
     }};
     const graphs = [_]sg.SemGraph{
-        // chain, hub fan-out, diamond (packing it would be visibly wrong)
         graphOf(&four, &.{ edge(0, 0, 1), edge(1, 1, 2), edge(2, 2, 3) }, &.{}),
         graphOf(&four, &.{ edge(0, 0, 1), edge(1, 0, 2), edge(2, 0, 3) }, &.{}),
         graphOf(&four, &.{ edge(0, 0, 1), edge(1, 0, 2), edge(2, 1, 3), edge(3, 2, 3) }, &.{}),

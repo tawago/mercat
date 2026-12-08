@@ -56,13 +56,11 @@ test "satisfyApproach grows a corner-fed len-2 final into a straight base approa
     try testing.expectEqual(@as(i32, 3), grown[3].y - grown[2].y);
     try testing.expectEqual(grown[2].x, grown[3].x);
 
-    // Accept-fallback: with no clear cell the polyline comes back untouched.
     const blocked_placements = [_]sketch.NodePlacement{ target, mkPlacement(2, .{ .x = 4, .y = 6, .w = 10, .h = 3 }) };
     var blocked = corner_fed;
     try testing.expectEqual((&blocked).ptr, (try rt.satisfyApproach(a, &blocked, &blocked_placements)).ptr);
     try testing.expectEqualSlices(sketch.Point, &corner_fed, &blocked);
 
-    // A formal (length-3) or turn-at-tip (length-1) final needs nothing.
     var formal = [_]sketch.Point{ .{ .x = 4, .y = 5 }, .{ .x = 4, .y = 7 }, .{ .x = 10, .y = 7 }, .{ .x = 10, .y = 10 } };
     try testing.expectEqual((&formal).ptr, (try rt.satisfyApproach(a, &formal, &placements)).ptr);
     var tip = [_]sketch.Point{ .{ .x = 4, .y = 8 }, .{ .x = 10, .y = 8 }, .{ .x = 10, .y = 9 } };

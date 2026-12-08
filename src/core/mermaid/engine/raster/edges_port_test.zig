@@ -114,9 +114,7 @@ test "a decorated arrival whose head faces the wall leaves it pristine; one poin
         .{ .border = .{ 1, 0 }, .border_mask = .{ .e = true, .w = true }, .from = .{ .x = 1, .y = 2 }, .to = .{ .x = 1, .y = 0 }, .head = .{ .cell = .{ .x = 1, .y = 1 }, .dir = .north } },
         .{ .border = .{ 2, 1 }, .border_mask = .{ .n = true, .s = true }, .from = .{ .x = 0, .y = 1 }, .to = .{ .x = 2, .y = 1 }, .head = .{ .cell = .{ .x = 1, .y = 1 }, .dir = .east } },
         .{ .border = .{ 0, 1 }, .border_mask = .{ .n = true, .s = true }, .from = .{ .x = 2, .y = 1 }, .to = .{ .x = 0, .y = 1 }, .head = .{ .cell = .{ .x = 1, .y = 1 }, .dir = .west } },
-        // A head adjacent to the wall but pointing ALONG the route still tees it.
         .{ .border = .{ 1, 0 }, .border_mask = .{ .e = true, .w = true }, .from = .{ .x = 1, .y = 2 }, .to = .{ .x = 1, .y = 0 }, .head = .{ .cell = .{ .x = 1, .y = 1 }, .dir = .west }, .tee = .{ .s = true } },
-        // A DETACHED head (not on the gap) still tees the wall across the gap.
         .{ .border = .{ 2, 1 }, .border_mask = .{ .n = true, .s = true }, .from = .{ .x = 0, .y = 1 }, .to = .{ .x = 1, .y = 1 }, .head = .{ .cell = .{ .x = 0, .y = 1 }, .dir = .east }, .tee = .{ .w = true } },
     };
     for (cases) |tc| {

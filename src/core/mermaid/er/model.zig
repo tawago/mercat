@@ -75,7 +75,6 @@ pub const ERDiagram = struct {
         return self.entities.getPtr(name);
     }
 
-    /// Register an entity by name, leaving an existing one untouched.
     pub fn ensureEntity(self: *ERDiagram, name: []const u8) !void {
         const result = try self.entities.getOrPut(name);
         if (!result.found_existing) {

@@ -18,7 +18,6 @@ fn graphOf(a: std.mem.Allocator, direction: sg.Direction, labels: []const []cons
     return .{ .direction = direction, .nodes = nodes, .edges = edges, .clusters = &.{}, .classes = &.{}, .arena = null };
 }
 
-/// Each node's molecule nodes, by node name, as the layout numbers them.
 fn moleculeOf(a: std.mem.Allocator, graph: sg.SemGraph) ![]u32 {
     const stamped = try sg.stampMolecules(a, graph);
     const stamps = try a.alloc([]const u32, graph.nodes.len);
@@ -33,8 +32,6 @@ fn moleculeOf(a: std.mem.Allocator, graph: sg.SemGraph) ![]u32 {
     return out;
 }
 
-/// The checker: no node, ink, slot or rail of one molecule nodes lies outside its rectangle,
-/// and two rectangles share no cell and stand at least one blank cell apart.
 fn expectApart(a: std.mem.Allocator, graph: sg.SemGraph, s: sketch.Sketch) !void {
     const mol = try moleculeOf(a, graph);
     var n: u32 = 0;

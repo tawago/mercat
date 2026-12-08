@@ -8,7 +8,6 @@ pub const ArrowBaseCounts = struct {
     violations: u32 = 0,
     lateral_arms: u32 = 0,
     crossed_base: u32 = 0,
-    /// Heads of edges that share ink whose base is not one straight cell of their own axis.
     bent_shared: u32 = 0,
     bent_edge: ?lattice.EdgeId = null,
 };
@@ -102,14 +101,14 @@ test "arrow base classification: clean, side-fed, corner-fed, space-fed, label; 
     const Row = struct { base: lattice.Cell, tip: lattice.Dir4, want: u32 };
     const label: lattice.Cell = .{ .occupant = .{ .label_char = 'x' }, .neighbours = .{} };
     const rows = [_]Row{
-        .{ .base = edgeCellE(0, .{ .n = true, .s = true }), .tip = .south, .want = 0 }, // clean │ feed
-        .{ .base = edgeCellE(0, .{ .e = true, .w = true }), .tip = .south, .want = 1 }, // class 1: side-fed ─
-        .{ .base = edgeCellE(0, .{ .n = true, .e = true, .w = true }), .tip = .south, .want = 1 }, // class 1b: ┴
-        .{ .base = edgeCellE(0, .{ .n = true, .e = true, .w = true, .s = true }), .tip = .south, .want = 0 }, // ┼ feeds
-        .{ .base = lattice.Cell.empty, .tip = .east, .want = 1 }, // class 2: blank base
-        .{ .base = label, .tip = .south, .want = 0 }, // class 3: label base exempt without an arm
-        .{ .base = edgeCellE(0, .{ .n = true, .s = true }), .tip = .north, .want = 0 }, // ▲ base is below
-        .{ .base = edgeCellE(0, .{ .e = true, .w = true }), .tip = .west, .want = 0 }, // ◀ base is right
+        .{ .base = edgeCellE(0, .{ .n = true, .s = true }), .tip = .south, .want = 0 },
+        .{ .base = edgeCellE(0, .{ .e = true, .w = true }), .tip = .south, .want = 1 },
+        .{ .base = edgeCellE(0, .{ .n = true, .e = true, .w = true }), .tip = .south, .want = 1 },
+        .{ .base = edgeCellE(0, .{ .n = true, .e = true, .w = true, .s = true }), .tip = .south, .want = 0 },
+        .{ .base = lattice.Cell.empty, .tip = .east, .want = 1 },
+        .{ .base = label, .tip = .south, .want = 0 },
+        .{ .base = edgeCellE(0, .{ .n = true, .s = true }), .tip = .north, .want = 0 },
+        .{ .base = edgeCellE(0, .{ .e = true, .w = true }), .tip = .west, .want = 0 },
     };
     for (rows) |r| {
         var buf: [9]lattice.Cell = undefined;

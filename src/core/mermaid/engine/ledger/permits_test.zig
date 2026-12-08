@@ -91,17 +91,14 @@ test "discovery groups fans by shared end, keeps parallel pairs, and leaves chai
     const rows = [_]Row{
         .{ .edges = &.{}, .memberships = 0 },
         .{ .edges = &.{edge(7, 0, 1)}, .memberships = 1, .independent = &.{7} },
-        // Members come back in canonical order, not input order.
         .{ .edges = &.{ edge(8, 0, 2), edge(4, 0, 1) }, .groups = &.{.{ .dir = .out, .pivot = 0, .members = &.{ 4, 8 } }} },
         .{ .edges = &.{ edge(9, 2, 4), edge(3, 1, 4) }, .groups = &.{.{ .dir = .in, .pivot = 4, .members = &.{ 3, 9 } }} },
         .{ .edges = &.{ edge(11, 0, 4), edge(12, 0, 1), edge(13, 2, 4) }, .groups = null, .dual = 11 },
         .{ .edges = &.{ edge(0, 0, 1), edge(1, 1, 2), edge(2, 2, 3) }, .memberships = 3 },
-        // A parallel pair is grouped at both ends, not deduped.
         .{ .edges = &.{ edge(2, 0, 1), edge(7, 0, 1) }, .groups = &.{
             .{ .dir = .out, .pivot = 0, .members = &.{ 2, 7 } },
             .{ .dir = .in, .pivot = 1, .members = &.{ 2, 7 } },
         } },
-        // The self-loop leaves the fan-in before the size check, so no one-member group forms.
         .{ .edges = &.{ edge(0, 0, 4), edge(1, 4, 4) }, .memberships = 2, .independent = &.{ 0, 1 } },
     };
     for (rows) |row| {
@@ -149,7 +146,6 @@ test "V-D-EDGE-ID-02: clustered graph returns empty plan and the skip marker" {
     const a = arena.allocator();
     const members = [_]sg.NodeId{ 1, 2 };
     const fan_edges = [_]sg.Edge{ edge(0, 0, 1), edge(1, 0, 2) };
-    // An empty cluster, then a real fan whose leaves sit in the cluster.
     const cases = [_]struct { members: []const sg.NodeId, edges: []const sg.Edge }{
         .{ .members = &.{}, .edges = &.{} },
         .{ .members = &members, .edges = &fan_edges },

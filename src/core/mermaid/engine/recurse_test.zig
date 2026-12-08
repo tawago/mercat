@@ -164,7 +164,6 @@ test "nested cluster: an inner leaf keeps LR only where it fits after every leve
     var clusters_buf: [2]sem_graph.Cluster = undefined;
     const graph = nestedTwoLevelGraph(&nodes_buf, &edges_buf, &members_buf, &sub_buf, &clusters_buf);
 
-    // Whenever the inner leaf keeps LR, the per-level frame overhead was charged: the result fits.
     for ([_]u8{ 0, 1 }) |scale| {
         var mw: u32 = 70;
         while (mw <= 100) : (mw += 2) {
@@ -392,7 +391,6 @@ test "stitched clusters share one edge-id space, siblings and two levels deep" {
         }
     }
 
-    // Uniqueness also survives two stitch levels.
     var n_nodes: [5]sem_graph.Node = undefined;
     var n_edges: [4]sem_graph.Edge = undefined;
     var n_members: [4]sem_graph.NodeId = undefined;
@@ -672,7 +670,6 @@ test "two bridges into one port are one selected bundle at the target end and de
     try std.testing.expectEqual(@as(usize, 2), arrivals);
     try std.testing.expectEqual(@as(usize, 2), s.sharing.realized.selected_bundles[bundle.?].members.len);
 
-    // Under the default scope the shared arrival port names a port-share bundle.
     const sd = try recurse.layoutPieces(a, graph, .{ .max_width = 120 });
 
     const cd = placementNamed(sd, "C") orelse return error.TargetNotPlaced;

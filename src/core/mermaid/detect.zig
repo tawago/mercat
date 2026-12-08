@@ -1,6 +1,3 @@
-//! Which diagram a source names, from one keyword table: the kind for rendering, and the
-//! stricter test that decides whether piped input is a bare diagram rather than markdown.
-
 const std = @import("std");
 const text = @import("text");
 
@@ -12,8 +9,6 @@ pub const Kind = enum {
     er,
     unsupported,
 
-    /// The kind named by the first line that is neither blank nor a `%%` comment; the keyword
-    /// is a prefix match.
     pub fn fromSource(src: []const u8) Kind {
         return if (head(src)) |h| h.kind else .unsupported;
     }
@@ -43,8 +38,6 @@ fn head(src: []const u8) ?Head {
     return null;
 }
 
-/// Whether piped input is a bare diagram: the keyword sits at column 0 as a whole word (an
-/// optional `-v2` suffix allowed), a flowchart names a direction, and no mermaid fence appears.
 pub fn looksLikeBareMermaid(src: []const u8) bool {
     const h = head(src) orelse return false;
     if (h.indented) return false;
@@ -65,7 +58,6 @@ fn endsWord(rest: []const u8) bool {
     return rest.len == 0 or std.mem.indexOfScalar(u8, " \t;:", rest[0]) != null;
 }
 
-/// Right-trimmed, leading whitespace kept. Lines end at `\n`, `\r` or `\r\n`.
 fn firstLine(src: []const u8) ?[]const u8 {
     var lines = std.mem.tokenizeAny(u8, src, "\r\n");
     while (lines.next()) |raw| {
@@ -77,7 +69,6 @@ fn firstLine(src: []const u8) ?[]const u8 {
     return null;
 }
 
-/// A line opening with a fence (3+ of ` or ~, in any mix) whose info string starts with `mermaid`.
 fn hasMermaidFence(src: []const u8) bool {
     var lines = std.mem.tokenizeAny(u8, src, "\r\n");
     while (lines.next()) |raw| {

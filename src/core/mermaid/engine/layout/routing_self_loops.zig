@@ -58,11 +58,8 @@ fn mirrorPort(dir: sg.Direction, port: sketch.Port) sketch.Port {
 const LIFT_REACH: i32 = 4;
 const OVERSHOOT_REACH: i32 = OFF_H + 2;
 
-/// How much further than its usual reach a loop may grow, across and up.
 pub const Growth = struct { across: i32 = 0, up: i32 = 0 };
 
-/// What a loop must grow by so each end label's slot fits on its end run: a horizontal end run
-/// holds its stretch and a vertical one turns past the clearing, the far leg clear of the text.
 pub fn growthFor(slots: []const sketch.Slot, edge: sg.EdgeId, node_p: sketch.NodePlacement) Growth {
     var g: Growth = .{};
     for (slots) |s| {
@@ -76,7 +73,6 @@ pub fn growthFor(slots: []const sketch.Slot, edge: sg.EdgeId, node_p: sketch.Nod
     return g;
 }
 
-/// True when a loop rises above the top row and reaches the last column the width allows.
 pub fn cutByWidth(polyline: []const sketch.Point, top: i32, max_width: u32) bool {
     var above = false;
     var cut = false;
@@ -87,7 +83,6 @@ pub fn cutByWidth(polyline: []const sketch.Point, top: i32, max_width: u32) bool
     return above and cut;
 }
 
-/// True when another box stands inside the span a loop encloses.
 pub fn passesRound(polyline: []const sketch.Point, placements: []const sketch.NodePlacement, node: sg.NodeId) bool {
     if (polyline.len == 0) return false;
     var lo = polyline[0];
@@ -105,7 +100,6 @@ pub fn grows(g: Growth) bool {
     return g.across != 0 or g.up != 0;
 }
 
-/// True when a loop rises above the top row and reaches past the last column the width allows.
 pub fn pastWidth(polyline: []const sketch.Point, top: i32, max_width: u32) bool {
     return cutByWidth(polyline, top, max_width + 1);
 }

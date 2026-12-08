@@ -246,9 +246,6 @@ fn selectedGroup(bundles: pb.RealizedBundles, edge: pb.EdgeId, endpoint: pb.Endp
     return null;
 }
 
-/// Ports on one face spaced so an end label's slot and its clearing at this class fit before the
-/// next line.
-/// Left as they are when the face is too short.
 fn spread(graph: sg.SemGraph, node: pb.NodeId, side: sk.Dir4, side_len: u32, items: []const ports.Assignment) void {
     if (items.len < 2 or items.len > 16) return;
     const out: []ports.Assignment = @constCast(items);
@@ -269,7 +266,6 @@ fn spread(graph: sg.SemGraph, node: pb.NodeId, side: sk.Dir4, side_len: u32, ite
     }
 }
 
-/// Whether some line at this face carries an end label at this node.
 fn labelledFace(graph: sg.SemGraph, node: pb.NodeId, side: sk.Dir4, items: []const ports.Assignment) bool {
     for (items) |x| if (room(graph, node, side, x.attachment.edge) > 2) return true;
     return false;
@@ -281,8 +277,6 @@ fn room(graph: sg.SemGraph, node: pb.NodeId, side: sk.Dir4, edge_id: ?pb.EdgeId)
     return slots.faceRoom(@intCast(prim.displayWidth(el.text)), side == .north or side == .south);
 }
 
-/// A face whose lines carry end labels at its class grows until `spread` can
-/// space them: every gap but the smallest at full room, and a cell clear at each corner.
 pub fn applyEndLabelDemand(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []NodeGeom, derived: []const ports.DerivedAttachment) void {
     const swap = graph.direction == .LR or graph.direction == .RL;
     for (lg.nodes, 0..) |node, i| switch (node) {

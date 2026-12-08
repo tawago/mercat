@@ -28,7 +28,6 @@ test "V-D-IR-07: a clustered graph's bundles ride piece plans; the root plan sta
     const bridge_row = laid_out.sketch.sharing.realized.memberships[1];
     try std.testing.expect(bridge_row.source == null and bridge_row.target == null);
 
-    // A flat graph's root plan is not skipped and holds its one fan group.
     const flat = try select.resolvePermits(a, try parse(a, "flowchart TD\nA --> B\nA --> C\n"));
     try std.testing.expectEqual(ledger.BundlePolicy.joined, flat.plan.policy);
     try std.testing.expect(!flat.report.bundle_permits_skipped_clustered);
@@ -53,7 +52,6 @@ test "cluster unification: a subgraph-internal fan-in realizes a rail and ships 
     try std.testing.expectEqual(@as(usize, 1), laid_out.sketch.sharing.realized.selected_bundles.len);
     try std.testing.expectEqual(@as(usize, 2), laid_out.sketch.sharing.realized.selected_bundles[0].members.len);
 
-    // The shipped frame draws both members into one rail tee (└──┬──┘ alone on its row) and one head into C.
     const rendered = try entry.render(std.testing.allocator, "flowchart TD\nsubgraph S\n  A --> C\n  B --> C\nend\n", .{ .max_width = 80 });
     defer std.testing.allocator.free(rendered.output);
     try std.testing.expect(!rendered.is_fallback);

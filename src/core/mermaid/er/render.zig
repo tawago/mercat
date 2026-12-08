@@ -60,8 +60,6 @@ const Painter = struct {
     }
 };
 
-/// Size the entity boxes and set them in one row, in declaration order; the canvas is tall
-/// enough for two rows of crossing line per relation.
 fn place(diagram: *ERDiagram) Size {
     var current_x: i32 = 1;
 

@@ -102,34 +102,22 @@ fn head(dir: lattice.Dir4) lattice.Cell {
 
 test "reconcileNeighbours clears arms into nothing and keeps arms into real connections" {
     try runCases(&.{
-        // ┼ with an empty east neighbour reconciles to ┤.
         .{ .w = 3, .h = 3, .puts = &.{ .{ .x = 1, .y = 1, .cell = edgeCell(all4) }, .{ .x = 1, .y = 0, .cell = edgeCell(.{ .s = true }) }, .{ .x = 1, .y = 2, .cell = edgeCell(.{ .n = true }) }, .{ .x = 0, .y = 1, .cell = edgeCell(.{ .e = true }) } }, .want = 0b1101 },
-        // ┼ with all four neighbours occupied stays ┼.
         .{ .w = 3, .h = 3, .puts = &.{ .{ .x = 1, .y = 1, .cell = edgeCell(all4) }, .{ .x = 1, .y = 0, .cell = edgeCell(.{ .s = true }) }, .{ .x = 1, .y = 2, .cell = edgeCell(.{ .n = true }) }, .{ .x = 0, .y = 1, .cell = edgeCell(.{ .e = true }) }, .{ .x = 2, .y = 1, .cell = edgeCell(.{ .w = true }) } }, .want = 0b1111 },
-        // Node border, arrowhead and cluster border neighbours keep the bit; the empty south clears.
         .{ .w = 3, .h = 3, .puts = &.{ .{ .x = 1, .y = 1, .cell = edgeCell(all4) }, .{ .x = 1, .y = 0, .cell = nodeBorder(.{}) }, .{ .x = 2, .y = 1, .cell = head(.west) }, .{ .x = 0, .y = 1, .cell = frame(.edge_e, .{}) } }, .want = 0b1011 },
-        // Non-junction occupants are left untouched.
         .{ .w = 3, .h = 3, .puts = &.{.{ .x = 1, .y = 1, .cell = .{ .occupant = .{ .arrowhead = .{ .dir = .east, .edge = 0 } }, .neighbours = all4 } }}, .want = 0b1111 },
-        // A trailing ┬ on a rail past the last child loses its into-empty arms.
         .{ .w = 4, .h = 3, .puts = &.{ .{ .x = 2, .y = 1, .cell = edgeCell(.{ .e = true, .w = true }) }, .{ .x = 3, .y = 1, .cell = edgeCell(.{ .e = true, .s = true, .w = true }) } }, .at = .{ 3, 1 }, .want = 0b1000 },
-        // A label neighbour keeps the bit (so reconcile must run before labels are painted).
         .{ .w = 3, .h = 3, .puts = &.{ .{ .x = 1, .y = 1, .cell = edgeCell(.{ .s = true }) }, .{ .x = 1, .y = 2, .cell = .{ .occupant = .{ .label_char = 'x' }, .neighbours = .{} } } }, .want = 0b0100 },
-        // A genuinely empty cell 2 steps out still clears (no reprieve).
         .{ .w = 3, .h = 4, .puts = &.{.{ .x = 1, .y = 1, .cell = edgeCell(.{ .s = true }) }}, .want = 0 },
     });
 }
 
 test "reconcileNeighbours reprieves a 1-cell port gap only before a reciprocating border, a head, or a frame bridge" {
     try runCases(&.{
-        // Duplicate-point reprieve: a reciprocating node border.
         .{ .w = 3, .h = 4, .puts = &.{ .{ .x = 1, .y = 1, .cell = edgeCell(.{ .s = true }) }, .{ .x = 1, .y = 3, .cell = nodeBorder(.{ .n = true }) } }, .want = 0b0100 },
-        // Terminal reprieve: an arrowhead.
         .{ .w = 3, .h = 4, .puts = &.{ .{ .x = 1, .y = 1, .cell = edgeCell(.{ .s = true }) }, .{ .x = 1, .y = 3, .cell = head(.south) } }, .want = 0b0100 },
-        // Denied for a perpendicular horizontal node border (fan-in rail ┼→┴).
         .{ .w = 3, .h = 4, .puts = &.{ .{ .x = 1, .y = 1, .cell = edgeCell(all4) }, .{ .x = 1, .y = 0, .cell = edgeCell(.{ .s = true }) }, .{ .x = 2, .y = 1, .cell = edgeCell(.{ .w = true }) }, .{ .x = 0, .y = 1, .cell = edgeCell(.{ .e = true }) }, .{ .x = 1, .y = 3, .cell = nodeBorder(.{ .e = true, .w = true }) } }, .want = 0b1011 },
-        // Denied for a perpendicular vertical cluster wall (fan rail ┼→├).
         .{ .w = 5, .h = 3, .puts = &.{ .{ .x = 3, .y = 1, .cell = edgeCell(all4) }, .{ .x = 3, .y = 0, .cell = edgeCell(.{ .s = true }) }, .{ .x = 4, .y = 1, .cell = edgeCell(.{ .w = true }) }, .{ .x = 3, .y = 2, .cell = edgeCell(.{ .n = true }) }, .{ .x = 1, .y = 1, .cell = frame(.edge_w, .{ .n = true, .s = true }) } }, .at = .{ 3, 1 }, .want = 0b0111 },
-        // A frame-bridge approach arm facing a non-reciprocating cluster border is kept, and the border stays ─.
         .{ .w = 3, .h = 3, .puts = &frame_bridge, .at = .{ 1, 0 }, .want = 0b0100 },
         .{ .w = 3, .h = 3, .puts = &frame_bridge, .want = 0b1010 },
     });

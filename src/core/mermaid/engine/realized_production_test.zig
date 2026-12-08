@@ -143,7 +143,6 @@ test "V-D-PORT-16: incomplete 2x2 arrival re-merges the pure fan-in, overlap con
     }
     try expectNoFusedEdgeJunction(a, winner.cand.sketch);
 
-    // The same mixing with the fan-out member declared first realizes one rail too.
     const other = try parse(a, "flowchart TD\n  S --> X\n  S --> A\n  B --> X\n");
     const other_plan = (try permits.build(a, other, .joined)).plan;
     const other_winner = try select.choose(a, other, &other_plan, 94, .bridge);
@@ -151,7 +150,6 @@ test "V-D-PORT-16: incomplete 2x2 arrival re-merges the pure fan-in, overlap con
     try expectNoFusedEdgeJunction(a, other_winner.cand.sketch);
 }
 
-/// No forward or back-edge cell carries more than two arms: no fused edge junction.
 fn expectNoFusedEdgeJunction(a: std.mem.Allocator, s: anytype) !void {
     const rendered = try raster.rasterize(a, s, .bridge);
     for (rendered.lattice.cells) |cell| switch (cell.occupant) {
@@ -276,7 +274,6 @@ test "a complete all-to-all draws one rail per shared endpoint, and the fused ru
 
     const directed = try renderPlain(a, "flowchart TD\n  A --> X\n  A --> Y\n  B --> X\n  B --> Y\n", 70);
     try std.testing.expectEqual(@as(usize, 2), directed.bundles.selected_bundles.len);
-    // Edges 0..3 are A->X, A->Y, B->X, B->Y: each rail is a star sharing one endpoint, never a union.
     const ends = [4][2]u8{ .{ 'A', 'X' }, .{ 'A', 'Y' }, .{ 'B', 'X' }, .{ 'B', 'Y' } };
     for (directed.bundles.selected_bundles) |sj| {
         try std.testing.expectEqual(@as(usize, 2), sj.members.len);

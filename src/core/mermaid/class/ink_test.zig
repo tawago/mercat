@@ -17,8 +17,6 @@ fn end(a: sem_graph.ArrowEnd) check.End {
     };
 }
 
-/// Draws `source` in `direction` at `width` and checks the chosen layout's ink: no decoration's base is
-/// crossed or fed from the side, no stroke is lost under a box, and an unclipped grid reads back as declared.
 fn expectHonestInk(source: []const u8, direction: sem_graph.Direction, width: u32) !void {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();

@@ -3,8 +3,6 @@ const sketch = @import("../sketch.zig");
 
 const Point = sketch.Point;
 
-/// One drawn end of an edge whose ends read on the end side: its end run from the port, and the
-/// cells along it, counted from the port, where a text beside it reads as that end's label.
 pub const End = struct {
     port: Point,
     step: Point,
@@ -12,7 +10,6 @@ pub const End = struct {
     last_host: i32,
 };
 
-/// Every drawn end of every edge the Sketch gives an end side, on its routes and on its rails.
 pub fn ends(a: std.mem.Allocator, s: sketch.Sketch) error{OutOfMemory}![]const End {
     if (s.end_side.len == 0) return &.{};
     var out: std.ArrayListUnmanaged(End) = .empty;
@@ -39,7 +36,6 @@ fn sided(s: sketch.Sketch, origin: sketch.EdgeId) bool {
     return origin < s.end_side.len and s.end_side[origin];
 }
 
-/// The far point of the straight run that begins a polyline, from its last point with `reverse`.
 fn runEnd(points: []const Point, reverse: bool) Point {
     const n = points.len;
     const at = if (reverse) points[n - 1] else points[0];
@@ -69,9 +65,6 @@ fn add(a: std.mem.Allocator, out: *std.ArrayListUnmanaged(End), s: sketch.Sketch
     });
 }
 
-/// Whether a text on `row` from `lx` across `cc` cells reads as the label of one of `all`: right
-/// of a vertical end run or below a horizontal one, beside its host cells, or under a horizontal
-/// tip with its first cell there at a left face and its last at a right face.
 pub fn reads(all: []const End, lx: i32, row: i32, cc: i32) bool {
     for (all) |e| {
         if (e.step.x == 0) {

@@ -1,5 +1,3 @@
-//! Flowchart tokens over the byte scanner: keywords, directions and link operators.
-
 const std = @import("std");
 const sg = @import("../../engine/sem_graph.zig");
 const scanner = @import("scanner.zig");
@@ -29,7 +27,6 @@ pub const Kind = enum {
     other,
 };
 
-/// A link operator as read: its stroke, both ends and an inline label (`-- text -->`).
 pub const Link = struct {
     kind: sg.EdgeKind,
     from: sg.ArrowEnd,
@@ -40,7 +37,6 @@ pub const Link = struct {
 pub const Token = struct {
     kind: Kind,
     text: []const u8,
-    /// The bracket byte of an `open` or `close` token.
     bracket: u8 = 0,
     link: ?Link = null,
 };
@@ -78,7 +74,6 @@ fn keyword(text: []const u8) Kind {
     return .id;
 }
 
-/// The direction a `dir` token names; `TB` is `TD`.
 pub fn direction(text: []const u8) sg.Direction {
     if (std.mem.eql(u8, text, "BT")) return .BT;
     if (std.mem.eql(u8, text, "LR")) return .LR;
@@ -86,8 +81,6 @@ pub fn direction(text: []const u8) sg.Direction {
     return .TD;
 }
 
-/// A link operator: `-->`, `-.->`, `==>`, `~~~`, optional `<`/`o`/`x` ends, or an inline label
-/// `-- text -->`. On failure the scanner is left where it was.
 fn readLink(sc: *Scanner) ?Token {
     const start = sc.pos;
     const first = sc.at(0);
@@ -149,7 +142,6 @@ fn run(sc: *Scanner, chars: []const u8) usize {
     return sc.pos - start;
 }
 
-/// Consumes the arrow end after a connector run: `>` always, `o` and `x` only when the run is complete.
 fn tail(sc: *Scanner, complete: bool) bool {
     const c = sc.at(0);
     if (c == '>' or ((c == 'o' or c == 'x') and complete)) {

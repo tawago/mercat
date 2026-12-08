@@ -1,5 +1,3 @@
-//! The mermaid API: one call renders any diagram source mercat draws.
-
 const std = @import("std");
 const detect = @import("detect.zig");
 const flowchart = @import("flowchart/entry.zig");
@@ -17,10 +15,7 @@ pub const Options = struct {
 };
 
 pub const Result = union(enum) {
-    /// The drawing and its colour ranges, both allocated with the caller's allocator.
     drawn: struct { text: []const u8, runs: []const ColourRun = &.{} },
-    /// Nothing drawn: the caller shows the source, under a `<PARSE ERROR: banner>` line when a
-    /// banner is set (only flowchart failures carry one).
     not_drawn: struct { banner: ?[]const u8 = null },
 };
 

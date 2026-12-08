@@ -19,8 +19,6 @@ fn end(a: sem_graph.ArrowEnd) check.End {
     };
 }
 
-/// Draws `source` at `width`, checks the grid against `want`, reads it back as faithful, and
-/// checks that no port of the chosen layout sits on a separator row.
 fn expectDrawn(source: []const u8, width: u32, want: []const u8) !void {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -327,7 +325,6 @@ test "a feature wider than the width is clipped and reported, never broken" {
     , 30);
 }
 
-/// The render at `width` reports that it cut the drawing.
 fn expectClipped(source: []const u8, width: u32) !void {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -433,7 +430,6 @@ test "an empty class diagram is not drawn" {
     try std.testing.expect(result.fallback_reason == null);
 }
 
-/// The layout chosen at `width` runs in `direction` and is drawn whole, uncut.
 fn expectChosen(source: []const u8, width: u32, direction: sem_graph.Direction) !void {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();

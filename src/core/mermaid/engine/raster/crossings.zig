@@ -16,7 +16,6 @@ pub fn bundleCellAt(x: u32, y: u32) bundle_mod.BundleCell {
 pub const CrossingCounts = struct {
     foreign_junction_violation: u32 = 0,
     arrowhead_transit_violation: u32 = 0,
-    /// Two edges of one bundle crossing straight through each other.
     member_crossing: u32 = 0,
     crossing_edge: ?EdgeId = null,
 };

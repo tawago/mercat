@@ -41,17 +41,11 @@ pub const Node = struct {
     outline: ?prim.Rgb = null,
     compartment_starts: []const u32 = &.{},
     head_breaks: HeadBreaks = .anywhere,
-    /// Its place in the order the source first names the nodes; the node list may keep another.
     named: u32 = 0,
-    /// The molecule nodes of the whole Graph it is in, stamped once at the top; a node cut into a
-    /// part keeps it.
     graph_molecule: u32 = 0,
-    /// Its molecule nodes in its part, numbered in the order the source names them. The cut sets
-    /// it from the stamps, never from the cut Graph's edges.
     molecule: u32 = 0,
 };
 
-/// Where the head lines (all lines, without compartments) may break to fit a width.
 pub const HeadBreaks = enum { anywhere, at_spaces };
 
 pub const Edge = struct {
@@ -63,14 +57,10 @@ pub const Edge = struct {
     arrow_to: ArrowEnd,
     label: ?[]const u8,
     stands_for: StandsFor = .arrow_free,
-    /// The declared edges a pre-stitching edge stands for; empty for every other edge.
     stands_for_edges: []const EdgeId = &.{},
     origin: EdgeId = SENTINEL,
-    /// Edges share ink only with edges of the same key; null never shares.
     share_key: ?u8 = 0,
-    /// The fusion licence is closed to this edge's sharing group.
     fusion_closed: bool = false,
-    /// The node that goes on the earlier layer; null for the source.
     earlier: ?NodeId = null,
 
     pub fn declaredId(self: Edge) EdgeId {
@@ -81,7 +71,6 @@ pub const Edge = struct {
         return self.stands_for_edges.len != 0;
     }
 
-    /// The declared edge this edge answers as: itself, or the one edge it stands for; null when it stands for several.
     pub fn answersAs(self: Edge) ?EdgeId {
         return switch (self.stands_for_edges.len) {
             0 => self.declaredId(),
@@ -90,7 +79,6 @@ pub const Edge = struct {
         };
     }
 
-    /// The end labels of the edge it answers as, at the ends this edge holds.
     pub fn endLabelsOf(self: Edge, end_labels: []const prim.EndLabels) prim.EndLabels {
         const id = self.answersAs() orelse return .{ null, null };
         if (id >= end_labels.len) return .{ null, null };
@@ -161,24 +149,14 @@ pub const SemGraph = struct {
     edges: []const Edge,
     clusters: []const Cluster,
     classes: []const ClassDef,
-    /// Indexed by declared edge id; empty when no edge is coloured.
     edge_colours: []const ?prim.Rgb = &.{},
-    /// Indexed by declared edge id; empty when no edge has end labels.
     end_labels: []const prim.EndLabels = &.{},
-    /// Indexed by declared edge id: the edge's ends read on the end side, right of a vertical end
-    /// run and below a horizontal one, so no other text stands where it reads as one of them.
-    /// Empty when no edge's ends do.
     end_side: []const bool = &.{},
     skipped_lines: u32 = 0,
-    /// Two edges' ink may run together where their routes meet, outside a rail the plan records.
     sharing_by_place: bool = true,
-    /// The decoration at a shared tree's convergent node keeps one plain rail cell as its base.
     plain_base: bool = false,
-    /// A decorated member of a rail keeps one plain cell between its decoration and the rail.
     plain_member_base: bool = false,
-    /// The members of one realized bundle turn onto their rail on one line.
     one_rail_line: bool = false,
-    /// Two divergent nodes related by an edge the closure licence does not judge share no rail.
     related_divergent_apart: bool = false,
     degradation: prim.Degradation = .{},
     arena: ?*std.heap.ArenaAllocator,
@@ -206,9 +184,6 @@ pub const SemGraph = struct {
     }
 };
 
-/// The Graph with each node stamped with the molecule nodes of the whole Graph it is in. An edge
-/// connects its two nodes, read without direction, whatever its kind; an edge from a node to
-/// itself connects nothing.
 pub fn stampMolecules(arena: std.mem.Allocator, graph: SemGraph) error{OutOfMemory}!SemGraph {
     var span: usize = 0;
     for (graph.nodes) |n| span = @max(span, @as(usize, n.id) + 1);
@@ -231,10 +206,6 @@ pub fn stampMolecules(arena: std.mem.Allocator, graph: SemGraph) error{OutOfMemo
     return out;
 }
 
-/// A part's molecule nodes, one number for each of its nodes. `stamps[i]` are the whole Graph's
-/// molecule nodes node `i` stands for: its own, or for a pre-cluster those of every node its
-/// cluster holds. Two nodes sharing a stamp are in one molecule nodes, and so through any node of
-/// the part. They are numbered in the order the source names them (`named`), ties in list order.
 pub fn partMolecules(arena: std.mem.Allocator, stamps: []const []const u32, named: []const u32) error{OutOfMemory}![]u32 {
     const n = stamps.len;
     var span: usize = 0;
@@ -274,7 +245,6 @@ fn root(parent: []u32, x: u32) u32 {
     return r;
 }
 
-/// The smaller index stays the root, so a root is the first node of its molecule nodes.
 fn unite(parent: []u32, a: u32, b: u32) void {
     const ra = root(parent, a);
     const rb = root(parent, b);

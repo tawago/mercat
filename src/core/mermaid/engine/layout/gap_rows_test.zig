@@ -50,9 +50,7 @@ test "pack row precedence: arrivals sit nearer the target, stems wait for foreig
     const At = struct { lo: i32, row: i32 };
     const Row = struct { claims: []const Claim, rows: []const At = &.{}, rows_used: ?u32 = null, extra: ?u32 = null };
     const rows = [_]Row{
-        // An arrival rail stacks nearer the target than the departure rail it conflicts with.
         .{ .claims = &.{ claim(0, 0, 20, .fan_out), claim(0, 5, 25, .fan_in) }, .rows = &.{ .{ .lo = 5, .row = 0 }, .{ .lo = 0, .row = 1 } }, .extra = 2 },
-        // A rail whose stem column is a foreign tap's column sits where that tap ends before the junction.
         .{ .claims = &.{
             .{ .gap = 0, .lo = 0, .hi = 10, .kind = .fan_in, .stems = &.{10}, .taps = &.{ 0, 10 } },
             .{ .gap = 0, .lo = 10, .hi = 30, .kind = .fan_in, .stems = &.{30}, .taps = &.{ 10, 30 } },
@@ -61,17 +59,14 @@ test "pack row precedence: arrivals sit nearer the target, stems wait for foreig
             .{ .gap = 0, .lo = 0, .hi = 10, .kind = .fan_out, .stems = &.{10}, .taps = &.{ 0, 10 } },
             .{ .gap = 0, .lo = 10, .hi = 30, .kind = .fan_out, .stems = &.{30}, .taps = &.{ 10, 30 } },
         }, .rows = &.{ .{ .lo = 0, .row = 1 }, .{ .lo = 10, .row = 0 } } },
-        // A precedence cycle falls back to left-endpoint order.
         .{ .claims = &.{
             .{ .gap = 0, .lo = 0, .hi = 20, .kind = .fan_in, .stems = &.{0}, .taps = &.{ 0, 20 } },
             .{ .gap = 0, .lo = 0, .hi = 20, .kind = .fan_in, .stems = &.{20}, .taps = &.{ 0, 20 } },
         }, .rows_used = 2 },
-        // A run arriving down a column another run departs from sits nearer the target.
         .{ .claims = &.{
             .{ .gap = 0, .lo = 30, .hi = 59, .kind = .corridor_entry, .end = .entry, .stems = &.{51}, .taps = &.{59} },
             .{ .gap = 0, .lo = 51, .hi = 71, .kind = .fan_out, .stems = &.{71}, .taps = &.{51} },
         }, .rows = &.{ .{ .lo = 51, .row = 0 }, .{ .lo = 30, .row = 1 } } },
-        // A fan-OUT run whose span holds another fan-OUT's taps sits nearer the source.
         .{ .claims = &.{
             .{ .gap = 0, .lo = 8, .hi = 46, .kind = .fan_out, .stems = &.{46}, .taps = &.{8} },
             .{ .gap = 0, .lo = 28, .hi = 70, .kind = .fan_out, .stems = &.{ 50, 50 }, .taps = &.{ 28, 70 } },
@@ -378,7 +373,6 @@ test "a labeled fan claims its rail row and one label band however many members 
     const geom = [_]Geom{ .{ .x = 10, .w = 3 }, .{ .x = 0, .w = 3 }, .{ .x = 10, .w = 3 }, .{ .x = 20, .w = 3 } };
     const graph = try flt.mkGraph(aa, &edges);
     const bases = [_]u32{2};
-    // No labels, one labeled member, then all three labeled.
     for ([_][3]u32{ .{ 0, 0, 0 }, .{ 3, 0, 0 }, .{ 3, 3, 3 } }) |widths| {
         var peers = [_]fan.FanEdge{
             .{ .edge_id = 0, .peer_idx = 1, .role = .leftmost, .label_width = widths[0] },

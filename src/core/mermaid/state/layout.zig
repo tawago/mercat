@@ -34,9 +34,6 @@ pub const StateLayout = struct {
         self.assignCoordinates();
     }
 
-    /// Layer 0 holds the top-level start states, each other state sits one layer below the
-    /// first state that reaches it, states nothing reaches sit in layer 1, and a top-level end
-    /// state sits below the deepest state that leads to it.
     fn assignLayers(self: *StateLayout) !void {
         try self.spreadFromStarts();
         self.placeUnreached();
@@ -182,8 +179,6 @@ pub const StateLayout = struct {
         return width;
     }
 
-    /// Extra rows under a layer for the parallel transitions between it and the next: two for
-    /// each one beyond the first, counting both directions of a pair.
     fn extraSpacing(self: *const StateLayout, layer_idx: usize) u32 {
         if (layer_idx + 1 >= self.layers.items.len) return 0;
         const layer = self.layers.items[layer_idx];
@@ -203,8 +198,6 @@ pub const StateLayout = struct {
         return if (max_transitions > 1) (max_transitions - 1) * 2 else 0;
     }
 
-    /// A start state sits above the target of its first transition, an end state below the
-    /// source of the first transition into it.
     fn centerStartEndStates(self: *StateLayout) void {
         for (self.diagram.state_order.items) |id| {
             const state = self.diagram.getStateMut(id) orelse continue;

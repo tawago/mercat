@@ -1,7 +1,3 @@
-//! Private crossings are routed again cell by cell: out of any free cell of either box, around
-//! boxes and frame titles, across a line or a frame side only straight on, their end marks and
-//! the marks' bases on cells nothing else enters.
-
 const std = @import("std");
 const prim = @import("prim");
 const sketch = @import("../sketch.zig");
@@ -30,7 +26,6 @@ const far_side_cost = 40;
 const beside_port_cost = 6;
 
 const Cell = packed struct(u8) {
-    /// A box, a frame corner or title, a turn or an end of a line, or a cell kept clear at a port.
     wall: bool = false,
     along_row: bool = false,
     along_col: bool = false,
@@ -202,38 +197,27 @@ fn faceCell(rect: sketch.Rect, side: Dir4, c: i32) Pt {
     };
 }
 
-/// Another crossing's port on the same box, where that crossing's other box stands, and how wide
-/// its end label here is.
 const Sibling = struct { side: Dir4, c: i32, far: Pt, label: u32 = 0 };
 
-/// How far past a port at one face cell the next line must stand off for the end label drawn
-/// beside the first: right of an upright run, below a level one.
 fn labelReach(side: Dir4, label: u32) i32 {
     if (label == 0) return 0;
     return if (side == .north or side == .south) @as(i32, @intCast(label)) + 3 else 2;
 }
 
-/// One end of a crossing: its box, the side the layout faces it to, whether it carries a mark,
-/// where its other box stands and the ports its box already gives other crossings.
 const End = struct {
     np: sketch.NodePlacement,
     want: Dir4,
     marked: bool,
     far: Pt = .{ .x = 0, .y = 0 },
     siblings: []const Sibling = &.{},
-    /// Display width of the end label here; 0 for none.
     label: u32 = 0,
 
-    /// Cells next to the port that the line runs straight through and nothing else enters: a
-    /// mark and its base; with an end label, the run it stands beside, after a mark the run from
-    /// its base and one clear cell.
     fn lead(e: End, side: Dir4) i32 {
         if (e.label == 0) return if (e.marked) 2 else 0;
         const hosts: i32 = if (side == .north or side == .south) 1 else @intCast(e.label);
         return if (e.marked) 1 + hosts + 1 else hosts;
     }
 
-    /// What leaving or reaching the box at `side`, cell `c` costs; null when no line may.
     fn portCost(e: End, g: Grid, side: Dir4, c: i32) ?u32 {
         const rng = corridors.faceRange(e.np.rect, side);
         if (c < rng.lo or c > rng.hi) return null;
@@ -263,7 +247,6 @@ const End = struct {
         return cost + step_cost * @as(u32, @intCast(e.lead(side)));
     }
 
-    /// The cell where the free part of the line starts: past the lead.
     fn anchor(e: End, side: Dir4, c: i32) Pt {
         const out = steps[outward(side)];
         const n = e.lead(side) + 1;
@@ -275,15 +258,12 @@ const End = struct {
 const Job = struct {
     from: End,
     to: End,
-    /// Per cluster: the frame holds exactly one end.
     own: []const bool,
 
     fn frameCost(j: Job, g: Grid, i: usize) u32 {
         return if (j.own[g.frame_of[i]]) own_frame_cost else other_frame_cost;
     }
 
-    /// What entering `q` heading `d` from a cell where `crossed` tells a crossing costs; null when
-    /// the cell cannot be entered that way.
     fn enter(j: Job, g: Grid, q: Pt, d: u2, crossed: bool) ?u32 {
         const i = g.index(q) orelse return null;
         const c = g.cells[i];
@@ -302,14 +282,11 @@ const Job = struct {
     }
 };
 
-/// A cell another line runs through, which a line may only cross.
 fn crossesLine(g: Grid, p: Pt) bool {
     const c = g.at(p);
     return !c.wall and !c.frame and (c.along_row or c.along_col);
 }
 
-/// What turning at `p` from heading `d` to heading `nd` costs: more when a crossing lies right
-/// before or right after the turn, or the turn is taken up against a box.
 fn turnCost(g: Grid, p: Pt, d: u2, nd: u2) u32 {
     var cost: u32 = bend_cost;
     if (g.at(scene.stepPt(p, steps[d])).box) cost += box_hug_cost;
@@ -335,7 +312,6 @@ fn centre(r: sketch.Rect) Pt {
     return .{ .x = r.x + @divTrunc(@as(i32, @intCast(r.w)), 2), .y = r.y + @divTrunc(@as(i32, @intCast(r.h)), 2) };
 }
 
-/// `job` with the ports the other drawn crossings hold on its two boxes.
 fn withSiblings(arena: std.mem.Allocator, job: Job, jobs: []const ?Job, paths: []const sketch.EdgePath, self: usize, only: ?[]const bool) error{OutOfMemory}!Job {
     var out = job;
     for ([2]*End{ &out.from, &out.to }) |end| {
@@ -368,8 +344,6 @@ pub const Route = struct {
 
 const no_state = std.math.maxInt(u32);
 
-/// A free cell of the target box: the cell where the line's free part ends, the heading that
-/// takes it on into the box, and what the port costs.
 const Goal = struct { cell: u32, inward: u2, port: u32, side: Dir4, c: i32 };
 
 const Queued = struct {
@@ -381,7 +355,6 @@ const Queued = struct {
     }
 };
 
-/// The cheapest line from a free cell of the source box to one of the target box.
 fn search(arena: std.mem.Allocator, g: Grid, j: Job) error{OutOfMemory}!?Route {
     const n: usize = @intCast(g.w * g.h * 4);
     if (n == 0) return null;
@@ -488,8 +461,6 @@ fn search(arena: std.mem.Allocator, g: Grid, j: Job) error{OutOfMemory}!?Route {
     };
 }
 
-/// Whether the line that reaches `goal` through `state` passes every cell once, its straight
-/// cells next to both ports included. `seen` holds the last walk that marked each cell.
 fn once(g: Grid, j: Job, prev: []const u32, state: u32, goal: Goal, seen: []u32, walk: u32) bool {
     const w: u32 = @intCast(g.w);
     var st = state;
@@ -533,13 +504,11 @@ fn sideOf(rect: sketch.Rect, p: Pt, next: Pt) ?Dir4 {
     return if (cell.x == p.x and cell.y == p.y) side else null;
 }
 
-/// Whether run a-b and run c-d share a cell.
 fn touch(a: Pt, b: Pt, c: Pt, d: Pt) bool {
     return @max(@min(a.x, b.x), @min(c.x, d.x)) <= @min(@max(a.x, b.x), @max(c.x, d.x)) and
         @max(@min(a.y, b.y), @min(c.y, d.y)) <= @min(@max(a.y, b.y), @max(c.y, d.y));
 }
 
-/// What a drawn line costs on the grid of all other ink; null when it breaks a rule the search keeps.
 fn costOf(g: Grid, j: Job, poly: []const Pt) ?u32 {
     if (poly.len < 2) return null;
     const n = poly.len;
@@ -582,11 +551,6 @@ fn costOf(g: Grid, j: Job, poly: []const Pt) ?u32 {
     return total;
 }
 
-/// Routes every private crossing again: in each of three orders (shortest first, longest first,
-/// as declared) one after another, then twice more wherever a cheaper line has opened; the order
-/// that leaves the fewest on other ink wins, then the cheapest. A crossing with no clean line
-/// keeps the one it had, and so do all when routing again leaves some on other ink and no fewer
-/// than before.
 pub fn reroute(arena: std.mem.Allocator, pends: []const Pending, paths: []sketch.EdgePath, s: Scene) error{OutOfMemory}!void {
     const jobs = try arena.alloc(?Job, pends.len);
     var private: usize = 0;
@@ -658,7 +622,6 @@ fn routeAll(arena: std.mem.Allocator, base: Grid, jobs: []const ?Job, paths: []s
 
 const Tally = struct { broken: usize = 0, cost: u64 = 0 };
 
-/// How many private crossings break a rule against the rest of the drawing, and what the others cost.
 fn tally(arena: std.mem.Allocator, base: Grid, jobs: []const ?Job, paths: []const sketch.EdgePath) error{OutOfMemory}!Tally {
     var t: Tally = .{};
     for (jobs, 0..) |job, i| {
@@ -678,7 +641,6 @@ fn take(path: *sketch.EdgePath, r: Route) void {
     path.port_to = r.to;
 }
 
-/// The grid with every crossing's line but `self`'s; `only` limits them to the ones it marks.
 fn without(arena: std.mem.Allocator, base: Grid, paths: []const sketch.EdgePath, self: usize, only: ?[]const bool) error{OutOfMemory}!Grid {
     const g = try base.clone(arena);
     for (paths, 0..) |q, i| {

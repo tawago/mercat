@@ -1,6 +1,3 @@
-//! Flowchart source to SemGraph. Tolerant: a line without a link operator that fails to parse is
-//! skipped and counted; a failing line with a link operator fails the whole parse.
-
 const std = @import("std");
 const prim = @import("prim");
 const sg = @import("../engine/sem_graph.zig");
@@ -22,8 +19,6 @@ pub const ParseError = error{
     OutOfMemory,
 };
 
-/// The graph's memory belongs to its arena; free it with `deinit`. Ids and labels that hold no
-/// line break slice `source`, which must outlive the graph.
 pub fn parse(allocator: std.mem.Allocator, source: []const u8) ParseError!sg.SemGraph {
     const arena = try allocator.create(std.heap.ArenaAllocator);
     arena.* = std.heap.ArenaAllocator.init(allocator);
@@ -66,7 +61,6 @@ const Parser = struct {
         return token.next(&p.sc);
     }
 
-    /// Consumes tokens through the next newline or semicolon.
     fn skipLine(p: *Parser) void {
         while (true) switch (p.take().kind) {
             .newline, .semicolon, .eof => return,
@@ -151,7 +145,6 @@ const Parser = struct {
         p.skipLine();
     }
 
-    /// `classDef a,b props` names no node and changes no shape; only its stroke is kept.
     fn classDef(p: *Parser) ParseError!void {
         if (p.peek().kind != .id) return p.skipLine();
         try p.takeNames();
@@ -161,7 +154,6 @@ const Parser = struct {
         for (p.names.items) |name| try p.b.styles.defineClass(p.b.a, name, stroke);
     }
 
-    /// `class A,B name` declares the listed nodes when a class name follows them.
     fn classAssignment(p: *Parser) ParseError!void {
         try p.takeNames();
         const class = p.peek();
@@ -174,14 +166,12 @@ const Parser = struct {
         p.skipLine();
     }
 
-    /// `style A props` colours a node it does not declare.
     fn styleDirective(p: *Parser) ParseError!void {
         try p.takeNames();
         const stroke = style.strokeOf(p.restOfLine());
         for (p.names.items) |name| try p.b.styles.styleNode(p.b.a, name, stroke);
     }
 
-    /// `linkStyle 0,2 [interpolate curve] props` or `linkStyle default props`.
     fn linkStyle(p: *Parser) ParseError!void {
         try p.takeNames();
         const stroke = style.strokeOf(style.linkProps(p.restOfLine()));
@@ -203,7 +193,6 @@ const Parser = struct {
         }
     }
 
-    /// The raw text `skipLine` consumes.
     fn restOfLine(p: *Parser) []const u8 {
         const start = p.sc.pos;
         p.skipLine();
@@ -265,8 +254,6 @@ const Parser = struct {
         }
     }
 
-    /// A node reference, or the member a known subgraph id stands for when it is used bare as an
-    /// endpoint: the first reference of a statement counts only when a link or `&` follows.
     fn ref(p: *Parser, first: bool) ParseError!NodeId {
         const t = p.peek();
         if (t.kind != .id and t.kind != .dir) return error.InvalidNode;
@@ -288,7 +275,6 @@ const Parser = struct {
         return id;
     }
 
-    /// `:::name` after a node attaches the class.
     fn classSuffix(p: *Parser, raw_id: []const u8) ParseError!void {
         var probe = p.sc;
         for (0..3) |_| if (token.next(&probe).kind != .colon) return;
@@ -300,7 +286,6 @@ const Parser = struct {
     }
 };
 
-/// Style text without its terminator or a trailing `%%` comment.
 fn styleText(raw: []const u8) []const u8 {
     const end = std.mem.indexOf(u8, raw, "%%") orelse raw.len;
     return std.mem.trimEnd(u8, raw[0..end], " \t\r\n;");

@@ -8,11 +8,8 @@ const part_index = @import("part_index.zig");
 pub const Crossing = bridge_types.Crossing;
 pub const PartIndex = part_index.PartIndex;
 
-/// `end_w` is the display width of the end label at this end, 0 for none.
-/// `edge` is the boundary-crossing edge's name; an arrival is its target end.
 pub const Arrival = struct { to: sg.NodeId, side: sketch.Dir4, label_w: u32 = 0, end_w: u32 = 0, head: bool = true, edge: sg.EdgeId };
 
-/// `edge` is the boundary-crossing edge's name; a departure is its source end.
 pub const Departure = struct { from: sg.NodeId, side: sketch.Dir4, label_w: u32 = 0, tail: bool = false, end_w: u32 = 0, edge: sg.EdgeId };
 
 pub const Inherited = struct {
@@ -57,9 +54,7 @@ pub const SplitResult = struct {
     crossings: []const Crossing,
     arrivals: []const Arrival,
     departures: []const Departure,
-    /// The cut graph's end labels.
     end_labels: []const prim.EndLabels = &.{},
-    /// The cut graph's end sides.
     end_side: []const bool = &.{},
 
     pub fn childArrivals(self: SplitResult, arena: std.mem.Allocator, piece_idx: usize) error{OutOfMemory}![]const Arrival {
@@ -248,7 +243,6 @@ const Legs = struct {
         return self.rank(c.to) > self.rank(c.from);
     }
 
-    /// The crossing runs against the flow: its target stands in an earlier layer than its source.
     fn backward(self: Legs, c: Crossing) bool {
         return self.rank(c.to) < self.rank(c.from);
     }
@@ -433,7 +427,6 @@ fn withoutRoot(cluster: ?sg.ClusterId, root: sg.ClusterId) ?sg.ClusterId {
     return if (cluster == root) null else cluster;
 }
 
-/// A pre-cluster is named where the source first names a node its cluster holds.
 fn firstNamed(graph: sg.SemGraph, top: sg.ClusterId) u32 {
     var first: u32 = std.math.maxInt(u32);
     for (graph.nodes) |n| {
@@ -442,8 +435,6 @@ fn firstNamed(graph: sg.SemGraph, top: sg.ClusterId) u32 {
     return first;
 }
 
-/// The part's nodes with their molecule nodes set from the stamps: a plain node holds its own, a
-/// pre-cluster those of every node its cluster holds.
 fn withMolecules(arena: std.mem.Allocator, graph: sg.SemGraph, part: []const sg.Node, supers: []const SuperNode) error{OutOfMemory}![]sg.Node {
     const stamps = try arena.alloc([]const u32, part.len);
     const named = try arena.alloc(u32, part.len);

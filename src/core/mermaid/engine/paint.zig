@@ -18,7 +18,6 @@ pub fn paint(allocator: std.mem.Allocator, lat: lattice.Lattice, max_width: u32)
 
 pub const Painted = struct {
     text: []u8,
-    /// Maximal same-colour byte ranges of `text`; empty when the lattice has no palette.
     runs: []prim.ColourRun,
 };
 
@@ -232,18 +231,18 @@ test "paint: clipping, overflow marker and grapheme cells" {
     const Row = struct { cells: []const lattice.Cell, h: u32 = 1, max: u32, want: []const u8 };
     const rows = [_]Row{
         .{ .cells = &.{}, .h = 0, .max = 1000, .want = "" },
-        .{ .cells = &.{ E, E, E, E, E, E }, .h = 2, .max = 1000, .want = "\n\n" }, // trailing spaces stripped
-        .{ .cells = &.{ L('A'), L('B'), E, E, E }, .max = 2, .want = "AB\n" }, // blank overflow: no marker
-        .{ .cells = &.{ L('A'), L('B'), L('C'), E, E }, .max = 2, .want = "A\u{00BB}\n" }, // real overflow: marker
-        .{ .cells = &.{ L('A'), L('B'), L('C'), L('D') }, .max = 3, .want = "AB\u{00BB}\n" }, // exact fill: marker overwrites
-        .{ .cells = &.{ L('A'), L('\u{4E2D}'), L('\u{4E2D}') }, .max = 4, .want = "A\u{4E2D}\u{00BB}\n" }, // marker fills the gap
-        .{ .cells = &.{ L('\u{65E5}'), C, L('x') }, .max = 0, .want = "\u{65E5}x\n" }, // wide glyph + continuation
-        .{ .cells = &.{ L('A'), L('B'), L('\u{65E5}'), C }, .max = 3, .want = "AB\u{00BB}\n" }, // wide glyph never split
-        .{ .cells = &.{ L('c'), L(ref(0)), L(ref(1)), C, L('x') }, .max = 0, .want = "ce\u{0301}" ++ family ++ "x\n" }, // interned verbatim
+        .{ .cells = &.{ E, E, E, E, E, E }, .h = 2, .max = 1000, .want = "\n\n" },
+        .{ .cells = &.{ L('A'), L('B'), E, E, E }, .max = 2, .want = "AB\n" },
+        .{ .cells = &.{ L('A'), L('B'), L('C'), E, E }, .max = 2, .want = "A\u{00BB}\n" },
+        .{ .cells = &.{ L('A'), L('B'), L('C'), L('D') }, .max = 3, .want = "AB\u{00BB}\n" },
+        .{ .cells = &.{ L('A'), L('\u{4E2D}'), L('\u{4E2D}') }, .max = 4, .want = "A\u{4E2D}\u{00BB}\n" },
+        .{ .cells = &.{ L('\u{65E5}'), C, L('x') }, .max = 0, .want = "\u{65E5}x\n" },
+        .{ .cells = &.{ L('A'), L('B'), L('\u{65E5}'), C }, .max = 3, .want = "AB\u{00BB}\n" },
+        .{ .cells = &.{ L('c'), L(ref(0)), L(ref(1)), C, L('x') }, .max = 0, .want = "ce\u{0301}" ++ family ++ "x\n" },
         .{ .cells = &.{ L('c'), L(ref(0)), L(ref(1)), C, L('x') }, .max = 4, .want = "ce\u{0301}\u{00BB}\n" },
-        .{ .cells = &.{ L('A'), L('B'), L(ref(0)), L('D') }, .max = 3, .want = "AB\u{00BB}\n" }, // interned popped whole
-        .{ .cells = &.{ L(ref(7)), L('x') }, .max = 0, .want = "\u{FFFD}x\n" }, // dangling reference
-        .{ .cells = &.{ L('\u{65E5}'), C, C }, .max = 2, .want = "\u{65E5}\n" }, // trailing continuation: no marker
+        .{ .cells = &.{ L('A'), L('B'), L(ref(0)), L('D') }, .max = 3, .want = "AB\u{00BB}\n" },
+        .{ .cells = &.{ L(ref(7)), L('x') }, .max = 0, .want = "\u{FFFD}x\n" },
+        .{ .cells = &.{ L('\u{65E5}'), C, C }, .max = 2, .want = "\u{65E5}\n" },
     };
     for (rows) |r| {
         var buf: [8]lattice.Cell = undefined;

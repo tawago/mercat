@@ -94,8 +94,6 @@ pub fn computeBbox(
     };
 }
 
-/// An end label with no slot touches a vertical end run on its right, or one row below a
-/// horizontal one. A label that would pass the width is left out, so it widens nothing.
 fn endLabelReach(placements: []const sketch.NodePlacement, e: sketch.EdgePath, end_labels: []const prim.EndLabels, slots: []const sketch.Slot, min_x: i32, max_width: u32, max_x: *i32, max_y: *i32) void {
     if (e.origin >= end_labels.len or e.polyline.len < 2 or e.from == e.to) return;
     const pts = e.polyline;

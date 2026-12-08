@@ -15,10 +15,6 @@ pub const BuildResult = struct {
     report: BuildReport = .{},
 };
 
-/// The star licence's rail among `source`, all meeting `pivot` at the end `direction` names: the
-/// most common decoration at the pivot with its share key, then the most common kind, one member per divergent node
-/// (the first in canonical order). It stands only when every member blocks or none has a
-/// directional end; empty when fewer than two members remain.
 pub fn prepareRailMembers(a: std.mem.Allocator, graph: sg.SemGraph, direction: pb.BundleDirection, pivot: sg.NodeId, source: []const pb.EdgeId) error{OutOfMemory}![]const pb.EdgeId {
     var pool: std.ArrayListUnmanaged(pb.EdgeId) = .empty;
     for (source) |id| {
@@ -75,8 +71,6 @@ fn firstPerLeaf(a: std.mem.Allocator, graph: sg.SemGraph, direction: pb.BundleDi
     return out.toOwnedSlice(a);
 }
 
-/// Where related divergent nodes stay apart, two leaves of one rail are related only by an undecorated edge of the rail's
-/// key, which the closure licence judges: any other relation would read as the rail.
 fn relatedToAny(graph: sg.SemGraph, leaf: sg.NodeId, kept: []const sg.NodeId, key: ?u8) bool {
     for (graph.edges) |e| {
         if (e.kind == .invisible or (e.share_key == key and sg.arrowFree(e))) continue;

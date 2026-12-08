@@ -8,44 +8,27 @@ const geo = @import("geometry.zig");
 
 pub const Omission = labels_edge.Omission;
 
-/// Why a claimed slot fails its check on the Grid: a defect of the layout stage or of routing.
 pub const Defect = enum {
-    /// Its edge's drawn run does not begin with the slot's stretch, or no tip of its own is drawn.
     off_run,
-    /// Its host cells pass the half of the edge's ink nearer its end.
     far_half,
-    /// Another edge's ink touches it.
     crowded,
-    /// Its own edge's ink past the stretch touches it.
     own_ink,
-    /// A cell it takes holds ink or text already.
     taken,
-    /// Another label touches it, so the two may read as one text.
     beside_label,
-    /// It runs past the Grid and is cut there.
     clipped,
-    /// A box, a cluster boundary or another text stands in its clearing, or its text reads at
-    /// another end too.
     unfaithful,
-    /// Under a tip, it covers more than its own box's plain outline and padding.
     off_box,
-    /// Layout found no lawful place for it and claimed the blank place closest to its tip.
     unlawful,
 };
 
 pub const EndPlacement = struct {
     origin: sketch.EdgeId,
-    /// Which of the edge's end labels, as `EndLabels` indexes them.
     end: u1,
-    /// Only an end label with no slot is ever omitted.
     omitted: ?Omission = null,
     defect: ?Defect = null,
-    /// It runs past the Grid and is cut there, whatever its defect.
     clipped: bool = false,
 };
 
-/// Each claimed slot's label written into the slot's cells, once, and checked. A failed check is
-/// a defect; the label is written all the same.
 pub fn writeSlots(
     allocator: std.mem.Allocator,
     lat: *lattice.Lattice,
@@ -66,9 +49,6 @@ pub fn writeSlots(
     }
 }
 
-/// Each end label with no slot, beside its own end run, past the port and any decoration, from
-/// its base on, right of a vertical run and below a horizontal one, strictly within the half of the
-/// edge's ink nearer that end; when no such place is faithful it is omitted.
 pub fn place(
     allocator: std.mem.Allocator,
     lat: *lattice.Lattice,
@@ -89,8 +69,6 @@ fn slotOf(slots: []const sketch.Slot, origin: sketch.EdgeId, end: u1) ?sketch.Sl
     return null;
 }
 
-/// The cells first: each holds nothing yet, but under a tip, where all but the tip's own cell may
-/// be the box's plain outline or padding.
 fn takenCells(lat: *const lattice.Lattice, slot: sketch.Slot, run: lw.Run) ?Defect {
     const tip_x = if (slot.place == .border) slot.tip().x else null;
     const cc: i32 = @intCast(run.cell_count);
@@ -126,8 +104,6 @@ fn checkOrdinary(lat: *const lattice.Lattice, s: sketch.Sketch, slot: sketch.Slo
     };
 }
 
-/// Under a tip: the tip is its own edge's, the cell under it is blank, every other cell is its
-/// own box's plain outline or padding, and no other edge's ink touches the text.
 fn checkBorder(lat: *const lattice.Lattice, s: sketch.Sketch, slot: sketch.Slot, run: lw.Run) ?Defect {
     const tip = slot.tip();
     const own_tip = if (geo.cellAt(lat, tip.x, tip.y)) |cell| switch (cell.occupant) {
@@ -152,7 +128,6 @@ fn checkBorder(lat: *const lattice.Lattice, s: sketch.Sketch, slot: sketch.Slot,
     return null;
 }
 
-/// Whether the slot's own edge draws ink in its clearing beyond the stretch.
 fn ownPastStretch(lat: *const lattice.Lattice, s: sketch.Sketch, slot: sketch.Slot) bool {
     var y = slot.row - 1;
     while (y <= slot.row + 1) : (y += 1) {
@@ -184,8 +159,6 @@ fn plainBox(cell: lattice.Cell, node: sketch.NodeId) bool {
     };
 }
 
-/// Writes the text whatever stands there; true when a cell lies off the Grid. Text cut at the
-/// Grid's right edge ends in the clip marker.
 fn writeAnyway(lat: *lattice.Lattice, lx: i32, ly: i32, run: lw.Run) bool {
     var clipped = false;
     var x = lx;
@@ -274,7 +247,6 @@ fn isLabel(lat: *const lattice.Lattice, x: i32, y: i32) bool {
     return cell.occupant == .label_char or cell.occupant == .label_cont;
 }
 
-/// Another label, outside every box, in any cell touching the text's cells.
 fn labelNear(lat: *const lattice.Lattice, s: sketch.Sketch, lx: i32, ly: i32, cc: i32) bool {
     var y = ly - 1;
     while (y <= ly + 1) : (y += 1) {
@@ -312,7 +284,6 @@ fn foreignInk(lat: *const lattice.Lattice, s: sketch.Sketch, origin: sketch.Edge
     };
 }
 
-/// Foreign ink in any cell touching the label, so no other line is as near as its own.
 fn foreignNear(lat: *const lattice.Lattice, s: sketch.Sketch, origin: sketch.EdgeId, lx: i32, ly: i32, cc: i32) bool {
     var y = ly - 1;
     while (y <= ly + 1) : (y += 1) {

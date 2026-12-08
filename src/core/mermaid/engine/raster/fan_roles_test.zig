@@ -110,11 +110,9 @@ const rail_stem = [_]sketch.Point{ .{ .x = 1, .y = 1 }, .{ .x = 1, .y = 2 } };
 const rail_taps = [_]sketch.Tap{.{ .edge = 0, .node = 6, .at = .{ .x = 1, .y = 2 }, .landing = .{ .x = 1, .y = 4 } }};
 const own_rail = [_]sketch.Rail{.{ .pivot = 5, .stem = &rail_stem, .crossbar = .{ .{ .x = 0, .y = 2 }, .{ .x = 2, .y = 2 } }, .taps = &rail_taps, .kind = .solid }};
 
-/// One resolveMasks scenario on the 3x5 lattice: the cells the walk wrote, the
-/// pivot placement and sketch tweaks, and the mask expected at `at`.
 const Case = struct {
     puts: []const Put,
-    pivot: ?[2]u32 = .{ 0, 2 }, // y, h
+    pivot: ?[2]u32 = .{ 0, 2 },
     member: bool = true,
     dir: sketch.Direction = .TD,
     no_claims: bool = false,
@@ -141,7 +139,6 @@ test "resolveMasks strips the spurious arm: the child's descent below the pivot,
         .{ .puts = &.{ .{ .x = 1, .y = 1, .cell = border_s }, .{ .x = 1, .y = 2, .cell = fanCell(0, .fan_out_rail, all4) }, .{ .x = 1, .y = 3, .cell = fanCell(9, .forward, .{ .e = true, .s = true }) } }, .want = 0b1011 },
         .{ .puts = &.{ .{ .x = 1, .y = 2, .cell = fanCell(0, .fan_out_rail, all4) }, .{ .x = 1, .y = 1, .cell = fanCell(9, .forward, .{ .n = true, .e = true }) } }, .pivot = .{ 4, 1 }, .want = 0b1110 },
         .{ .puts = &.{ .{ .x = 1, .y = 1, .cell = border_s }, .{ .x = 1, .y = 2, .cell = fanCell(0, .fan_out_rail, all4) }, .{ .x = 1, .y = 3, .cell = arrowNorth(7) } }, .want = 0b1011 },
-        // A lone vertical arm is out of scope, but the tee beside it still loses its descent.
         .{ .puts = &.{.{ .x = 1, .y = 2, .cell = fanCell(0, .fan_out_rail, .{ .n = true, .e = true, .w = true }) }}, .want = 0b1011 },
     };
     for (cases) |c| try runCase(c);
@@ -150,26 +147,18 @@ test "resolveMasks strips the spurious arm: the child's descent below the pivot,
 test "resolveMasks keeps all four arms: arrowhead footing, answered arm, LR/RL, grid rail, fan-IN neighbour, first-class rail, unplaceable pivot, dropper" {
     const rail4 = fanCell(0, .fan_out_rail, all4);
     const cases = [_]Case{
-        // The arm an arrowhead stands on is never the spurious one (below and above).
         .{ .puts = &.{ .{ .x = 1, .y = 1, .cell = border_s }, .{ .x = 1, .y = 2, .cell = rail4 }, .{ .x = 1, .y = 3, .cell = arrowSouth(7) } }, .want = 0b1111 },
         .{ .puts = &.{ .{ .x = 1, .y = 1, .cell = arrowNorth(7) }, .{ .x = 1, .y = 2, .cell = rail4 } }, .pivot = .{ 4, 1 }, .want = 0b1111 },
-        // An arm a stroke answers back.
         .{ .puts = &.{ .{ .x = 1, .y = 1, .cell = border_s }, .{ .x = 1, .y = 2, .cell = rail4 }, .{ .x = 1, .y = 3, .cell = fanCell(9, .forward, .{ .n = true, .e = true, .s = true }) } }, .want = 0b1111 },
-        // Under LR/RL the vertical is the rail itself.
         .{ .puts = &.{.{ .x = 1, .y = 2, .cell = rail4 }}, .dir = .LR, .want = 0b1111 },
         .{ .puts = &.{.{ .x = 1, .y = 2, .cell = rail4 }}, .dir = .RL, .want = 0b1111 },
-        // A grid rail keeps the rail-to-rail vertical (┼ over ┼).
         .{ .puts = &.{ .{ .x = 1, .y = 1, .cell = rail4 }, .{ .x = 1, .y = 2, .cell = rail4 } }, .pivot = .{ 0, 1 }, .at = .{ 1, 1 }, .want = 0b1111 },
         .{ .puts = &.{ .{ .x = 1, .y = 1, .cell = rail4 }, .{ .x = 1, .y = 2, .cell = rail4 } }, .pivot = .{ 0, 1 }, .want = 0b1111 },
-        // A fan-IN rail row one cell away reprieves the fan-OUT junction too.
         .{ .puts = &.{ .{ .x = 1, .y = 1, .cell = rail4 }, .{ .x = 1, .y = 2, .cell = fanCell(3, .fan_in_rail, all4) } }, .pivot = .{ 0, 1 }, .at = .{ 1, 1 }, .want = 0b1111 },
-        // A first-class rail's own geometry is left to the rail rasterizer.
         .{ .puts = &.{.{ .x = 1, .y = 2, .cell = rail4 }}, .pivot = .{ 0, 1 }, .member = false, .rail = true, .want = 0b1111 },
-        // An unplaceable pivot: no claimed edge, no pivot node, a pivot straddling the cell.
         .{ .puts = &.{.{ .x = 1, .y = 2, .cell = rail4 }}, .member = false, .no_claims = true, .want = 0b1111 },
         .{ .puts = &.{.{ .x = 1, .y = 2, .cell = rail4 }}, .pivot = null, .want = 0b1111 },
         .{ .puts = &.{.{ .x = 1, .y = 2, .cell = rail4 }}, .pivot = .{ 0, 5 }, .want = 0b1111 },
-        // A dropper and a bare corner are out of scope.
         .{ .puts = &.{.{ .x = 0, .y = 2, .cell = fanCell(0, .fan_out_dropper, all4) }}, .at = .{ 0, 2 }, .want = 0b1111 },
         .{ .puts = &.{.{ .x = 2, .y = 2, .cell = fanCell(0, .fan_out_rail, .{ .n = true, .s = true }) }}, .at = .{ 2, 2 }, .want = 0b0101 },
     };

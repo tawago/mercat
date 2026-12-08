@@ -136,7 +136,6 @@ test "a first-row grid peer's rail rises with its ledger lane and never past the
     try testing.expectEqual(@as(i32, 8), at0[1].y);
     try testing.expectEqual(@as(i32, 7), at1[1].y);
     try testing.expectEqual(@as(i32, 3), far[1].y);
-    // Lane 0 ends in a clean 2-cell vertical drop onto the child top, not a corner collision.
     const last = at0[at0.len - 1];
     const prev = at0[at0.len - 2];
     try testing.expectEqual(child.rect.y, last.y);
@@ -203,7 +202,6 @@ test "labeled fan-OUT rail rises to the rail's labeled row for a 4-cell private 
     try testing.expectEqual(classic, p_plain[1].y);
     try testing.expectEqual(classic - @as(i32, @intCast(fan.LABEL_RUN_EXTRA_ROWS - 1)), p_lbl[1].y);
 
-    // With a shorter gap the raised rail would touch the source, so the labeled rail holds the classic row.
     const near = sketch.NodePlacement{ .id = 1, .rect = .{ .x = 40, .y = 5, .w = 10, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
     const p_near = try buildPolyline(arena.allocator(), .TD, labeled, pivot, near, .leftmost, &.{ pivot, near });
     try testing.expectEqual(near.rect.y - 2, p_near[1].y);
@@ -222,7 +220,6 @@ test "a decorated source's lane clamp and dodge jog stay out of the departure ce
     const from = portFromSource(.TD, pivot);
     const to = portToTarget(.TD, child);
 
-    // Lane 3 exactly fits the gap; lanes past its capacity clamp to the innermost in-gap row.
     const fits = fan.Fan{ .direction = .out, .pivot_idx = 0, .source_layer = 0, .peers = &peers };
     const p_fits = try fan_polyline.buildPolylineAt(arena.allocator(), .TD, fits, pivot, child, from, to, .leftmost, 3, null, &placements, .{});
     try testing.expectEqual(child.rect.y - 2 - 3, p_fits[1].y);

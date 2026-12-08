@@ -65,7 +65,6 @@ test "reflowWideRanks: a second wide layer's base_y reflects the first wide laye
     try testing.expectEqual(@as(i32, 106), geom[4].y);
 
     try testing.expectEqual(@as(i32, 212), geom[8].y);
-    // A long edge's virtual node further down moves with the real nodes.
     try testing.expectEqual(@as(i32, 212), geom[9].y);
 }
 

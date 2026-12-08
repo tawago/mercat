@@ -79,7 +79,6 @@ test "a long edge inserts one virtual per skipped layer, so every layered edge s
     const nodes = [_]sg.Node{
         mkNode(0, "A"), mkNode(1, "B"), mkNode(2, "C"), mkNode(3, "D"),
     };
-    // A->D skips one layer in the first graph and two in the second.
     const graphs = [_][4]sg.Edge{
         .{ mkEdge(0, 0, 1), mkEdge(1, 0, 2), mkEdge(2, 2, 3), mkEdge(3, 0, 3) },
         .{ mkEdge(0, 0, 1), mkEdge(1, 1, 2), mkEdge(2, 2, 3), mkEdge(3, 0, 3) },

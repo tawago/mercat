@@ -1,14 +1,3 @@
-//! Reads a painted flowchart back and compares what its ink asserts with the
-//! declared graph. Only tests and offline tools use it; nothing it decides
-//! feeds the renderer.
-//!
-//! The reader knows the ink grammar and nothing about how the grid was made:
-//! boxes are closed rectangles of border glyphs, a trace follows arms through
-//! junctions, jumps one cell over ink or a subgraph frame it does not join,
-//! and ends at a box border. Shared ink is judged by the trace model: a trace
-//! may change member only at a junction, and every one-way member it runs
-//! along must agree on its direction.
-
 const std = @import("std");
 const grid = @import("check/grid.zig");
 const trace = @import("check/trace.zig");
@@ -21,7 +10,6 @@ pub const Relation = trace.Relation;
 
 pub const Verdict = enum { faithful, lying, undecodable };
 
-/// What the source declares, with labels as written.
 pub const Declared = struct {
     labels: []const []const u8,
     edges: []const Relation,
@@ -29,23 +17,15 @@ pub const Declared = struct {
 
 pub const Judgement = struct {
     verdict: Verdict,
-    /// True when a row ends in the clip marker: the grid says it is incomplete.
     clipped: bool,
-    /// Relations the ink asserts that the source does not declare.
     fabricated: []const Relation,
-    /// Declared relations the ink does not assert.
     lost: []const Relation,
-    /// Boxes whose text names no declared node.
     unknown_boxes: []const []const u8,
-    /// Boxes showing only part of their node's label, with no ellipsis.
     mangled_boxes: []const []const u8,
-    /// Declared nodes with no box.
     missing_nodes: []const []const u8,
     findings: []const Finding,
 };
 
-/// Reads painted plain text and compares it with the declared graph. What a
-/// clipped grid loses is not held against it; what it fabricates is.
 pub fn judge(arena: std.mem.Allocator, declared: Declared, text: []const u8) !Judgement {
     var scan = try grid.scan(arena, text);
     var unknown: std.ArrayList([]const u8) = .empty;
@@ -138,15 +118,10 @@ fn sameEnd(x: Endpoint, xe: End, y: Endpoint, ye: End) bool {
 
 const ellipsis = "…";
 
-// Names a box the clip cut before its text could say which node it is.
 const hidden = "\x00cut";
 
 const Named = struct { key: []const u8, whole: bool };
 
-// The declared node a box's text names. A box cut short with an ellipsis
-// names the one label it begins, or none the clip lets it show; an uncut box whose lines are pieces
-// of one label, in order, names it but not whole; pieces of several labels
-// name no node, and say so.
 fn resolve(arena: std.mem.Allocator, labels: []const []const u8, text: []const u8) !?Named {
     const k = try key(arena, text);
     const cut = std.mem.endsWith(u8, k, ellipsis);
@@ -163,7 +138,6 @@ fn resolve(arena: std.mem.Allocator, labels: []const []const u8, text: []const u
     return .{ .key = found orelse return null, .whole = false };
 }
 
-// Whether each line of `text` appears in `label`, in order.
 fn inParts(arena: std.mem.Allocator, label: []const u8, text: []const u8) !bool {
     var at: usize = 0;
     var lines = std.mem.splitScalar(u8, text, '\n');
@@ -191,8 +165,6 @@ fn unique(arena: std.mem.Allocator, labels: []const []const u8, stem: []const u8
     return found;
 }
 
-/// A label with its line breaks and spacing removed, so wrapped text and the
-/// source spelling compare equal.
 pub fn key(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     var i: usize = 0;

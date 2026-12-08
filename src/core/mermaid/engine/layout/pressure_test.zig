@@ -113,7 +113,6 @@ test "run moves nodes only when the options ask for flush-left and the direction
     try testing.expectEqual(@as(i32, 0), flushed[0].x);
     try testing.expect(bboxOf(&flushed) < bboxOf(&start));
 
-    // A row with a single child has nothing to flush, so it never moves.
     var lone_nodes = [_]sugiyama.LayerNode{ .{ .real = 20 }, .{ .real = 21 } };
     var lone0 = [_]u32{0};
     var lone1 = [_]u32{1};

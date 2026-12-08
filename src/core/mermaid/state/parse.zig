@@ -7,7 +7,6 @@ const StateDiagram = model.StateDiagram;
 const StateType = model.StateType;
 const Direction = types.Direction;
 
-/// How many `[*]` pseudo states of each kind were named so far; their ids are numbered.
 const PseudoCounts = struct {
     start: u32 = 0,
     end: u32 = 0,
@@ -197,7 +196,6 @@ fn parseStateReference(
     return id;
 }
 
-/// The end pseudo state already named in this scope, which every `--> [*]` there shares.
 fn findEnd(diagram: *const StateDiagram, parent_id: ?[]const u8) ?[]const u8 {
     for (diagram.state_order.items) |id| {
         const state = diagram.getState(id) orelse continue;

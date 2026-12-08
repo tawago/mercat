@@ -4,7 +4,6 @@ const edges = @import("edges.zig");
 const geo = @import("geometry.zig");
 const colour_mod = @import("colour.zig");
 
-/// Cells the rails could not draw.
 pub fn rasterizeRails(lat: *lattice.Lattice, s: sketch.Sketch) u32 {
     var lost: u32 = 0;
     for (s.rails) |rail| drawRail(lat, rail, &lost);

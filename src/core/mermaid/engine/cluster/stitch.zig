@@ -274,7 +274,6 @@ fn placementOf(placements: []const sketch.NodePlacement, id: sketch.NodeId) sket
     return placements[0];
 }
 
-/// The names the part's pre-stitching edges bear; the joined drawing holds no such edge.
 fn standInNames(arena: std.mem.Allocator, graph: sg.SemGraph) error{OutOfMemory}![]const sketch.EdgeId {
     var out: std.ArrayListUnmanaged(sketch.EdgeId) = .empty;
     for (graph.edges) |e| if (e.isStandIn()) try out.append(arena, e.id);

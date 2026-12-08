@@ -9,7 +9,6 @@ pub const Final = struct {
     rails: []const sketch.Rail,
     placements: []const sketch.NodePlacement,
 
-    /// Where `node` stands in the joined drawing's node list.
     pub fn placeOf(self: Final, node: sketch.NodeId) usize {
         for (self.placements, 0..) |p, i| if (p.id == node) return i;
         return self.placements.len;

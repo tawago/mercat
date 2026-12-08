@@ -42,7 +42,6 @@ test "a head write carries its stroke kind and head style on the plain and the g
     try testing.expectEqual(lattice.EdgeKind.thick, empty.stroke_kind);
     try testing.expectEqual(lattice.ArrowKind.open, empty.occupant.arrowhead.arrow);
 
-    // The refuse branch replaces the mask (never ORs it) and counts the transit.
     var counts: crossings.CrossingCounts = .{};
     const ctx: crossings.Ctx = .{ .counts = &counts };
     var refused: lattice.Cell = .{

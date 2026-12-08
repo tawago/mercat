@@ -35,7 +35,6 @@ test "sameBundle: bundle membership answers what the plan answers" {
     const fan_sets = [_]bundle_mod.Bundle{.{ .origin = .fan_rail, .members = &fan }};
     try std.testing.expect(sharingOf(.{}, &fan_sets).sameBundle(4, 5, ANY));
     try std.testing.expect(!sharingOf(.{}, &fan_sets).sameBundle(4, 6, ANY));
-    // An edge is always in its own bundle, even with nothing selected.
     try std.testing.expect(sharingOf(.{}, &.{}).sameBundle(5, 5, ANY));
     try std.testing.expect(!sharingOf(.{}, &.{}).sameBundle(98, 99, ANY));
 }

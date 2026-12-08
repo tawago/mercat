@@ -1,8 +1,3 @@
-//! Diagram → SemGraph: one box per class, its compartments as label lines, one edge per
-//! relation with its multiplicities as end labels, then one rounded box per note joined to its
-//! class by a dashed undecorated anchor;
-//! relations of one kind share ink; each namespace that holds anything is a cluster titled by its name.
-
 const std = @import("std");
 const prim = @import("prim");
 const model = @import("model.zig");
@@ -10,12 +5,10 @@ const relation = @import("relation.zig");
 
 const sg = @import("../engine/sem_graph.zig");
 
-/// Both classes sit in the same innermost namespace, or in none.
 fn sameNamespace(d: *const model.Diagram, x: usize, y: usize) bool {
     return std.meta.eql(d.classes.items[x].namespace, d.classes.items[y].namespace);
 }
 
-/// The namespace a node sits in: a class's own, an attached note's class's, else where the note is written.
 fn namespaceOf(d: *const model.Diagram, node: usize) ?usize {
     if (node < d.classes.items.len) return d.classes.items[node].namespace;
     const note = d.notes.items[node - d.classes.items.len];
@@ -23,8 +16,6 @@ fn namespaceOf(d: *const model.Diagram, node: usize) ?usize {
     return note.namespace;
 }
 
-/// The cluster each namespace draws as, by namespace index; null for a namespace that holds
-/// no class and no note, at any depth.
 pub fn drawnNamespaces(arena: std.mem.Allocator, d: *const model.Diagram) ![]const ?sg.ClusterId {
     const held = try arena.alloc(bool, d.namespaces.items.len);
     @memset(held, false);
@@ -155,8 +146,6 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
     };
 }
 
-/// Each node's place in the order the source first names classes and notes: a note comes after
-/// the classes named before it is written, and notes keep their own order.
 fn nameInOrder(d: *const model.Diagram, nodes: []sg.Node) void {
     const classes = d.classes.items.len;
     const notes = d.notes.items;
@@ -172,15 +161,12 @@ fn writtenAfter(note: model.Note, classes: usize) usize {
     return @min(note.after_classes orelse classes, classes);
 }
 
-/// The class a note is attached to; null for a diagram note or a target that is not a class.
 pub fn anchorOf(d: *const model.Diagram, note: model.Note) ?usize {
     return d.find(note.target orelse return null);
 }
 
 const Box = struct { label: []const u8, starts: []const u32 };
 
-/// The name compartment (stereotypes, then the name), then the attributes, then the operations;
-/// a class with any feature shows both feature compartments, an empty one as one blank line.
 pub fn compartments(arena: std.mem.Allocator, c: model.Class) !Box {
     var text: std.ArrayList(u8) = .empty;
     var starts: std.ArrayList(u32) = .empty;

@@ -54,16 +54,12 @@ fn crossingsOf(lg: sugiyama.LayeredGraph) !u64 {
 test "Key.less orders by exact barycenter fraction, then back-edge bias, then original position" {
     const back_1: Key = .{ .v = 20, .sum = 1, .count = 1, .back = true, .prev = 0 };
     const rows = [_]struct { Key, Key, bool }{
-        // 4/3 < 6/4, and 6/4 == 3/2 compared by cross-multiplying, so prev decides.
         .{ key(3, 4, 3, 0), key(2, 6, 4, 3), true },
         .{ key(2, 6, 4, 3), key(1, 3, 2, 7), true },
         .{ key(1, 3, 2, 7), key(2, 6, 4, 3), false },
-        // A back-edge endpoint goes after an equal-barycenter sibling, even one with a later prev.
         .{ key(21, 1, 1, 1), back_1, true },
         .{ back_1, key(21, 1, 1, 1), false },
-        // ...but never past a real barycenter difference.
         .{ back_1, key(30, 2, 1, 0), true },
-        // Equal barycenters fall back to original position.
         .{ key(11, 1, 1, 0), key(12, 1, 1, 1), true },
         .{ key(12, 1, 1, 1), key(11, 1, 1, 0), false },
     };

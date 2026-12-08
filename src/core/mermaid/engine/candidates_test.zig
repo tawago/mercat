@@ -4,8 +4,6 @@ const entry = @import("../flowchart/entry.zig");
 const parse = @import("../flowchart/parse.zig").parse;
 const candidates = @import("candidates.zig");
 
-/// A clustered graph (where .bridge and .cross differ), a fan, and a 12-node LR
-/// chain that must escalate rungs at width 20.
 const sources = [_][]const u8{
     "flowchart TD\n  subgraph S\n    A --> C\n    B --> C\n  end\n  subgraph T\n    D --> F\n  end\n  C --> D\n  F --> A\n",
     "flowchart LR\n  A --> B & C & D & E\n  B & C & D & E --> F\n",

@@ -1,6 +1,3 @@
-//! Class diagrams: parse to a schema, build a graph of class boxes, draw it with the flowchart
-//! pipeline. Notation not drawn is reported.
-
 const std = @import("std");
 const engine = @import("../engine/render.zig");
 const parse = @import("parse.zig");

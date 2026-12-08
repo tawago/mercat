@@ -1,13 +1,8 @@
-//! Seeded random diamonds and small DAGs lay out without sketch-validator
-//! violations. This is the only end-to-end use of `validateSketch`: the
-//! readback props only see the final candidate render.
 const std = @import("std");
 const layoutFlowchart = @import("../layout.zig").layout;
 const validateSketch = @import("validate.zig").validate;
 const sem_graph = @import("../sem_graph.zig");
 
-/// A diamond (one source, k siblings in one layer, one sink) or a random DAG
-/// with a chain backbone plus forward edges.
 fn genGraph(a: std.mem.Allocator, rng: std.Random, diamond: bool) !sem_graph.SemGraph {
     var edges: std.ArrayList(sem_graph.Edge) = .empty;
     const n: u32 = if (diamond) 2 + rng.intRangeAtMost(u32, 2, 4) else rng.intRangeAtMost(u32, 2, 10);

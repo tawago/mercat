@@ -12,11 +12,8 @@ pub const Crossing = struct {
     arrow_from: sketch.ArrowKind,
     arrow_to: sketch.ArrowKind,
     label: ?[]const u8,
-    /// A keyed graph's edge: its ports and runs share no cell with other ink.
     private: bool = false,
-    /// The crossing's sharing group, as on its edge.
     share_key: ?u8 = 0,
-    /// Display widths of the end labels at `from` and at `to`; 0 where there is none.
     end_w: [2]u32 = .{ 0, 0 },
 };
 

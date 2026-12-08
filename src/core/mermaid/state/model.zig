@@ -94,7 +94,6 @@ pub const StateDiagram = struct {
         }
     }
 
-    /// Register a state by id, leaving an existing one untouched.
     pub fn ensureState(self: *StateDiagram, id: []const u8, parent_id: ?[]const u8) !void {
         const result = try self.states.getOrPut(id);
         if (!result.found_existing) {

@@ -1,13 +1,9 @@
-//! Colour facts read from `classDef`, `class`, `:::`, `style` and `linkStyle`, resolved once the
-//! whole source is read: mermaid lets a class be used before it is defined.
-
 const std = @import("std");
 const prim = @import("prim");
 const sg = @import("../../engine/sem_graph.zig");
 
 const Rgb = prim.Rgb;
 
-/// The `stroke` property of a style text, as `#rgb` or `#rrggbb`; null otherwise.
 pub fn strokeOf(text: []const u8) ?Rgb {
     var found: ?Rgb = null;
     var props = std.mem.splitScalar(u8, text, ',');
@@ -31,7 +27,6 @@ fn hex(value: []const u8) ?Rgb {
     return Rgb.fromHex(value[1..]);
 }
 
-/// A `linkStyle` text without its leading `interpolate <curve>`.
 pub fn linkProps(text: []const u8) []const u8 {
     const rest = std.mem.trimStart(u8, text, " \t");
     const word = "interpolate";
@@ -71,8 +66,6 @@ pub const Styles = struct {
         if (stroke) |rgb| try s.links.append(a, .{ .target = target, .rgb = rgb });
     }
 
-    /// Sets each node's outline as mermaid layers it: `classDef default`, then `classDef node`,
-    /// then each attached class in order, then the node's own `style`; the last stroke wins.
     pub fn resolveNodes(s: *const Styles, nodes: []sg.Node) void {
         const base = s.strokeOfClass("node") orelse s.strokeOfClass("default");
         for (nodes) |*n| {
@@ -92,8 +85,6 @@ pub const Styles = struct {
         return s.classes.get(name) orelse null;
     }
 
-    /// One colour per declared edge: its last `linkStyle` stroke, else `linkStyle default`. Empty
-    /// when no `linkStyle` gave a stroke.
     pub fn resolveEdges(s: *const Styles, a: std.mem.Allocator, edge_count: usize) error{OutOfMemory}![]const ?Rgb {
         if (s.links.items.len == 0 or edge_count == 0) return &.{};
         const out = try a.alloc(?Rgb, edge_count);

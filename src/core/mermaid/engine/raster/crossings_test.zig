@@ -74,7 +74,6 @@ test "V-D-CROSS-01: two independent perpendicular edges cross as a transversal" 
     try testing.expectEqual(mask_ns, lat.atConst(5, 4).neighbours.toMask());
     try testing.expectEqual(mask_ns, lat.atConst(5, 6).neighbours.toMask());
 
-    // First writer wins: with the vertical written first, the crossing reads │.
     var lat_v = try makeLattice(a, 11, 11);
     defer a.free(lat_v.cells);
     const es_v = [_]sketch.EdgePath{ edge(1, &v, .none), edge(0, &h, .none) };

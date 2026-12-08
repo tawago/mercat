@@ -41,9 +41,7 @@ pub const Resolved = struct {
     pivot_port: ?sketch.Port = null,
     direction: fan_mod.Direction = .out,
     peers: []Peer,
-    /// The pivot's decoration keeps one plain stem cell before the junction.
     plain_base: bool = false,
-    /// Every decorated tap keeps one plain cell between its mark and the rail.
     plain_leaves: bool = false,
 };
 
@@ -202,8 +200,6 @@ pub fn build(
     };
 }
 
-/// The rail's distance from its anchor that leaves three cells to each decorated end, or the
-/// nearest one when no distance does.
 fn plainOffset(resolved: Resolved, anchor: i32, obstacle: i32, delta: i32) i32 {
     const fan_in = resolved.direction == .in;
     var leaves = false;

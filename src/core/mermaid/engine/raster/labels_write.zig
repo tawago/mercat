@@ -18,7 +18,6 @@ pub fn writeCont(lat: *lattice.Lattice, x: u32, y: u32) void {
     lat.at(x, y).* = .{ .occupant = .label_cont, .neighbours = .{} };
 }
 
-/// A node label wears its node's outline; every other label wears none.
 fn nodeColour(cell: lattice.Cell) u8 {
     return if (cell.occupant == .node_interior) cell.colour else 0;
 }

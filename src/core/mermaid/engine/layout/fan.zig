@@ -19,8 +19,6 @@ pub fn effectiveLane(f: Fan, peer_lane: u32) u32 {
 
 pub const LABEL_RUN_EXTRA_ROWS: u32 = 3;
 
-/// Whether a label of width `w` centred on `cx` crowds a label of width `qw` centred on `qx`,
-/// or the bare stroke at `qx` when `qw` is 0.
 pub fn labelsOverlap(cx: i32, w: u32, qx: i32, qw: u32) bool {
     const wi: i32 = @intCast(w);
     const left = cx - @divTrunc(wi - 1, 2);
@@ -99,8 +97,6 @@ pub fn detect(
 
 const Part = struct { key: ?u8, peers: []FanEdge };
 
-/// The fans at one pivot end: one, or in a graph with no sharing by place one per share key whose relations form a
-/// rail, the first also holding every peer no rail takes, in the pivot's peer order.
 fn byKey(a: std.mem.Allocator, graph: sg.SemGraph, direction: ledger.BundleDirection, pivot: sg.NodeId, all: []FanEdge) error{OutOfMemory}![]const Part {
     if (graph.sharing_by_place) {
         const one = try a.alloc(Part, 1);

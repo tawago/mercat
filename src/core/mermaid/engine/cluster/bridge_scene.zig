@@ -165,7 +165,6 @@ pub fn boxScore(
     return score;
 }
 
-/// Cells where a row run passes through a frame's side wall.
 pub fn wallCrossings(poly: []const Pt, clusters: []const sketch.ClusterFrame) u64 {
     var n: u64 = 0;
     for (poly[0..poly.len -| 1], poly[@min(1, poly.len)..]) |a, b| {
@@ -181,8 +180,6 @@ pub fn wallCrossings(poly: []const Pt, clusters: []const sketch.ClusterFrame) u6
     return n;
 }
 
-/// Cells where a vertical run of `poly` pierces a frame's title: its name, and the blank on each
-/// side of it.
 pub const TitlePierces = struct { name: u64 = 0, blank: u64 = 0 };
 
 pub fn titlePierces(poly: []const Pt, clusters: []const sketch.ClusterFrame) TitlePierces {
@@ -202,7 +199,6 @@ pub fn titlePierces(poly: []const Pt, clusters: []const sketch.ClusterFrame) Tit
     return n;
 }
 
-/// The cells a crossing keeps clear next to each of its ports: two cells out from the box.
 pub fn portStubs(poly: []const Pt) [4]Pt {
     const n = poly.len;
     return stubs(poly[0], stepDir(poly[0], poly[1]), poly[n - 1], stepDir(poly[n - 1], poly[n - 2]));
@@ -214,8 +210,6 @@ pub fn stubs(start: Pt, out_start: ?Step, end: Pt, out_end: ?Step) [4]Pt {
     return .{ stepPt(start, s0), stepPt(stepPt(start, s0), s0), stepPt(end, s1), stepPt(stepPt(end, s1), s1) };
 }
 
-/// Crossings `poly` makes that a reader cannot follow: two side by side along one run (other ink
-/// or a frame side), or one within two cells of its own port.
 pub fn crowdedCrossings(poly: []const Pt, ink: clearance.Obstacles, clusters: []const sketch.ClusterFrame) u64 {
     if (poly.len < 2) return 0;
     var n: u64 = 0;
@@ -371,10 +365,6 @@ fn corridor(
     return privateCorridor(start, end, src_jog_y, tgt_jog_y, if (descending) 1 else -1, placements, from_id, to_id, clusters, obstacles);
 }
 
-/// A private crossing's corridor: among the jog rows nearest the wanted one and the columns nearest
-/// the clear one whose path crosses no box, the first with the least ink run along, then crowded
-/// crossings, frame side walls pierced, frame title names pierced, cells run along the inside of a
-/// frame side and title blanks pierced.
 fn privateCorridor(
     start: Pt,
     end: Pt,
@@ -423,7 +413,6 @@ fn privateCorridor(
     return best orelse at(end, src_jog_y, tgt_jog_y, placements, from_id, to_id, clusters, ink);
 }
 
-/// Cells of `poly` that run along the inside of a frame side, one cell in from it.
 pub fn wallHugs(poly: []const Pt, clusters: []const sketch.ClusterFrame) u64 {
     var n: u64 = 0;
     for (poly[0..poly.len -| 1], poly[@min(1, poly.len)..]) |a, b| {
@@ -456,7 +445,6 @@ fn legBlocked(end: sketch.Point, jog_y: i32, placements: []const sketch.NodePlac
     return sketch_clearance.columnTouchesAny(end.x, @min(jog_y, end.y), @max(jog_y, end.y), placements, from_id, to_id);
 }
 
-/// The column a re-routed crossing descends.
 pub fn corridorColumn(p: types.Pending, placements: []const sketch.NodePlacement, clusters: []const sketch.ClusterFrame, obstacles: clearance.Obstacles) i32 {
     return corridor(p.start, p.end, p.to_box, p.sides.exit, placements, p.gf, p.gt, clusters, obstacles, p.cross.private, false).run_col;
 }

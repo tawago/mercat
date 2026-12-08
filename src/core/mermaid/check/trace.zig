@@ -1,21 +1,8 @@
-//! Traces between box borders over the scanned ink.
-//!
-//! Each declared edge is attributed to the unique ink path between two
-//! terminals whose boxes, end markers and stroke match it; that path is the
-//! edge's member ink. A trace between two terminals is admissible when it can
-//! be carried by members from end to end, changing member only at a junction
-//! both members pass, with every one-way member run in the same sense.
-//!
-//! A rail is a straight run holding two or more junctions. Its interior
-//! belongs to every member whose path touches it and is a conduit: a trace
-//! may change member anywhere on it, and no direction is read along it.
-
 const std = @import("std");
 const grid = @import("grid.zig");
 
 pub const Endpoint = struct { label: []const u8, frame: bool = false };
 
-/// `.any` is a path drawn only with corners, junctions and end markers.
 pub const Stroke = enum { any, solid, dotted, thick, mixed };
 
 pub const Relation = struct {
@@ -28,9 +15,7 @@ pub const Relation = struct {
 
 const Member = struct {
     ends: [2]usize,
-    /// Position of each node on the member's path, from its `a` end.
     at: std.AutoHashMapUnmanaged(usize, usize),
-    /// Which way along the path the member's one head points, if it has exactly one.
     one_way: ?bool,
     rails: std.AutoHashMapUnmanaged(usize, void),
 };
@@ -48,7 +33,6 @@ const Tracer = struct {
     seen: []bool,
     parent: []usize,
     depth: []usize,
-    /// Per cell: its horizontal and vertical rail, if it lies on one.
     rail: [2][]usize,
     relations: std.ArrayList(Relation) = .empty,
 
@@ -139,11 +123,6 @@ const Tracer = struct {
         return term.end == end and here.frame == e.frame and std.mem.eql(u8, here.label, e.label);
     }
 
-    // Gives each declared edge the first ink path that can carry it: first
-    // only paths no other edge holds, so parallel edges find their own ink,
-    // then any path, so edges drawn as one line still count as drawn. Last,
-    // a terminal still unclaimed carries any declared edge it fits, since a
-    // second port drawn for the same edge asserts nothing new.
     fn attribute(self: *Tracer, parts: []Part) !void {
         for ([_]bool{ true, false }) |alone| {
             for (self.edges, 0..) |e, i| {
@@ -167,9 +146,6 @@ const Tracer = struct {
         };
     }
 
-    // The shortest path for `e` between two fitting terminals, among equals
-    // the one covering most ink no member covers yet. While `alone`, only
-    // pairs no member holds.
     fn carrier(self: *Tracer, p: *const Part, e: Relation, alone: bool, through: ?usize) !?Member {
         var best: ?[]usize = null;
         var best_fresh: usize = 0;
@@ -202,7 +178,6 @@ const Tracer = struct {
         return m;
     }
 
-    // Whether members can carry a trace along `route` read in one sense.
     fn carried(self: *const Tracer, members: []const Member, route: []const usize, sense: bool) !bool {
         var live = try self.arena.alloc(bool, members.len);
         var next = try self.arena.alloc(bool, members.len);
@@ -249,8 +224,6 @@ const Tracer = struct {
         return .{ .order = order, .terminals = terminals.items };
     }
 
-    // Reads the relations one part asserts; one piece of ink asserts each
-    // relation once, however many of a box's ports reach it.
     fn read(self: *Tracer, p: *const Part) !void {
         const members = p.members.items;
         const first = self.relations.items.len;
@@ -283,7 +256,6 @@ const Tracer = struct {
     }
 };
 
-// One connected, loop-free piece of ink and the edges attributed to it.
 const Part = struct {
     order: []const usize,
     terminals: []const usize,
@@ -315,8 +287,6 @@ fn directional(end: grid.End) bool {
     };
 }
 
-/// Traces every ink component. `ends` names each terminal's box or frame;
-/// `edges` are the declared edges, named the same way.
 pub fn trace(arena: std.mem.Allocator, scan: *grid.Scan, ends: []const Endpoint, edges: []const Relation) ![]const Relation {
     const n = scan.cells + scan.terminals.len;
     const degree = try arena.alloc(usize, n + 1);
@@ -377,8 +347,6 @@ pub fn trace(arena: std.mem.Allocator, scan: *grid.Scan, ends: []const Endpoint,
     return t.relations.items;
 }
 
-// Labels each cell with the straight run it lies on along one axis, keeping
-// only runs that hold two or more junctions.
 fn rails(arena: std.mem.Allocator, scan: *const grid.Scan, start: []const usize, vertical: bool) ![]usize {
     const root = try arena.alloc(usize, scan.cells);
     for (root, 0..) |*r, i| r.* = i;

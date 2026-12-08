@@ -21,7 +21,6 @@ fn end(a: sem_graph.ArrowEnd) check.End {
     };
 }
 
-/// Draws `source` at 80 columns, checks the grid against `want` and reads it back as declared.
 fn expectShared(source: []const u8, want: []const u8) !void {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -44,7 +43,6 @@ fn expectShared(source: []const u8, want: []const u8) !void {
     try std.testing.expectEqual(check.Verdict.faithful, j.verdict);
 }
 
-/// The rails of the layout chosen at 80 columns, each as the share keys of its taps.
 fn railKeys(a: std.mem.Allocator, source: []const u8) ![]const []const ?u8 {
     const g = try graph.build(a, &try parse.parse(a, source));
     const list = try candidates.list(a, g, 80);

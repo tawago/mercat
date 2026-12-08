@@ -162,7 +162,6 @@ test "a decorated star refuses, with or without every pair declared" {
     try testing.expectEqual(rc.Outcome.refuse, v.outcome);
     try testing.expectEqual(@as(usize, 0), v.members.len);
 
-    // Fully backed, so only the undecorated guard can refuse it.
     const members = [_]rc.Member{ decoratedMember(0, 1), decoratedMember(1, 2) };
     const backed = try decide(&members, &[_]rc.Backer{backer(10, 1, 2)});
     defer free(backed);

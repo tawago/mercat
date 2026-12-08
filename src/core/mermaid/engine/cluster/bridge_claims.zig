@@ -20,7 +20,6 @@ pub fn rebuild(
     return out.toOwnedSlice(arena);
 }
 
-/// `outer`: the claim is the outer part's, so its members are read through `finalImages`.
 fn rebuildOne(
     arena: std.mem.Allocator,
     out: *std.ArrayListUnmanaged(rail_star.RailClaim),

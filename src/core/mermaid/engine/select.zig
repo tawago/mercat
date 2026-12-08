@@ -12,7 +12,6 @@ const ink_faults = @import("raster/ink_faults.zig");
 
 const Candidate = ladder.Candidate;
 
-/// The graph's bundle permits, checked unless the graph is clustered.
 pub fn resolvePermits(aa: std.mem.Allocator, graph: sem_graph.SemGraph) !permits_mod.BuildResult {
     const result = try permits_mod.build(aa, graph, .joined);
     if (result.report.bundle_permits_skipped_clustered) return result;
@@ -21,13 +20,11 @@ pub fn resolvePermits(aa: std.mem.Allocator, graph: sem_graph.SemGraph) !permits
     return result;
 }
 
-/// The lowest-scored candidate and the raster it was scored on.
 pub const Chosen = struct {
     cand: Candidate,
     report: raster.RasterReport,
 };
 
-/// The lowest-scored candidate, shipped with the raster its score audited.
 pub fn choose(
     aa: std.mem.Allocator,
     graph: sem_graph.SemGraph,
@@ -46,11 +43,6 @@ pub const Settled = struct {
     chosen: Chosen,
 };
 
-/// A keyed graph once no shared edge crosses a member of its own bundle, bends at its head's base,
-/// meets another rail or closes a loop of ink: each such edge in turn loses its key and keeps its
-/// own line. When the shared drawing still holds more faulty ink than the unshared one, or turns
-/// an axis the unshared one keeps within the width, nothing shares. When its relations cannot
-/// cross its frames in ink a reader can trace and they can without them, the frames are left out.
 pub fn settle(
     aa: std.mem.Allocator,
     graph: sem_graph.SemGraph,
@@ -70,8 +62,6 @@ pub fn settle(
     return if (try untraceableChosen(aa, unframed) < bad) unframed else framed;
 }
 
-/// Ink that loses a relation's path: strokes or heads lost, junctions with foreign ink, a head
-/// run through, a loop, a head pointing at no box, or two relations meeting.
 fn untraceableChosen(aa: std.mem.Allocator, s: Settled) !u32 {
     const r = s.chosen.report;
     const looped: u32 = @intFromBool((try ink_faults.loopEdges(aa, r.lattice)).len != 0);
@@ -147,7 +137,6 @@ fn settleShared(
     }
 }
 
-/// The Graph names borne by the ink drawn under `drawn`: each path's and tap's origin.
 pub fn namesOf(aa: std.mem.Allocator, s: sketch_mod.Sketch, drawn: []const ledger.EdgeId) ![]const ledger.EdgeId {
     var out: std.ArrayListUnmanaged(ledger.EdgeId) = .empty;
     for (drawn) |id| {
@@ -170,7 +159,6 @@ fn addName(aa: std.mem.Allocator, out: *std.ArrayListUnmanaged(ledger.EdgeId), o
     if (!ledger.containsEdge(out.items, name)) try out.append(aa, name);
 }
 
-/// The members of the first rail whose ink meets an earlier rail's.
 fn metRail(aa: std.mem.Allocator, s: sketch_mod.Sketch) !?[]const ledger.EdgeId {
     var owner: std.AutoHashMapUnmanaged(sketch_mod.Point, usize) = .empty;
     for (s.rails, 0..) |rail, ri| {
@@ -196,7 +184,6 @@ fn metRail(aa: std.mem.Allocator, s: sketch_mod.Sketch) !?[]const ledger.EdgeId 
     return null;
 }
 
-/// Where `choose` finds its candidate in the list.
 pub fn chooseIndex(
     aa: std.mem.Allocator,
     graph: sem_graph.SemGraph,
@@ -207,7 +194,6 @@ pub fn chooseIndex(
     return pickInOrder(aa, graph, candidates, try evaluateAll(aa, candidates, graph.direction, subgraph_edges));
 }
 
-/// What the sketch's raster shows of it: the counts the score prices.
 pub fn audit(aa: std.mem.Allocator, s: sketch_mod.Sketch, subgraph_edges: prim.SubgraphEdges) !score_mod.RasterCounts {
     return countsOf(aa, try raster.rasterize(aa, s, subgraph_edges));
 }
@@ -243,7 +229,6 @@ pub const Evaluation = struct {
     report: raster.RasterReport,
 };
 
-/// The raster, its audit counts and the score of a sketch; `index` is its tie-break place.
 pub fn evaluate(
     aa: std.mem.Allocator,
     s: sketch_mod.Sketch,
@@ -267,7 +252,6 @@ fn evaluateAll(
     return evals;
 }
 
-/// Raw rungs in rung order, then motif-packed rungs, then bridge variants.
 pub fn enumerateAll(
     aa: std.mem.Allocator,
     graph: sem_graph.SemGraph,
@@ -338,7 +322,6 @@ fn sameEdgeGeometry(a: sketch_mod.Sketch, b: sketch_mod.Sketch) bool {
     return true;
 }
 
-/// The graph's motif-packed layouts at the packing rungs; empty when the graph has nothing to pack.
 pub fn packedCandidates(
     aa: std.mem.Allocator,
     graph: sem_graph.SemGraph,
@@ -355,9 +338,6 @@ pub fn packedCandidates(
     return out;
 }
 
-/// Index of the lowest score, the earlier candidate winning a tie. Truncate may win only
-/// when raw natural overflows, leaves an edge unrouted, or breaks integrity, and a challenger must beat raw
-/// natural by the natural-preference margin.
 pub fn argmin(
     aa: std.mem.Allocator,
     candidates: []const Candidate,
@@ -382,10 +362,6 @@ fn pick(candidates: []const Candidate, evals: []const Evaluation) usize {
     return if (score_mod.displacesNatural(evals[best.?].score, evals[n].score)) best.? else n;
 }
 
-/// The ladder walked step by step: the first step with a sound candidate (no illegal ink, it fits, routes
-/// every relation, keeps every label and head, and runs through no box), the lowest score within it. When
-/// none is sound, the one with the least illegal ink, then the one that leaves out or cuts the fewest
-/// relations and boxes, then the least width over.
 pub fn pickInOrder(aa: std.mem.Allocator, graph: sem_graph.SemGraph, candidates: []const Candidate, evals: []const Evaluation) !usize {
     const keys = try shareKeys(aa, graph);
     var best: usize = 0;
@@ -410,8 +386,6 @@ fn shareKeys(aa: std.mem.Allocator, graph: sem_graph.SemGraph) ![]const ?u8 {
     return keys;
 }
 
-/// Ink a reader cannot trace: what the raster refuses, ink closing on itself, a head pointing at
-/// no box and two relations meeting other than by a straight crossing.
 fn untraceable(aa: std.mem.Allocator, keys: []const ?u8, c: Candidate, e: Evaluation) !u32 {
     const looped: u32 = @intFromBool((try ink_faults.loopEdges(aa, e.report.lattice)).len != 0);
     return illegalInk(e.counts) + looped + ink_faults.strayHeads(e.report.lattice) + try ink_faults.meets(aa, c.sketch, keys);
@@ -426,9 +400,6 @@ fn illegalInk(k: score_mod.RasterCounts) u32 {
     return k.edge_cells_lost + k.foreign_junction + k.arrowhead_transit + k.arrow_base + k.crossed_base + k.arm_into_head;
 }
 
-/// The step that leaves out the fewest end labels, whatever its direction; then among the steps
-/// that keep the declared direction and the padding, the one that draws the fewest in a slot that
-/// fails its check, then the earliest; after them the later steps in their order.
 fn inOrderBefore(a: Candidate, ea: Evaluation, b: Candidate, eb: Evaluation, declared: sem_graph.Direction) bool {
     const sa = step(a, declared);
     const sb = step(b, declared);
@@ -462,7 +433,6 @@ fn step(c: Candidate, declared: sem_graph.Direction) u8 {
     return @backingInt(c.rung) + @intFromBool(c.rung == .truncate and turned);
 }
 
-/// Boxes the width cuts: any column of theirs at or past the width.
 pub fn cutBoxes(s: sketch_mod.Sketch) u32 {
     var n: u32 = 0;
     for (s.nodes) |p| {

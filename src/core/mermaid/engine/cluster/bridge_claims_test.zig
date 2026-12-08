@@ -33,7 +33,6 @@ fn graphOf(edges: []const sg.Edge) sg.SemGraph {
     };
 }
 
-/// The outer part's pre-stitching edge named `id`, standing for `members`.
 fn standIn(id: sg.EdgeId, from: sg.NodeId, to: sg.NodeId, members: []const sg.EdgeId) sg.Edge {
     return .{ .id = id, .from = from, .to = to, .kind = .solid, .arrow_from = .none, .arrow_to = .none, .label = null, .stands_for_edges = members };
 }

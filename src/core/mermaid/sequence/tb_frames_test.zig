@@ -17,7 +17,6 @@ const inner_span =
     \\    C->>D: done
 ;
 
-/// Places the boundaries over lifelines `x`, the inner ink taken from those lifelines.
 fn placeAt(st: *fixture.Stages, x: []const i32, widen: *std.ArrayList(frames.Widen)) ![]frames.FrameCols {
     const a = st.arena.allocator();
     const step_lo = try a.alloc(i32, st.s.steps.len);

@@ -472,7 +472,6 @@ fn lowerSide(port: sketch.Port) sketch.Port {
     return out;
 }
 
-/// Whether a back edge keeps its own ink, and if so whether its source end carries a decoration.
 pub const Unshared = enum { shared, plain, decorated_from };
 
 pub fn backEdgePolylineAt(

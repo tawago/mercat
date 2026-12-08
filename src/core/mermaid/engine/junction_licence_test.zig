@@ -90,12 +90,10 @@ test "junction licence: a reconstructed three-way port share keeps exact pair sc
     const cells = share.cells orelse return error.MissingPortShareScope;
     const pairs = share.pairwise orelse return error.MissingPairScopes;
 
-    // The share scope is one contiguous vertical run leaving the port.
     for (cells[1..], cells[0 .. cells.len - 1]) |cell, prev| {
         try testing.expectEqual(prev.x, cell.x);
         try testing.expectEqual(prev.y - 1, cell.y);
     }
-    // Each pair's scope is a prefix of it, and exactly one pair reaches further than the others.
     try testing.expectEqual(@as(usize, 3), pairs.len);
     var longest: usize = 0;
     for (pairs, 0..) |pair, i| {
@@ -223,7 +221,6 @@ fn stubCells(lat: *const lattice.Lattice) u32 {
     return n;
 }
 
-/// The one double-ended edge's north head must sit right under a node border.
 fn expectBidirectionalHeadOnBorder(graph: sem_graph.SemGraph, lat: *const lattice.Lattice) !void {
     var both: ?ledger.EdgeId = null;
     for (graph.edges) |e| if (e.arrow_from != .none and e.arrow_to != .none) {
@@ -269,30 +266,20 @@ test "regression corpus renders with no raster defect" {
     const Case = struct {
         source: []const u8,
         widths: []const u32,
-        /// Lay out the declared rung only (no ladder), with production permits.
         natural: bool = false,
-        /// Use the production permit resolver instead of joined permits.
         resolve: bool = false,
         stubs: bool = false,
         head_on_border: bool = false,
-        /// The defect counters each regression pins (all five by default).
         checks: Checks = .{},
     };
     const cases = [_]Case{
-        // Shapes with no foreign meeting.
         .{ .source = "flowchart TD\n  A --> B\n  B --> C\n", .widths = &.{60} },
         .{ .source = "flowchart TD\n  A --> B\n  A --> C\n  A --> D\n", .widths = &.{60} },
-        // A render that merges, honestly.
         .{ .source = "flowchart TD\n  A --> C\n  A --> D\n  B --> C\n  B --> E\n", .widths = &.{60} },
-        // The two-rail K(2,2): the smallest render that could fabricate a junction.
         .{ .source = "flowchart TD\n  A --> C\n  B --> C\n  A --> D\n  B --> D\n", .widths = &.{60} },
-        // flowchart_multilayer_dag_td_12: no one-owner junction, no run that stops in open space.
         .{ .source = multilayer, .widths = &.{ 60, 90, 120 }, .stubs = true, .checks = .{ .transit = false, .lateral = false, .base = false } },
-        // flowchart_arrow_ends_td_6: every head drawn into its port, the declared direction kept.
         .{ .source = arrow_ends, .widths = &.{90}, .head_on_border = true, .checks = .{ .foreign = false, .lost = false, .base = false } },
-        // Cluster unification: a bridge never transits a stitched rail's arrowhead.
         .{ .source = stitched_rail_arrowhead, .widths = &.{120}, .natural = true, .resolve = true, .checks = .{ .base = false } },
-        // Cluster unification: bridges route around each other, not through.
         .{ .source = crossing_bridges, .widths = &.{120}, .resolve = true, .checks = .{ .lost = false, .base = false } },
     };
     for (cases) |c| for (c.widths) |w| {
@@ -374,7 +361,6 @@ test "junction licence: rail membership at both ends — the tap cell reads both
         try testing.expect(s.sharing.sameBundle(bc, ac, crossings.bundleCellAt(x, y)));
         try expectNoRasterDefect(r.report);
 
-        // In production the skip-layer edge is selected at both ends and drawn as one member stroke.
         try testing.expectEqual(@as(usize, 2), s.rails.len);
         try testing.expectEqual(@as(usize, 2), s.sharing.realized.selected_bundles.len);
         for (s.sharing.realized.memberships) |rm| if (rm.edge == ac) {

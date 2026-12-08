@@ -46,10 +46,8 @@ test "the final approach is clean (guards ▼ ▶ ^ v < >) and the jog pad is ne
     const west: sketch.Port = .{ .node = 1, .side = .west, .offset = 1 };
     const Row = struct { dir: sketch.Direction, to: sketch.Rect, virtual: ?Geom = null, pad: ?i32 = null };
     const rows = [_]Row{
-        // Skip corridors through one virtual node.
         .{ .dir = .TD, .to = .{ .x = 0, .y = 20, .w = 8, .h = 3 }, .virtual = .{ .x = 2, .y = 10, .w = 0, .h = 0 } },
         .{ .dir = .LR, .to = .{ .x = 20, .y = 0, .w = 8, .h = 3 }, .virtual = .{ .x = 10, .y = 2, .w = 0, .h = 0 } },
-        // Direct routes with a far and a near target.
         .{ .dir = .LR, .to = .{ .x = 20, .y = 10, .w = 8, .h = 3 }, .pad = 2 },
         .{ .dir = .LR, .to = .{ .x = 8, .y = 10, .w = 8, .h = 3 }, .pad = 1 },
         .{ .dir = .TD, .to = .{ .x = 10, .y = 20, .w = 8, .h = 3 }, .pad = 2 },
@@ -217,7 +215,6 @@ test "ensureBaseStub shifts a turn-at-tip descent back one cell, and leaves a st
     try testing.expect(!rp.ensureBaseStub(&straight, &.{}, 0, 1));
     try testing.expectEqual(sketch.Point{ .x = 5, .y = 9 }, straight[1]);
 
-    // Accept-fallback: no room to shift leaves the polyline untouched.
     const boxed_in = [_]sketch.NodePlacement{ boxes[0], mkPlacement(2, .{ .x = 0, .y = 5, .w = 3, .h = 6 }) };
     var blocked = [_]sketch.Point{
         .{ .x = 70, .y = 6 }, .{ .x = 2, .y = 6 }, .{ .x = 2, .y = 9 }, .{ .x = 3, .y = 9 },

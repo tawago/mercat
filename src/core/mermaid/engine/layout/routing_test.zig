@@ -106,7 +106,6 @@ test "the lane ladder climbs from the planned lane, then descends to lane 0, the
     try seen.append(testing.allocator, ladder.lane);
     while (ladder.next()) try seen.append(testing.allocator, ladder.lane);
 
-    // Planned lane first, then strictly up, then strictly down to 0, each lane once.
     const s = seen.items;
     try testing.expectEqual(@as(u32, 2), s[0]);
     try testing.expectEqual(@as(u32, 0), s[s.len - 1]);

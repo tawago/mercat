@@ -3,8 +3,6 @@ const lattice = @import("../lattice.zig");
 const ledger = @import("../base/ledger.zig");
 const sketch = @import("../sketch.zig");
 
-/// The edges whose ink lies in a connected piece of line ink that closes on itself. A straight
-/// crossing is two pieces, one per axis; box cells end the ink.
 pub fn loopEdges(aa: std.mem.Allocator, lat: lattice.Lattice) ![]const ledger.EdgeId {
     const n = lat.cells.len;
     if (n == 0) return &.{};
@@ -86,8 +84,6 @@ const Pass = enum(u2) { across, along, turn };
 
 const Visit = struct { origin: ledger.EdgeId, pass: Pass };
 
-/// The cells where two declared edges meet other than by crossing straight, unless both carry one
-/// share key. `keys` is indexed by declared edge id.
 pub fn meets(aa: std.mem.Allocator, s: sketch.Sketch, keys: []const ?u8) !u32 {
     var seen: std.AutoHashMapUnmanaged(sketch.Point, Visit) = .empty;
     var count: u32 = 0;
@@ -122,7 +118,6 @@ fn sameKey(keys: []const ?u8, a: ledger.EdgeId, b: ledger.EdgeId) bool {
     return keys[a] != null and keys[a] == keys[b];
 }
 
-/// The heads and end marks that point at no box.
 pub fn strayHeads(lat: lattice.Lattice) u32 {
     var count: u32 = 0;
     for (lat.cells, 0..) |c, i| switch (c.occupant) {

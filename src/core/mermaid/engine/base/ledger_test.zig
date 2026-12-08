@@ -29,7 +29,6 @@ test "bundles from a plan name one bundle per selected bundle" {
 
 test "tie-break comparators order field by field, with no label first" {
     const Ord = std.math.Order;
-    // null sorts before every label, even the empty one.
     const labels = [_]struct { ?[]const u8, ?[]const u8, Ord }{
         .{ null, null, .eq }, .{ null, "", .lt }, .{ null, "x", .lt },
         .{ "x", null, .gt },  .{ "a", "b", .lt }, .{ "a", "a", .eq },
@@ -40,7 +39,6 @@ test "tie-break comparators order field by field, with no label first" {
     const e: E = .{ .from = "S", .to = "T", .kind = 0, .arrow_from = 0, .arrow_to = 2, .label = null };
     const edge_rows = [_]struct { E, Ord }{
         .{ e, .eq },
-        // An earlier field dominates a later label.
         .{ .{ .from = "R", .to = "T", .kind = 0, .arrow_from = 0, .arrow_to = 2, .label = "zzz" }, .gt },
         .{ .{ .from = "S", .to = "U", .kind = 0, .arrow_from = 0, .arrow_to = 2, .label = null }, .lt },
         .{ .{ .from = "S", .to = "T", .kind = 1, .arrow_from = 0, .arrow_to = 2, .label = null }, .lt },

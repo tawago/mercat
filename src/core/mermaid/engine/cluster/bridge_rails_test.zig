@@ -25,7 +25,6 @@ test "realizedRail accepts a shared stem with disjoint tails and refuses re-cont
     pb = path(&recross);
     try std.testing.expect(!try bridge_rails.realizedRail(a, &.{ pa, pb }, .source));
 
-    // A fan-in rail read from the source end is no rail.
     const from_west = [_]Pt{ .{ .x = 2, .y = 0 }, .{ .x = 2, .y = 4 }, .{ .x = 10, .y = 4 }, .{ .x = 10, .y = 9 } };
     const from_east = [_]Pt{ .{ .x = 16, .y = 0 }, .{ .x = 16, .y = 4 }, .{ .x = 10, .y = 4 }, .{ .x = 10, .y = 9 } };
     try std.testing.expect(!try bridge_rails.realizedRail(a, &.{ path(&from_west), path(&from_east) }, .source));

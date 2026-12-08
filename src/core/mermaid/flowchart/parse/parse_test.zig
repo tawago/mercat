@@ -56,7 +56,6 @@ test "all shapes" {
     try t.expectEqualStrings("rect", g.nodes[0].label);
     try t.expectEqualStrings("stad", g.nodes[5].label);
     try t.expectEqualStrings("Start", g.nodes[13].label);
-    // An empty label keeps the id as the label.
     try t.expectEqualStrings("N", g.nodes[14].label);
 }
 

@@ -98,25 +98,19 @@ test "each star-law, decoration, style or record defect invalidates a claim" {
         wrong_polarity_end: bool = false,
     };
     const rows = [_]Row{
-        // One wrong pivot, then three disagreeing pivots.
         .{ .members = &.{ outMember(1, 10, 20), outMember(2, 11, 21) } },
         .{ .members = &.{ outMember(1, 10, 20), outMember(2, 11, 21), outMember(3, 12, 22) }, .no_pivot = true },
-        // Duplicate edge, duplicate leaf, self-loop.
         .{ .members = &.{ outMember(7, 10, 20), outMember(7, 10, 21) } },
         .{ .members = &.{ outMember(1, 10, 20), outMember(2, 10, 20) } },
         .{ .members = &.{ outMember(1, 10, 10), outMember(2, 10, 20) } },
-        // Antiparallel is found without trusting pivot_end, which raster/fan_roles reads.
         .{ .members = &.{ outMember(1, 10, 20), withPivotEnd(outMember(2, 20, 10), .target) }, .wrong_polarity_end = true },
-        // Differing and missing pivot-side sites leave no pi.
         .{ .members = &.{ outMember(1, 10, 20), withSite(outMember(2, 10, 21), 0, site(10, .south, 3)) }, .no_pi = true },
         .{ .members = &.{ outMember(1, 10, 20), withSite(outMember(2, 10, 21), 0, null) }, .no_pi = true },
         .{ .members = &.{ outMember(1, 10, 20), circle } },
         .{ .members = &.{ outMember(1, 10, 20), dotted } },
-        // Unresolved endpoint, missing leaf site, and a leaf site on the wrong node.
         .{ .members = &.{ outMember(1, 10, 20), outMember(2, null, 21) } },
         .{ .members = &.{ outMember(1, 10, 20), withSite(outMember(2, 10, 21), 1, null) } },
         .{ .members = &.{ outMember(1, 10, 20), withSite(outMember(2, 10, 21), 1, site(99, .north, 1)) } },
-        // Arity and the zero sentinel id.
         .{ .members = &.{outMember(1, 10, 20)}, .id = rs.no_rail_claim },
     };
     for (rows) |row| {
@@ -155,15 +149,11 @@ test "the licence holds only for a star whose members all block" {
     const Row = struct { members: []const rs.RailLicenceMember, valid: ?bool, non_blocking: bool };
     const rows = [_]Row{
         .{ .members = &.{ head, head2 }, .valid = true, .non_blocking = false },
-        // Directional ends on both sides block nothing.
         .{ .members = &.{ licenceMember(1, 10, 20, .{ .filled, .filled }), licenceMember(2, 10, 21, .{ .filled, .filled }) }, .valid = false, .non_blocking = true },
         .{ .members = &.{ head, licenceMember(2, 10, 21, .{ .none, .none }) }, .valid = false, .non_blocking = true },
-        // An all-arrow-free star, bare or decorated, is not the blocking predicate's to refuse.
         .{ .members = &.{ licenceMember(1, 10, 20, .{ .none, .none }), licenceMember(2, 10, 21, .{ .none, .none }) }, .valid = true, .non_blocking = false },
         .{ .members = &.{ licenceMember(1, 10, 20, .{ .none, .circle }), licenceMember(2, 10, 21, .{ .none, .circle }) }, .valid = null, .non_blocking = false },
-        // A head at the source side alone still blocks.
         .{ .members = &.{ licenceMember(1, 10, 20, .{ .filled, .none }), head2 }, .valid = null, .non_blocking = false },
-        // Placement proxies: one-way crossings block like a head, directed ink refuses.
         .{ .members = &.{ head, head2, one_way[0] }, .valid = null, .non_blocking = false },
         .{ .members = &.{ head, head2, one_way[1] }, .valid = null, .non_blocking = false },
         .{ .members = &.{ head, head2, directed }, .valid = false, .non_blocking = true },

@@ -44,7 +44,6 @@ pub fn route(
     return paths;
 }
 
-/// For private crossings, the scene's ink plus the cells next to each port of the lines already drawn.
 fn withPortStubs(arena: std.mem.Allocator, crossings: []const Crossing, obstacles: clearance.Obstacles, edge_paths: []const sketch.EdgePath) error{OutOfMemory}!clearance.Obstacles {
     for (crossings) |c| {
         if (!c.private) continue;
@@ -131,8 +130,6 @@ fn slideOffArrowheads(pends: []Pending, obstacles: clearance.Obstacles) void {
     }
 }
 
-/// Moves each private crossing's port off separator rows and off cells other ink already
-/// leaves the face from, toward its far end.
 fn privatePorts(
     arena: std.mem.Allocator,
     pends: []Pending,
@@ -168,8 +165,6 @@ fn privatePorts(
     }
 }
 
-/// The face cell nearest `c0` toward `far` that is free; `clear_way` also wants no ink leaving
-/// the face between it and `far`.
 fn freeCell(np: sketch.NodePlacement, side: sketch.Dir4, c0: i32, far: i32, obstacles: clearance.Obstacles, pends: []const Pending, self: usize, clear_way: bool) ?i32 {
     const rng = corridors.faceRange(np.rect, side);
     var outward: clearance.Outward = .{ .from = c0, .sign = if (far < c0) -1 else 1, .reach = rng.hi - rng.lo };
@@ -190,15 +185,11 @@ fn isElbow(placements: []const sketch.NodePlacement, p: Pending) bool {
     return !scene.rerouted(p, placements);
 }
 
-/// Where along the face a crossing's line heads from this end: the far port, or the corridor
-/// column it descends when its straight line is blocked.
 fn farCoord(p: Pending, exit: bool, placements: []const sketch.NodePlacement, clusters: []const sketch.ClusterFrame, ink: clearance.Obstacles) i32 {
     if (scene.rerouted(p, placements)) return scene.corridorColumn(p, placements, clusters, ink);
     return faceCoord(if (exit) p.end else p.start, if (exit) p.sides.exit else p.sides.entry);
 }
 
-/// A face cell no separator, ink or other crossing holds, with no ink leaving the face between it
-/// and where its line heads.
 fn portFree(np: sketch.NodePlacement, side: sketch.Dir4, c: i32, far: i32, obstacles: clearance.Obstacles, pends: []const Pending, self: usize) bool {
     if (np.isRule(side, corridors.portOffset(np.rect, side, c))) return false;
     if (obstacles.covers(onFace(np.rect, side, c))) return false;
@@ -213,8 +204,6 @@ fn portFree(np: sketch.NodePlacement, side: sketch.Dir4, c: i32, far: i32, obsta
     return !heldBefore(pends, self, np.id, side, c);
 }
 
-/// Routes the crossings in order; when a private crossing finds no clean corridor, routes once more
-/// with those crossings first, keeps the build with fewer such crossings and re-routes what is left.
 fn buildPaths(
     arena: std.mem.Allocator,
     pends: []const Pending,
@@ -244,8 +233,6 @@ fn buildPaths(
 
 const RIP_PASSES = 3;
 
-/// Re-routes each private crossing that still meets other ink against the ink of every other
-/// crossing, keeping the new corridor when it meets less.
 fn ripUp(
     arena: std.mem.Allocator,
     paths: []sketch.EdgePath,
@@ -338,7 +325,6 @@ fn buildOrdered(
     return .{ .paths = out, .dirty = try dirty.toOwnedSlice(arena) };
 }
 
-/// Other ink plus the end stubs of the private crossings still to route, which no corridor may move.
 fn laterStubs(arena: std.mem.Allocator, dyn: clearance.Obstacles, later: []const Pending) error{OutOfMemory}!clearance.Obstacles {
     var runs: std.ArrayListUnmanaged([2]Pt) = .empty;
     var heads: std.ArrayListUnmanaged(Pt) = .empty;
@@ -449,7 +435,6 @@ fn slideOffHeads(
     return false;
 }
 
-/// Held by another crossing that keeps its port: one already settled, or one that is not private.
 fn heldBefore(pends: []const Pending, self: usize, node: sketch.NodeId, side: sketch.Dir4, c: i32) bool {
     for (pends, 0..) |q, qi| {
         if (qi == self or (qi > self and q.cross.private)) continue;

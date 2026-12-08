@@ -6,15 +6,12 @@ const stitch_sharing = @import("stitch_sharing.zig");
 const rail_star = @import("../base/rail_star.zig");
 const bundle_mod = @import("../base/bundle.zig");
 
-/// How many molecule nodes the part holds.
 pub fn count(graph: sg.SemGraph) u32 {
     var n: u32 = 0;
     for (graph.nodes) |node| n = @max(n, node.molecule + 1);
     return n;
 }
 
-/// The part's Graph cut to one molecule nodes: its nodes and the edges between them, in the
-/// part's order. Edge names, and the tables they index, stay as they are.
 pub fn cut(arena: std.mem.Allocator, graph: sg.SemGraph, molecule: u32) error{OutOfMemory}!sg.SemGraph {
     var nodes: std.ArrayListUnmanaged(sg.Node) = .empty;
     for (graph.nodes) |n| if (n.molecule == molecule) try nodes.append(arena, n);
@@ -32,8 +29,6 @@ pub fn holds(nodes: []const sg.Node, id: sg.NodeId) bool {
     return false;
 }
 
-/// A flat plan, naming edges and nodes by name, cut to the nodes of one molecule nodes: the
-/// groups pivoting on them, numbered again in order, and the memberships of their edges.
 pub fn cutPlan(arena: std.mem.Allocator, plan: ledger.BundlePermits, part: sg.SemGraph) error{OutOfMemory}!ledger.BundlePermits {
     const renamed = try arena.alloc(?ledger.CandidateBundleId, plan.groups.len);
     var groups: std.ArrayListUnmanaged(ledger.CandidateBundle) = .empty;
@@ -62,15 +57,11 @@ fn rename(renamed: []const ?ledger.CandidateBundleId, groups: []const ledger.Can
     return null;
 }
 
-/// One molecule nodes laid out alone, and where its earliest layer begins along the flow: the
-/// top of its first boxes in top-down, their bottom in bottom-up, their left side in
-/// left-right, their right side in right-left.
 pub const Part = struct {
     sketch: sketch.Sketch,
     first: i32,
 };
 
-/// Where the earliest layer of a Layout begins along the flow, read off the boxes of `firsts`.
 pub fn firstLine(s: sketch.Sketch, firsts: []const sg.NodeId) i32 {
     var line: ?i32 = null;
     for (s.nodes) |p| {
@@ -94,7 +85,6 @@ pub fn firstLine(s: sketch.Sketch, firsts: []const sg.NodeId) i32 {
     };
 }
 
-/// A rectangle read with the flow running down: `across` from the left, `along` from the top.
 pub const Box = struct {
     across: u32,
     along: u32,
@@ -111,10 +101,6 @@ fn boxOf(p: Part) Box {
     };
 }
 
-/// Where each rectangle starts, read with the flow running down: side by side across the flow,
-/// `blank` cells apart, the first boxes of a row level; a row wraps, as words do, when the next
-/// would pass `width`, and then begins `blank` cells past every rectangle before it. Rows wrap
-/// only when `wraps`.
 pub fn arrange(arena: std.mem.Allocator, boxes: []const Box, blank: u32, width: u32, wraps: bool) error{OutOfMemory}![]sketch.Point {
     const at = try arena.alloc(sketch.Point, boxes.len);
     const gap: i32 = @intCast(blank);
@@ -143,9 +129,6 @@ pub fn arrange(arena: std.mem.Allocator, boxes: []const Box, blank: u32, width: 
     return at;
 }
 
-/// The molecule nodes of one part put together, in their order: side by side across the flow,
-/// `blank` cells apart, the first boxes level, wrapping in top-down and bottom-up when the next
-/// would pass the width. Each keeps its own drawing, moved whole.
 pub fn join(arena: std.mem.Allocator, parts: []const Part, blank: u32) error{OutOfMemory}!sketch.Sketch {
     const direction = parts[0].sketch.direction;
     const budget = parts[0].sketch.budget;

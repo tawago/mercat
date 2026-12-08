@@ -339,7 +339,6 @@ test "a licensed shared-source or shared-target fan moves its whole rail off a s
             .{ .id = 1, .from = 0, .to = 2, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
         };
         if (fan_in) {
-            // Without rails both jogs sit on the static run's row, so it is in the way.
             const plain = try bridges.route(a, &crossings, &placements, &.{}, &.{}, &statics, .TD, .plain);
             try std.testing.expectEqual(@as(i32, 18), plain[0].polyline[1].y);
             try std.testing.expectEqual(@as(i32, 18), plain[1].polyline[1].y);

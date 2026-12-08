@@ -114,7 +114,6 @@ test "incomplete overlapping fans get separate lanes" {
     try testing.expectEqual(@as(u32, 2), ledger.gaps[0].rows_used);
     try testing.expectEqual(@as(u32, 2), ledger.extraRows(0));
     try testing.expectEqual(@as(?i32, null), ledger.rowOfFan(4, .in, 0));
-    // The two lanes take distinct ledger rows, and the gap reserves exactly those.
     const row_a = ledger.rowOfFan(0, .out, 0) orelse return error.MissingRail;
     const row_c = ledger.rowOfFan(2, .out, 0) orelse return error.MissingRail;
     try testing.expect(row_a != row_c);

@@ -415,7 +415,6 @@ test "a drawing that leaves an end label out never beats one that draws them all
     try std.testing.expect(std.mem.indexOf(u8, out, "is not drawn") == null);
 }
 
-/// The display row and column of the first `mark` in a plain drawing, every glyph one cell wide.
 fn find(lines: []const []const u21, mark: u21) ?[2]usize {
     for (lines, 0..) |l, r| for (l, 0..) |c, x| if (c == mark) return .{ r, x };
     return null;

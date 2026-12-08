@@ -20,8 +20,6 @@ fn end(a: sem_graph.ArrowEnd) check.End {
     };
 }
 
-/// Draws `source` at `width`, checks the grid against `want` and reads it back as faithful; in the
-/// chosen layout no port sits on a separator row and no two relations share a port.
 fn expectDrawn(source: []const u8, width: u32, want: []const u8) !void {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();

@@ -88,9 +88,6 @@ pub const NodePlacement = struct {
         return self.head_lines != 0 and k >= self.head_lines;
     }
 
-    /// Where the box writes its line `k`: `off` rows below its top, from column `first`, the
-    /// text fitted to the box. With `flipped` the rules are read as they stand once the drawing
-    /// is turned upside down.
     pub fn textLine(self: NodePlacement, k: usize, flipped: bool) ?TextLine {
         if (self.rect.w < 3 or self.rect.h < 3) return null;
         const inner: u32 = self.rect.w - 2;
@@ -157,7 +154,6 @@ pub const EdgePath = struct {
         return self.polyline.len >= 2 or self.kind == .invisible;
     }
 
-    /// The edge's Graph name.
     pub fn declaredId(self: EdgePath) EdgeId {
         return if (self.origin == std.math.maxInt(EdgeId)) self.id else self.origin;
     }
@@ -173,7 +169,6 @@ pub const Tap = struct {
     continues: bool = false,
     origin: EdgeId = std.math.maxInt(EdgeId),
 
-    /// The edge's Graph name.
     pub fn declaredId(self: Tap) EdgeId {
         return if (self.origin == std.math.maxInt(EdgeId)) self.edge else self.origin;
     }
@@ -196,8 +191,6 @@ pub const Rail = struct {
         return .{ tap.at, tap.landing };
     }
 
-    /// Ink a tap's edge takes on the rail: the stem, the crossbar from the junction to the tap,
-    /// and the tap down to its landing.
     pub fn inkOf(self: Rail, tap: Tap) i32 {
         const junction = self.stem[self.stem.len - 1];
         return length(self.stem) + manhattan(junction, tap.at) + manhattan(tap.at, tap.landing);
@@ -208,7 +201,6 @@ fn manhattan(p: Point, q: Point) i32 {
     return @intCast(@abs(p.x - q.x) + @abs(p.y - q.y));
 }
 
-/// Cells a polyline runs, end to end.
 pub fn length(points: []const Point) i32 {
     if (points.len < 2) return 0;
     var total: i32 = 0;
@@ -228,30 +220,22 @@ pub const Diagnostic = union(enum) {
     },
 };
 
-/// Where an end label stands: beside its end run, or under a horizontal tip over its own box.
 pub const SlotPlace = enum { ordinary, border };
 
-/// The cells layout claims for one end label before routing: the end that owns it, its end run
-/// from the port, and the row of display cells the text takes.
 pub const Slot = struct {
-    /// The edge, by its Graph name, and which of its end labels.
     edge: EdgeId,
     end: u1,
     node: NodeId,
     text: []const u8,
     port: Point,
-    /// One cell along the end run, away from the port.
     step: Point,
-    /// Cells from the port to the first and last host cell.
     first_host: u32,
     last_host: u32,
     row: i32,
     first: i32,
     last: i32,
     place: SlotPlace = .ordinary,
-    /// The end carries a decoration, so its ordinary hosts begin past it, at its base.
     decorated: bool = false,
-    /// False when no lawful place was found and the claim holds the place closest to the tip.
     lawful: bool = true,
 
     pub fn vertical(self: Slot) bool {
@@ -263,15 +247,11 @@ pub const Slot = struct {
         return .{ .x = self.port.x + self.step.x * k, .y = self.port.y + self.step.y * k };
     }
 
-    /// The stretch: the port, the decoration, the host cells from its base on, and one cell more.
     pub fn onStretch(self: Slot, p: Point) bool {
         const d = self.distance(p) orelse return false;
         return d <= @as(i32, @intCast(self.last_host)) + 1;
     }
 
-    /// How far a route's run at this end reaches along the step from the port, when the route
-    /// ends at the port or the cell next to it; null when it ends elsewhere or turns off the step
-    /// before the tip.
     pub fn reach(self: Slot, poly: []const Point) ?i32 {
         if (poly.len < 2) return null;
         const n = poly.len;
@@ -295,18 +275,15 @@ pub const Slot = struct {
         return d;
     }
 
-    /// Whether a run reaching `d` holds the stretch; under a tip the tip alone.
     pub fn holds(self: Slot, d: i32) bool {
         if (self.place == .border) return d >= 1;
         return d > @as(i32, @intCast(self.last_host));
     }
 
-    /// The edge's cell next to the port.
     pub fn tip(self: Slot) Point {
         return self.along(1);
     }
 
-    /// The slot's cells and every cell that touches one.
     pub fn inClearing(self: Slot, p: Point) bool {
         return p.y >= self.row - 1 and p.y <= self.row + 1 and p.x >= self.first - 1 and p.x <= self.last + 1;
     }
@@ -329,24 +306,16 @@ pub const Sketch = struct {
     edges: []const EdgePath,
     rails: []const Rail = &.{},
     sharing: sharing_mod.Sharing = .{},
-    /// Indexed by `EdgePath.origin` and `Tap.origin`.
     edge_colours: []const ?prim.Rgb = &.{},
-    /// Indexed by `EdgePath.origin`.
     end_labels: []const prim.EndLabels = &.{},
-    /// Indexed by `EdgePath.origin`: the edge's ends read on the end side.
     end_side: []const bool = &.{},
-    /// One per end label layout claimed room for; an end label without one is placed by search.
     slots: []const Slot = &.{},
-    /// Claims omitted once the routes were drawn: end labels layout claimed room for that have no slot.
     slots_omitted: u32 = 0,
     diagnostics: []const Diagnostic,
     budget: WidthBudget,
-    /// The rectangle of each molecule nodes of the part laid out last, in their order; empty when
-    /// the part is one molecule nodes.
     molecules: []const Rect = &.{},
 };
 
-/// Ink an edge takes, port to port, by its Graph name: its routes and its share of any rail.
 pub fn inkLength(s: Sketch, origin: EdgeId) i32 {
     var total: i32 = 0;
     for (s.edges) |ep| if (ep.declaredId() == origin) {

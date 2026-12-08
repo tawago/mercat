@@ -12,7 +12,6 @@ pub const Rgb = struct {
     g: u8,
     b: u8,
 
-    /// `rgb` or `rrggbb` hex digits, without the `#`.
     pub fn fromHex(digits: []const u8) ?Rgb {
         var v: [6]u8 = undefined;
         switch (digits.len) {
@@ -38,7 +37,6 @@ pub const Rgb = struct {
     }
 };
 
-/// A painted byte range `[start, start + len)` and the colour it wears.
 pub const ColourRun = struct { start: u32, len: u32, rgb: Rgb };
 
 pub const Direction = enum {
@@ -123,21 +121,14 @@ pub const EdgeKind = enum {
 
 pub const BridgeBuild = enum { plain, dodged, railed };
 
-/// How the width ladder is walked: every rung scored together, or one step after another, each
-/// step kept on top of the ones before it and taken only when none before it fits.
 pub const Walk = enum { scored, in_order };
 
-/// The degradation steps a Graph takes, and how its width ladder is walked.
 pub const Degradation = struct {
     walk: Walk = .scored,
-    /// A shared edge whose ink strays from its rail loses its sharing group and becomes a stroke.
     unshare_strays: bool = false,
-    /// Cluster boundaries are left undrawn when edges cannot cross them in ink that reads back.
     omit_cluster_boundaries: bool = false,
 };
 
-/// Text that belongs to one end of one edge: the end that meets `node`. On an edge from a node to
-/// itself both ends meet it, and `at_source` says which end the text was written at.
 pub const EndLabel = struct { node: NodeId, text: []const u8, at_source: bool = false };
 
 pub const EndLabels = [2]?EndLabel;
@@ -252,8 +243,6 @@ pub fn truncateToWidth(text: []const u8, max_w: u32) []const u8 {
 
 pub const LINE_BREAK: u8 = '\n';
 
-/// `text` with every line-break marker (`<br>`, `<br/>`, `<BR />`, literal `\n`) replaced by
-/// the label line break; the same slice when there is none.
 pub fn labelBreaks(a: std.mem.Allocator, text: []const u8) error{OutOfMemory}![]const u8 {
     var first: usize = 0;
     while (first < text.len and breakAt(text, first) == null) first += 1;

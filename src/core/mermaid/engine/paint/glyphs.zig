@@ -2,24 +2,18 @@ const std = @import("std");
 const prim = @import("prim");
 const lattice = @import("../lattice.zig");
 
-/// Indexed by the neighbour mask: n = 1, e = 2, s = 4, w = 8.
 const light = [16]u21{ ' ', '╵', '╶', '└', '╷', '│', '┌', '├', '╴', '┘', '─', '┴', '┐', '┤', '┬', '┼' };
 const dotted = [16]u21{ ' ', '┊', '╌', '└', '┊', '┊', '┌', '├', '╌', '┘', '╌', '┴', '┐', '┤', '┬', '┼' };
 const thick = [16]u21{ ' ', '║', '═', '╚', '║', '║', '╔', '╠', '═', '╝', '═', '╩', '╗', '╣', '╦', '╬' };
-/// A border a thick edge ends on: light corners, double where the edge meets it.
 const thick_border = [16]u21{ ' ', '╨', '╞', '└', '╥', '║', '┌', '╞', '╡', '┘', '═', '╨', '┐', '╡', '╥', '┼' };
 
-/// Indexed by Dir4: north, east, south, west.
 const filled_arrow = [4]u21{ '▲', '▶', '▼', '◀' };
 const open_arrow = [4]u21{ '△', '▷', '▽', '◁' };
 
-/// What a shape draws on its border in place of the light line; null leaves the light glyph.
 const Outline = struct {
-    /// nw, ne, se, sw: the order of the corner roles.
     corners: [4]?u21 = @splat(null),
     west: ?u21 = null,
     east: ?u21 = null,
-    /// The top and bottom are double lines; an arm meeting one turns it into a tee.
     lids: bool = false,
 };
 
@@ -45,7 +39,6 @@ comptime {
     for (corner_roles, 0..) |role, i| std.debug.assert(@intFromEnum(role) == i);
 }
 
-/// The glyph of an ink cell, or null where the cell is blank or carries text.
 pub fn ink(cell: lattice.Cell) ?u21 {
     const mask = cell.neighbours.toMask();
     return switch (cell.occupant) {

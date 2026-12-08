@@ -47,7 +47,6 @@ test "bounds run from the exit port to the entry port along the flow, a jog is c
     p.jog = 11;
     try std.testing.expectEqual(@as(?i32, 11), p.clampedJog());
 
-    // A north exit wants the row below the target box (route tests only exit south).
     var back = pending(.north, .{ .x = 1, .y = 20 }, .{ .x = 5, .y = 2 });
     back.to_box = .{ .x = 0, .y = 0, .w = 4, .h = 3 };
     back.jog = 7;

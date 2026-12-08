@@ -137,7 +137,6 @@ fn selfLoopUsual(
     return .{ .polyline = try unrouted(a), .port_from = ep.source, .port_to = ep.target };
 }
 
-/// The loop grown for its own end labels, or null when no grown loop fits without passing round another box.
 pub fn labelledSelfLoop(
     a: std.mem.Allocator,
     direction: sg.Direction,
@@ -212,8 +211,6 @@ pub const EdgesResult = struct {
     claims: []const rail_star.RailClaim,
 };
 
-/// In a graph with no sharing by place, a stroke left unrouted is routed again ahead of the others,
-/// and that order is kept when it leaves fewer strokes unrouted.
 pub fn buildEdgesWithPlan(
     a: std.mem.Allocator,
     graph: sg.SemGraph,
@@ -486,8 +483,6 @@ fn buildEdgesOrdered(
     };
 }
 
-/// How far a tree member's target box stands back from its layer's wall on the arriving side, so
-/// every member of one tree turns on one trunk line.
 fn treeWall(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, placements: []const sketch.NodePlacement, bundles: ledger.RealizedBundles, edge: sg.Edge, to_p: sketch.NodePlacement, side: sketch.Dir4) u32 {
     if (!graph.one_rail_line or !selectedAnywhere(bundles, edge.id)) return 0;
     const ti = lg.real_index.get(edge.to) orelse return 0;

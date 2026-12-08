@@ -213,7 +213,6 @@ test "bundles partition by the effective lane the ink occupies, not peer.lane al
         .{ .edge_id = 20, .peer_idx = 6, .role = .leftmost },
         .{ .edge_id = 21, .peer_idx = 7, .role = .rightmost },
     };
-    // Fan lane 2 lifts peers 0 and 1 onto one lane; peer 2 stays alone on lane 3 and is dropped.
     const fans = [_]fan.Fan{
         .{ .direction = .out, .pivot_idx = 0, .source_layer = 0, .lane = 2, .peers = &peers_a },
         .{ .direction = .in, .pivot_idx = 5, .source_layer = 1, .peers = &peers_b },
@@ -294,7 +293,6 @@ test "refreshLabelWidths reads each member's label width and flags the fan label
     try testing.expect(fans_short[0].labeled);
     try testing.expectEqual(@as(u32, 3), fans_short[0].peers[0].label_width);
 
-    // With no label left the fan is no longer labeled.
     const g_plain = sg.SemGraph{
         .direction = .TD,
         .nodes = &nodes,

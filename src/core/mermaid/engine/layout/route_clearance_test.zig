@@ -83,7 +83,6 @@ test "a decorated terminal cell blocks even a perpendicular crossing at either e
     };
     const source: sk.Port = .{ .node = 0, .side = .south, .offset = 2 };
     const target: sk.Port = .{ .node = 1, .side = .north, .offset = 2 };
-    // Crossings on the departure row (y=3) and the arrival row (y=9).
     for ([_]i32{ 3, 9 }, [_]bool{ true, false }) |y, at_source| {
         const crossing = [_]sk.Point{ .{ .x = 8, .y = y }, .{ .x = 0, .y = y } };
         const plain = [_]EP{.{ .edge = 0, .source = source, .target = target }};
@@ -154,11 +153,9 @@ test "polylineClears refuses every clearance violation regardless of membership 
         try std.testing.expect(!try clearance.polylineClears(a, 0, &through_foreign, &.{}, &rails, &placements, &edge_ports, bundles, 0, 1));
         try std.testing.expect(try clearance.polylineClears(a, 0, &clear, &.{}, &rails, &placements, &edge_ports, bundles, 0, 1));
     }
-    // With no realized memberships a foreign box still refuses the route.
     try std.testing.expect(!try clearance.polylineClears(a, 0, &through_foreign, &.{}, &rails, &placements, &edge_ports, .{}, 0, 1));
     try std.testing.expect(try clearance.polylineClears(a, 0, &clear, &.{}, &rails, &placements, &edge_ports, .{}, 0, 1));
 
-    // A decorated terminal's reservation also holds with no realized memberships.
     const decorated = [_]EP{.{ .edge = 0, .source = .{ .node = 0, .side = .south, .offset = 2 }, .target = .{ .node = 1, .side = .north, .offset = 2 }, .target_decorated = true }};
     const crossing = [_]sk.Point{ .{ .x = 8, .y = 9 }, .{ .x = 0, .y = 9 } };
     const below_source = [_]sk.Point{ .{ .x = 8, .y = 6 }, .{ .x = 0, .y = 6 } };

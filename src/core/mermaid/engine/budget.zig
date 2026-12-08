@@ -15,7 +15,6 @@ pub const Rung = enum(u8) {
     truncate = 4,
 };
 
-/// One laid-out option: the rung whose options produced it, and the transform applied to the graph first.
 pub const Candidate = struct {
     rung: Rung,
     sketch: sketch.Sketch,
@@ -58,7 +57,6 @@ pub const Transform = enum {
     }
 };
 
-/// Lays the graph out once per rung, in rung order.
 pub fn enumerate(
     arena: std.mem.Allocator,
     graph: sem_graph.SemGraph,
@@ -73,7 +71,6 @@ pub fn enumerate(
     return out;
 }
 
-/// The first raw candidate, in rung order, that fits the width; truncate is accepted as it is.
 pub fn firstFit(candidates: []const Candidate) Candidate {
     return candidates[firstFitIndex(candidates)];
 }
@@ -86,7 +83,6 @@ pub fn firstFitIndex(candidates: []const Candidate) usize {
     unreachable;
 }
 
-/// `graph` laid out at `rung` and recorded under `transform`.
 pub fn run(
     arena: std.mem.Allocator,
     graph: sem_graph.SemGraph,
@@ -98,7 +94,6 @@ pub fn run(
     return runTurned(arena, graph, bundle_permits, max_width, rung, transform, rung == .switch_direction);
 }
 
-/// `run` with the direction switch taken or not, whatever the rung.
 pub fn runTurned(
     arena: std.mem.Allocator,
     graph: sem_graph.SemGraph,
@@ -137,11 +132,6 @@ pub fn runTurned(
     return .{ .rung = rung, .sketch = s, .transform = transform };
 }
 
-/// Room for end labels given up an edge at a time, widest first, doubling the count each try,
-/// first with room for mid labels, then, when `without` overflows, with none, until the drawing
-/// fits with every slot kept; `without`, the drawing with no mid label room, when none does. An
-/// edge gives its end labels' room up only where it crosses a boundary or where the gaps are
-/// counted in columns, and there a short end run holds its label under its tip.
 fn denyEndRoom(arena: std.mem.Allocator, g: sem_graph.SemGraph, room: coords.LayoutOptions, bare: coords.LayoutOptions, without: sketch.Sketch) !sketch.Sketch {
     const columns = g.direction == .LR or g.direction == .RL;
     var order: std.ArrayListUnmanaged(Room) = .empty;
@@ -184,8 +174,6 @@ const Room = struct {
     }
 };
 
-/// Labels that break at their spaces broken a quarter narrower each try, at most three tries and
-/// down to eight cells, until the drawing fits; as they were when none fits.
 fn narrowLabels(arena: std.mem.Allocator, g: sem_graph.SemGraph, opts: *coords.LayoutOptions, overflowing: sketch.Sketch) !sketch.Sketch {
     const widest = opts.max_label_width orelse return overflowing;
     var w = widest * 3 / 4;
@@ -202,7 +190,6 @@ fn narrowLabels(arena: std.mem.Allocator, g: sem_graph.SemGraph, opts: *coords.L
     return overflowing;
 }
 
-/// Whether some node's name or note line holds a space and is wider than `w`.
 fn breaksPast(g: sem_graph.SemGraph, w: u32) bool {
     for (g.nodes) |n| {
         var lines = std.mem.splitScalar(u8, n.label, '\n');

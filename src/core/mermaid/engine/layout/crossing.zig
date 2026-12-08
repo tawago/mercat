@@ -42,8 +42,6 @@ pub fn reduceCrossings(allocator: std.mem.Allocator, lg: *LayeredGraph) error{Ou
     copyLayers(lg.layers, best);
 }
 
-/// One vertex in a barycenter sort: the exact fraction `sum / count` decides,
-/// then a vertex off the back edges goes first, then the position it held.
 pub const Key = struct {
     v: u32,
     sum: u64,

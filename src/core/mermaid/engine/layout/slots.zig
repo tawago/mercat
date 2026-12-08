@@ -7,10 +7,6 @@ const border = @import("slots_border.zig");
 
 const Slot = sketch.Slot;
 
-/// One slot for each end label of an edge inside this part, from the port the plan gives that end:
-/// past the decoration, beside its base, right of a vertical end run and below a horizontal one. A
-/// horizontal end run too short for that takes the border place under its tip. With `flip` the
-/// drawing is turned upside down afterwards, so the row goes above here.
 pub fn claim(
     a: std.mem.Allocator,
     graph: sg.SemGraph,
@@ -48,9 +44,6 @@ pub fn claim(
     return out.toOwnedSlice(a);
 }
 
-/// On a straight link between facing ports, an end whose ordinary slot cannot keep its host cells
-/// in the nearer half, or keep two blank cells from the other end's label, takes the border place
-/// when the box allows it.
 fn underTips(a: std.mem.Allocator, pair: *[2]?Slot, points: [2]sketch.Point, edge: sg.EdgeId, placements: []const sketch.NodePlacement, plan: anytype, flip: bool) error{OutOfMemory}!void {
     if (points[0].y != points[1].y) return;
     const length: i32 = @intCast(@abs(points[1].x - points[0].x));
@@ -76,7 +69,6 @@ fn facing(sl: Slot, points: [2]sketch.Point) bool {
     return (other.x - sl.port.x) * sl.step.x > 0;
 }
 
-/// The border place for `sl` when its box allows it, else `sl` as it was.
 fn tryBorder(a: std.mem.Allocator, sl: Slot, edge: sg.EdgeId, placements: []const sketch.NodePlacement, plan: anytype, flip: bool) error{OutOfMemory}!Slot {
     const np = sketch.placementById(placements, sl.node) orelse return sl;
     var ports: std.ArrayListUnmanaged(sketch.Point) = .empty;
@@ -113,7 +105,6 @@ pub fn place(edge: sg.EdgeId, end: u1, el: prim.EndLabel, port: sketch.Point, si
     return hostedAt(s, firstHost(decorated), flip);
 }
 
-/// An ordinary slot whose host cells begin `first_host` cells from the port.
 pub fn hostedAt(base: Slot, first_host: u32, flip: bool) Slot {
     const w: u32 = @intCast(@max(prim.displayWidth(base.text), 1));
     var s = base;
@@ -133,39 +124,26 @@ pub fn hostedAt(base: Slot, first_host: u32, flip: bool) Slot {
     return s;
 }
 
-/// Cells from the port to an end label's first host cell: past the decoration, whose base is the
-/// first host. The label is text, not ink, so beside the base it keeps every guard of the base and
-/// of the decoration's sides.
 pub fn firstHost(decorated: bool) u32 {
     return 1 + @as(u32, @intFromBool(decorated));
 }
 
-/// Cells from the port to its last host cell: one beside a vertical end run, its width under a
-/// horizontal one.
 pub fn lastHost(decorated: bool, width: u32, vertical: bool) u32 {
     return firstHost(decorated) + if (vertical) 0 else @max(width, 1) - 1;
 }
 
-/// Cells from the port to the first cell past the clearing along the end run: a turn there keeps
-/// out of the clearing on either side.
 pub fn pastClearing(decorated: bool, width: u32, vertical: bool) u32 {
     return lastHost(decorated, width, vertical) + 2;
 }
 
-/// Ink an edge needs, port to port, so this end's host cells lie in the half nearer it.
 pub fn nearerHalf(decorated: bool, width: u32, vertical: bool) u32 {
     return 2 * lastHost(decorated, width, vertical) + 1;
 }
 
-/// Offset to the next port on a face, past this end's slot and its clearing: right of a vertical
-/// end run the text, then the clearing past it and two spare cells; below a horizontal one the
-/// slot row and the clearing.
 pub fn faceRoom(width: u32, vertical: bool) u32 {
     return if (vertical) width + 4 else 3;
 }
 
-/// Whether a route keeps the slots: the edge's own end runs begin with their stretch, and no ink
-/// but a stretch enters a clearing.
 pub fn kept(slots: []const Slot, edge: ?sg.EdgeId, poly: []const sketch.Point) bool {
     if (slots.len == 0) return true;
     for (slots, 0..) |s, i| {
@@ -178,8 +156,6 @@ pub fn kept(slots: []const Slot, edge: ?sg.EdgeId, poly: []const sketch.Point) b
     return true;
 }
 
-/// The slots the next routing attempt keeps once a route keeping `keep` is not found: first the
-/// other edges' slots, then none; null when nothing is left to give up.
 pub fn relaxed(a: std.mem.Allocator, slots: []const Slot, keep: []const Slot, edge: ?sg.EdgeId) error{OutOfMemory}!?[]const Slot {
     if (keep.len == 0) return null;
     if (keep.ptr != slots.ptr or edge == null) return &.{};
@@ -189,8 +165,6 @@ pub fn relaxed(a: std.mem.Allocator, slots: []const Slot, keep: []const Slot, ed
     return try foreign.toOwnedSlice(a);
 }
 
-/// Whether a relation's two end labels keep two blank cells between them, counted along the end
-/// runs of a route that begins with both stretches.
 pub fn apart(s: Slot, t: Slot, poly: []const sketch.Point) bool {
     const rs = s.reach(poly) orelse return false;
     const rt = t.reach(poly) orelse return false;
@@ -229,8 +203,6 @@ fn eq(p: sketch.Point, q: sketch.Point) bool {
     return p.x == q.x and p.y == q.y;
 }
 
-/// Whether every claim keeps a slot and every slot keeps the slot law as laid out: a lawful
-/// place, and an ordinary slot's host cells in the half of its edge's ink nearer its end.
 pub fn allKept(s: sketch.Sketch) bool {
     if (s.slots_omitted > 0) return false;
     for (s.slots) |sl| {
@@ -241,19 +213,16 @@ pub fn allKept(s: sketch.Sketch) bool {
     return true;
 }
 
-/// Whether `edge` has a slot.
 pub fn of(slots: []const Slot, edge: sg.EdgeId) bool {
     for (slots) |s| if (s.edge == edge) return true;
     return false;
 }
 
-/// Whether `edge` has a slot at `node`.
 pub fn at(slots: []const Slot, edge: sg.EdgeId, node: sg.NodeId) bool {
     for (slots) |s| if (s.edge == edge and s.node == node) return true;
     return false;
 }
 
-/// Cells from the port to the last host cell of `edge`'s slot at `node`; 0 without one.
 pub fn lastHostAt(slots: []const Slot, edge: sg.EdgeId, node: sg.NodeId) u32 {
     for (slots) |s| if (s.edge == edge and s.node == node) return s.last_host;
     return 0;

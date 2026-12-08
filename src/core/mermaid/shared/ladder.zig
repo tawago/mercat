@@ -2,7 +2,6 @@ const std = @import("std");
 
 pub const Fit = union(enum) { drawn: []const u8, too_wide: u32 };
 
-/// Rungs in order; the first that draws wins. too_wide carries the narrowest width any rung needed.
 pub fn firstFit(rungs: anytype, painter: anytype, max_width: u32) !Fit {
     std.debug.assert(rungs.len > 0);
     var narrowest: u32 = std.math.maxInt(u32);

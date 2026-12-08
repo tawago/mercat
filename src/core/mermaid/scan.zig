@@ -17,7 +17,6 @@ fn isNameChar(c: u8) bool {
     return isIdChar(c) or c == '-';
 }
 
-/// The line scanner the sequence, class, ER and state parsers share.
 pub const Scanner = struct {
     allocator: Allocator,
     source: []const u8,
@@ -108,7 +107,6 @@ pub const Scanner = struct {
         return false;
     }
 
-    /// Consume `keyword` when it stands as a whole word.
     pub fn consumeKeyword(self: *Scanner, keyword: []const u8) bool {
         if (!self.peekKeyword(keyword)) return false;
         self.pos += keyword.len;
@@ -127,18 +125,14 @@ pub const Scanner = struct {
         return true;
     }
 
-    /// A run of letters, digits and underscores; empty when none is next.
     pub fn identifier(self: *Scanner) []const u8 {
         return self.takeWhile(isIdChar);
     }
 
-    /// An identifier that may also contain hyphens (class and entity names).
     pub fn name(self: *Scanner) []const u8 {
         return self.takeWhile(isNameChar);
     }
 
-    /// The text up to the first byte of `stops` or the end of the source, without trailing
-    /// blanks. The stop byte is left unread.
     pub fn textUntil(self: *Scanner, comptime stops: []const u8) []const u8 {
         const start = self.pos;
         while (!self.isAtEnd() and std.mem.indexOfScalar(u8, stops, self.current()) == null) {
@@ -151,7 +145,6 @@ pub const Scanner = struct {
         return self.textUntil("\n");
     }
 
-    /// The text of a `: text` tail, null when no colon is next.
     pub fn labelAfterColon(self: *Scanner) ?[]const u8 {
         if (!self.matchChar(':')) return null;
         self.skipWhitespace();

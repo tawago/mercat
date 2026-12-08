@@ -18,8 +18,6 @@ pub const Cell = struct {
     char: u21 = ' ',
     priority: Priority = .background,
 
-    /// Write `char` unless something of higher priority is there. An edge never overwrites an
-    /// edge of the crossing orientation, so the first line drawn keeps the crossing.
     pub fn set(self: *Cell, char: u21, priority: Priority) bool {
         if (priority == .edge and self.priority == .edge) {
             if ((isHorizontal(self.char) and isVertical(char)) or
@@ -90,8 +88,6 @@ pub const Canvas = struct {
         return &self.cells[uy][ux];
     }
 
-    /// Overwriting either half of a wide grapheme blanks the other half, so the row keeps one
-    /// terminal column per cell.
     pub fn setChar(self: *Canvas, x: i32, y: i32, char: u21, priority: Priority) void {
         const cell = self.getCell(x, y) orelse return;
         const was = cell.char;
@@ -141,10 +137,6 @@ pub const Canvas = struct {
         }
     }
 
-    /// Like drawText, but every grapheme is drawn whole in its first cell and the rest of its
-    /// columns become continuation cells that print nothing, so the row keeps one terminal column
-    /// per cell. A tab is drawn as blanks and a grapheme without a base is drawn on a space as
-    /// wide as the grapheme.
     pub fn drawTextSpanning(self: *Canvas, x: i32, y: i32, text: []const u8, priority: Priority) Allocator.Error!void {
         var col = x;
         var it = unicode.Iterator.init(text);
@@ -232,8 +224,6 @@ pub const Canvas = struct {
     }
 };
 
-/// The display width of `text` when every grapheme is one scalar and none is a tab, else null:
-/// text the canvas cannot place one scalar to a cell is left out whole.
 fn scalarTextWidth(text: []const u8) ?usize {
     var width: usize = 0;
     var it = unicode.Iterator.init(text);
@@ -245,8 +235,6 @@ fn scalarTextWidth(text: []const u8) ?usize {
     return width;
 }
 
-/// The base a baseless grapheme is drawn on: a space, or an ideographic space under a mark measured
-/// wide. An emoji modifier is wide on its own, so it takes a space.
 fn padFor(bytes: []const u8, width: usize) []const u8 {
     const len = std.unicode.utf8ByteSequenceLength(bytes[0]) catch return " ";
     const first = std.unicode.utf8Decode(bytes[0..len]) catch return " ";
@@ -293,7 +281,6 @@ test "drawTextSpanning draws every grapheme whole and keeps the column after it"
         .{ .text = "👩‍💻!", .row = "👩‍💻!    |" },
         .{ .text = "\u{0301}x", .row = " \u{0301}x     |" },
         .{ .text = "\u{3099}x", .row = "\u{3000}\u{3099}x    |" },
-        // A lone emoji modifier opening a line is drawn on a space, keeping the cell before it.
         .{ .text = "🏽x", .row = "| 🏽x   |", .x = 1 },
     };
     for (cases) |case| {

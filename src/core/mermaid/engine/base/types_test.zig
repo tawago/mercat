@@ -10,7 +10,6 @@ test "prim: wrapToWidth splits on spaces, hard breaks and grapheme boundaries" {
     const Row = struct { text: []const u8, cap: u32, want: ?[]const []const u8 = null, first: ?[]const u8 = null };
     const rows = [_]Row{
         .{ .text = "the quick brown fox", .cap = 10, .want = &.{ "the quick", "brown fox" } },
-        // Width 0 is the "do not wrap" guard.
         .{ .text = "anything here", .cap = 0, .want = &.{"anything here"} },
         .{ .text = "alpha\nbeta gamma", .cap = 99, .want = &.{ "alpha", "beta gamma" } },
         .{ .text = "one two\nthree four five", .cap = 8, .want = &.{ "one two", "three", "four", "five" } },
@@ -18,7 +17,6 @@ test "prim: wrapToWidth splits on spaces, hard breaks and grapheme boundaries" {
         .{ .text = "hi superlongword", .cap = 6, .first = "hi" },
         .{ .text = "日本語テスト", .cap = 4 },
         .{ .text = "e\u{0301}e\u{0301}e\u{0301}", .cap = 2, .want = &.{ "e\u{0301}e\u{0301}", "e\u{0301}" } },
-        // A cluster wider than the cap still advances one glyph per line.
         .{ .text = family ++ family, .cap = 1, .want = &.{ family, family } },
     };
     for (rows) |row| {

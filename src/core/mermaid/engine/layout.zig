@@ -83,12 +83,10 @@ pub fn layout(
     return result;
 }
 
-/// The spacing in a layer: the blank cells between two neighbours across the flow.
 pub fn layerSpacing(direction: sg.Direction, opts: LayoutOptions) u32 {
     return if (direction == .LR or direction == .RL) opts.column_gap orelse opts.h_spacing else opts.h_spacing;
 }
 
-/// Each node's layer, by the node's place in `graph.nodes`.
 pub fn flowRanks(allocator: std.mem.Allocator, graph: sg.SemGraph) CoordsError![]u32 {
     var flow = graph;
     flow.direction = .TD;
@@ -206,9 +204,6 @@ fn buildSketch(
     };
 }
 
-/// For each selected bundle that no drawn rail carries, the keyed edges of its key at its pivot
-/// that it leaves out, so the rest may form the rail; when it leaves none out, its members, which
-/// are drawn again as strokes of their own.
 fn railless(a: std.mem.Allocator, graph: sg.SemGraph, s: sketch.Sketch) error{OutOfMemory}![]const sg.EdgeId {
     var out: std.ArrayListUnmanaged(sg.EdgeId) = .empty;
     for (s.sharing.realized.selected_bundles) |sel| {

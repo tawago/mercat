@@ -114,7 +114,6 @@ test "computeBbox: the bbox reserves room for a rail tap label" {
 
     const bbox = bounds.computeBbox(&placements, &edges, &.{}, &polylines, &rails, &.{}, false, 200);
 
-    // The label row above the crossbar adds one row; without the reservation h would be 8.
     try testing.expectEqual(@as(u32, 16), bbox.w);
     try testing.expectEqual(@as(u32, 9), bbox.h);
 }

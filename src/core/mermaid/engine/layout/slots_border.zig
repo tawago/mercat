@@ -5,9 +5,6 @@ const sketch = @import("../sketch.zig");
 const Slot = sketch.Slot;
 const Point = sketch.Point;
 
-/// The border place under a horizontal tip: at the box's left face the first display cell stands
-/// under the tip, at its right face the last; the row reads left to right. With `flip` the drawing
-/// is turned upside down afterwards, so the row goes above here.
 pub fn place(ordinary: Slot, flip: bool) Slot {
     std.debug.assert(!ordinary.vertical());
     const w: i32 = @intCast(@max(prim.displayWidth(ordinary.text), 1));
@@ -27,17 +24,12 @@ pub fn place(ordinary: Slot, flip: bool) Slot {
     return s;
 }
 
-/// Whether a border slot's cells, but the one under the tip, lie on or in its end's box where the
-/// box shows only plain outline or padding, and no other port touches the clearing. `ports` are the
-/// other ends' ports at this box.
 pub fn fits(slot: Slot, np: sketch.NodePlacement, ports: []const Point, flip: bool) bool {
     if (!covers(slot, np, ports, flip)) return false;
     for (ports) |p| if (slot.inClearing(p)) return false;
     return true;
 }
 
-/// Whether a border slot's cells, but the one under the tip, are the box's plain outline or
-/// padding.
 pub fn covers(slot: Slot, np: sketch.NodePlacement, ports: []const Point, flip: bool) bool {
     const under = slot.tip().x;
     var x = slot.first;
@@ -48,7 +40,6 @@ pub fn covers(slot: Slot, np: sketch.NodePlacement, ports: []const Point, flip: 
     return true;
 }
 
-/// A cell of the box a border label may cover: a corner, a plain stretch of outline, or padding.
 fn free(np: sketch.NodePlacement, p: Point, ports: []const Point, flip: bool) bool {
     const r = np.rect;
     if (p.x < r.x or p.x >= r.right() or p.y < r.y or p.y >= r.bottom()) return false;
@@ -71,7 +62,6 @@ fn finalRule(np: sketch.NodePlacement, off: u32, flip: bool) bool {
     return false;
 }
 
-/// The columns the box's text takes on the row `off` cells below its top.
 fn textSpan(np: sketch.NodePlacement, off: u32, flip: bool) ?[2]i32 {
     for (np.lines, 0..) |_, k| {
         const tl = np.textLine(k, flip) orelse return null;

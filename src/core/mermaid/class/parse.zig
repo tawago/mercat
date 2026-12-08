@@ -1,6 +1,3 @@
-//! Class diagram source → Diagram. Line oriented and tolerant: a line that matches no statement
-//! is counted in `skipped`. Every string lives in the caller's arena.
-
 const std = @import("std");
 const model = @import("model.zig");
 const relation = @import("relation.zig");
@@ -120,7 +117,6 @@ const Parser = struct {
         return p.statement(tail);
     }
 
-    /// The innermost namespace still open.
     fn open(p: *const Parser) ?usize {
         return if (p.namespaces.items.len == 0) null else p.namespaces.items[p.namespaces.items.len - 1];
     }
@@ -269,8 +265,6 @@ const Name = struct {
     }
 };
 
-/// A class name at the start of `s`: a backticked name, or name bytes with an optional generic
-/// parameter between tildes.
 fn name(s: []const u8) ?Name {
     if (s.len == 0) return null;
     if (s[0] == '`') {
@@ -306,8 +300,6 @@ fn nameByte(c: u8) bool {
     return std.ascii.isAlphanumeric(c) or c == '_' or c >= 0x80;
 }
 
-/// `~T~` pairs read as `<T>`, nesting included: a tilde followed by a name byte opens, any
-/// other closes an open one. A leading tilde of a feature is its visibility mark and stays.
 pub fn generics(arena: std.mem.Allocator, text: []const u8, keep_lead: bool) ![]const u8 {
     if (std.mem.indexOfScalar(u8, text, '~') == null) return text;
     const out = try arena.dupe(u8, text);
@@ -325,7 +317,6 @@ pub fn generics(arena: std.mem.Allocator, text: []const u8, keep_lead: bool) ![]
     return out;
 }
 
-/// The length of a `:::name` style suffix at the start of `s`, or 0.
 fn styleLen(s: []const u8) usize {
     if (!std.mem.startsWith(u8, s, ":::")) return 0;
     var i: usize = 3;

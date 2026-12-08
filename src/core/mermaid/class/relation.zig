@@ -1,6 +1,3 @@
-//! Relation operators: lexing `<|--`, `*..`, `--()` and their kin, and which class of a
-//! relation becomes the drawn edge's source.
-
 const std = @import("std");
 const prim = @import("prim");
 const model = @import("model.zig");
@@ -15,8 +12,6 @@ pub const Operator = struct {
     len: usize,
 };
 
-/// The operator at the start of `text`. A right `o` counts only when whitespace, a quote or the
-/// end follows it; a left `o` reaches here only after whitespace, since a name swallows it.
 pub fn lex(text: []const u8) ?Operator {
     var i: usize = 0;
     const left: Mark = if (startsWith(text, "<|")) blk: {
@@ -56,15 +51,12 @@ fn startsWith(s: []const u8, p: []const u8) bool {
 }
 
 pub const Ends = struct {
-    /// Whether the left class is the edge's source, the earlier layer.
     left_is_from: bool,
     arrow_from: prim.ArrowKind,
     arrow_to: prim.ArrowKind,
     kind: prim.EdgeKind,
 };
 
-/// The class at the one structural end (triangle or diamond) is the source; otherwise the class
-/// written first is. Each end keeps the decoration written at it.
 pub fn ends(r: model.Relation) Ends {
     const left_is_from = !(r.right_mark.structural() and !r.left_mark.structural());
     const from_mark, const to_mark = if (left_is_from) .{ r.left_mark, r.right_mark } else .{ r.right_mark, r.left_mark };
@@ -90,7 +82,6 @@ fn arrow(m: Mark) prim.ArrowKind {
     };
 }
 
-/// The kind a relation asserts; null for a two-way form or a decoration its line does not take.
 pub fn kindOf(r: model.Relation) ?model.RelationKind {
     if (r.left_mark != .none and r.right_mark != .none) return null;
     const mark = if (r.left_mark != .none) r.left_mark else r.right_mark;
@@ -112,8 +103,6 @@ pub fn kindOf(r: model.Relation) ?model.RelationKind {
     };
 }
 
-/// The key a relation shares ink under: one per kind that may share, null when it has a label or
-/// an end label, or its kind never shares.
 pub fn shareKey(r: model.Relation) ?u8 {
     if (r.label != null or r.left_multiplicity != null or r.right_multiplicity != null) return null;
     const kind = kindOf(r) orelse return null;

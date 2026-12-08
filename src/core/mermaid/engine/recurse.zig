@@ -95,9 +95,6 @@ pub fn stitchOuter(
     return out;
 }
 
-/// A part laid out. With no edge to its own boundary, each molecule nodes is laid out alone and
-/// they are put together side by side across the flow, in their order, the spacing in a layer
-/// apart and never less than one blank cell; else the part is laid out as one.
 pub fn layoutPart(arena: std.mem.Allocator, graph: sem_graph.SemGraph, opts: coords.LayoutOptions) RecurseError!sketch.Sketch {
     const n = molecules.count(graph);
     if (n < 2 or opts.crossing_ends.len != 0 or opts.departures.len != 0) return coords.layout(arena, graph, opts);
@@ -181,7 +178,6 @@ fn departingNodes(arena: std.mem.Allocator, departures: []const cluster_split.De
     return out.toOwnedSlice(arena);
 }
 
-/// The inherited ends the part holds: all of them when `part` is null.
 fn crossingEnds(arena: std.mem.Allocator, inherited: cluster_split.Inherited, part: ?cluster_split.PartIndex) RecurseError![]const coords.CrossingEnd {
     var out: std.ArrayListUnmanaged(coords.CrossingEnd) = .empty;
     for (inherited.arrivals) |a| try appendEnd(arena, &out, .{ .node = a.to, .side = a.side, .edge = a.edge, .end = .target }, a.end_w, part);

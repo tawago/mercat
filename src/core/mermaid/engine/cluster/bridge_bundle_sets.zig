@@ -5,8 +5,6 @@ const bundle_mod = @import("../base/bundle.zig");
 const edge_ends = @import("edge_ends.zig");
 const Final = @import("final_scene.zig").Final;
 
-/// The joined drawing's ink for the outer part's edge `edge`: the edge itself, or the lines of
-/// the edges a pre-stitching edge stands for.
 pub fn finalImages(arena: std.mem.Allocator, fin: Final, edge: sketch.EdgeId) error{OutOfMemory}![]const edge_ends.Ends {
     const placement = edge_ends.find(fin.outer.edges, fin.outer.rails, edge) orelse return &.{};
     if (!fin.sr.isSuper(placement.from) and !fin.sr.isSuper(placement.to)) {

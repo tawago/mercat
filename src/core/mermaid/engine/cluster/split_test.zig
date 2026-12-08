@@ -46,7 +46,6 @@ test "a placement edge records the directedness of the crossings it stands for" 
         .{ .first = .filled, .second = .filled, .stands_for = .forward_one_way, .arrow_free = false, .one_way = true },
         .{ .first = .circle, .second = .circle, .stands_for = .arrow_free, .arrow_free = true, .one_way = false },
         .{ .first = .none, .second = .none, .stands_for = .arrow_free, .arrow_free = true, .one_way = false },
-        // One directed crossing is enough to mark the deduped placement edge.
         .{ .first = .none, .second = .filled, .stands_for = .directed, .arrow_free = false, .one_way = false },
     };
     for (rows) |row| {
@@ -567,7 +566,6 @@ test "a pre-cluster is named where the source first names a node its cluster hol
 
     const r = try split.split(a, g, .{});
     const outer = r.pieces[0].graph.nodes;
-    // The list keeps plain nodes first; the naming order puts K, named through B, before them.
     const want = [_]struct { []const u8, u32 }{ .{ "T", 3 }, .{ "U", 1 }, .{ "K", 0 } };
     try std.testing.expectEqual(want.len, outer.len);
     for (outer, want) |n, w| {
@@ -608,7 +606,6 @@ test "an edge connects its two nodes whatever its kind; an edge from a node to i
     const g: sg.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &.{}, .classes = &.{}, .arena = null };
 
     const r = try split.split(a, try sg.stampMolecules(a, g), .{});
-    // An invisible edge and a note's anchor connect; F, with only an edge to itself, stands alone.
     try expectMolecules(r.pieces[0].graph.nodes, &.{ .{ "A", 0 }, .{ "B", 0 }, .{ "C", 1 }, .{ "D", 1 }, .{ "E", 1 }, .{ "F", 2 } });
 }
 
@@ -617,7 +614,6 @@ test "a pre-cluster connects as every node its cluster holds, though those nodes
     defer arena.deinit();
     const a = arena.allocator();
 
-    // X --> a and Y --> b, with a and b in K; Z is related to nothing.
     const nodes = [_]sg.Node{
         plainNode(0, "Z", null, 0), plainNode(1, "X", null, 1), plainNode(2, "Y", null, 2),
         plainNode(3, "a", 0, 3),    plainNode(4, "b", 0, 4),
@@ -638,7 +634,6 @@ test "two members of a cluster fed from one node outside it are one molecule nod
     defer arena.deinit();
     const a = arena.allocator();
 
-    // P --> a and P --> b feed K from outside; c in K is related to nothing; d in L inside K is fed by P.
     const nodes = [_]sg.Node{
         plainNode(0, "P", null, 0), plainNode(1, "c", 0, 1), plainNode(2, "a", 0, 2),
         plainNode(3, "b", 0, 3),    plainNode(4, "d", 1, 4),
@@ -655,6 +650,5 @@ test "two members of a cluster fed from one node outside it are one molecule nod
     const r = try split.split(a, try sg.stampMolecules(a, g), .{});
     const inner = try split.split(a, r.pieces[1].graph, try r.childInherited(a, 1));
     try std.testing.expectEqual(@as(usize, 0), inner.pieces[0].graph.edges.len);
-    // a, b and the pre-cluster L are fed from P; c is named first and stands alone.
     try expectMolecules(inner.pieces[0].graph.nodes, &.{ .{ "c", 0 }, .{ "a", 1 }, .{ "b", 1 }, .{ "L", 1 } });
 }

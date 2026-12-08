@@ -22,7 +22,6 @@ test "assign colours spans greedily: disjoint spans share a lane at the max base
     const rows = [_]Row{
         .{ .claims = &.{ claim(0, 1, 5), claim(2, 3, 6), claim(4, 5, 4) }, .lanes = 1, .lane_of = &.{ 0, 0, 0 }, .pos = &.{ 6, 6, 6 } },
         .{ .claims = &.{ claim(0, 4, 5), claim(1, 3, 5), claim(2, 2, 5) }, .lanes = 3, .lane_of = &.{ 0, 1, 2 }, .pos = &.{ 5, 6, 7 } },
-        // A hand example with a tie.
         .{ .claims = &.{ claim(0, 1, 5), claim(2, 3, 7), claim(1, 2, 6), claim(4, 5, 7) }, .lanes = 2, .lane_of = &.{ 0, 0, 1, 0 }, .pos = &.{ 7, 7, 8, 7 } },
     };
     for (rows) |row| {

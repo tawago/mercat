@@ -19,7 +19,6 @@ fn crossing(id: sketch.EdgeId, from: sketch.NodeId, to: sketch.NodeId, private: 
 
 const Pass = enum { across, along, turn, end };
 
-/// Every cell of `poly`, with how the line passes it.
 fn cellsOf(a: std.mem.Allocator, poly: []const Pt) !std.AutoArrayHashMapUnmanaged(Pt, Pass) {
     var out: std.AutoArrayHashMapUnmanaged(Pt, Pass) = .empty;
     for (poly[0 .. poly.len - 1], poly[1..], 0..) |p, q, i| {
@@ -37,7 +36,6 @@ fn cellsOf(a: std.mem.Allocator, poly: []const Pt) !std.AutoArrayHashMapUnmanage
     return out;
 }
 
-/// Cells two lines share other than by one crossing the other straight.
 fn meets(a: std.mem.Allocator, paths: []const sketch.EdgePath) !usize {
     var n: usize = 0;
     for (paths, 0..) |p, i| {
@@ -55,7 +53,6 @@ fn meets(a: std.mem.Allocator, paths: []const sketch.EdgePath) !usize {
     return n;
 }
 
-/// Cells of `path` that lie in a box other than its two ends.
 fn throughBoxes(a: std.mem.Allocator, path: sketch.EdgePath, placements: []const sketch.NodePlacement) !usize {
     var n: usize = 0;
     var cells = try cellsOf(a, path.polyline);

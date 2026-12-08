@@ -8,7 +8,6 @@ const t = std.testing;
 
 const solid: token.Link = .{ .kind = .solid, .from = .none, .to = .filled, .label = null };
 
-/// A builder over an arena, with its named nodes already made in the current subgraph.
 fn nodes(b: *Builder, names: []const []const u8) !void {
     for (names) |name| _ = try b.node(name);
 }

@@ -1,6 +1,3 @@
-//! Private crossings, those of a graph that refuses shared ink: ports in the order their lines head
-//! and jog rows that keep their runs from crossing.
-
 const std = @import("std");
 const sketch = @import("../sketch.zig");
 const types = @import("bridge_types.zig");
@@ -34,9 +31,6 @@ fn sortable(p: Pending) bool {
     return p.cross.private and p.vertical();
 }
 
-/// At each box face whose private crossings are all drawn as one elbow, `elbow(p)` telling which
-/// are, they trade ports so that their order along the face is the order of their far ports. A tie
-/// keeps its order.
 pub fn sortPorts(
     arena: std.mem.Allocator,
     pends: []Pending,
@@ -110,9 +104,6 @@ fn sameFrames(a: Pending, b: Pending) bool {
         (a.from_frame == b.to_frame and a.to_frame == b.from_frame);
 }
 
-/// Private crossings between the same two frames trade jog rows so that no crossing's upright run
-/// meets another's jog: one whose upper port sits under another's jog turns above it, one whose
-/// lower port sits under it turns below it.
 pub fn orderJogs(arena: std.mem.Allocator, pends: []Pending) error{OutOfMemory}!void {
     const done = try arena.alloc(bool, pends.len);
     for (pends, done) |p, *d| d.* = !(sortable(p) and p.jog != null);
@@ -155,15 +146,12 @@ fn within(x: i32, a: i32, b: i32) bool {
     return x >= @min(a, b) and x <= @max(a, b);
 }
 
-/// Whether crossing `a` must turn above crossing `b`: `a`'s upper port column lies on `b`'s jog,
-/// or `b`'s lower port column lies on `a`'s.
 fn above(a: Pending, b: Pending) bool {
     const ua = upright(a);
     const ub = upright(b);
     return within(ua.top.x, ub.top.x, ub.bottom.x) or within(ub.bottom.x, ua.top.x, ua.bottom.x);
 }
 
-/// No unplaced crossing of the group must turn above crossing `k`.
 fn free(pends: []const Pending, group: []const usize, placed: []const bool, k: usize) bool {
     for (group, 0..) |g, o| {
         if (o == k or placed[o]) continue;

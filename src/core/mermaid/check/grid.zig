@@ -1,6 +1,3 @@
-//! The ink grammar of a painted grid: which cells are boxes, frames, strokes
-//! and end markers, and which cells the arms join.
-
 const std = @import("std");
 const unicode = @import("unicode");
 
@@ -12,29 +9,19 @@ pub const Finding = struct {
     col: usize,
 
     pub const Kind = enum {
-        /// An arm that reaches no ink, box or frame.
         dangling_arm,
-        /// Ink entering an end marker from its side or through its tip.
         arm_into_marker,
-        /// An end marker whose tip does not touch a box.
         marker_off_box,
-        /// Ink inside a node box.
         ink_in_box,
-        /// Connected ink that reaches fewer than two box borders.
         loose_ink,
-        /// Connected ink that closes a loop: two routes between the same
-        /// cells, so no reader can tell which edge is which.
         ink_cycle,
-        /// Ink that no declared edge accounts for.
         unowned_ink,
-        /// A drawing glyph outside the grammar.
         unknown_glyph,
     };
 };
 
 pub const Style = enum { neutral, solid, dotted, thick };
 
-/// A place a trace ends: a node box or a subgraph frame, by index.
 pub const Target = struct { frame: bool, index: u32 };
 
 pub const Terminal = struct { cell: usize, target: Target, end: End };
@@ -141,7 +128,6 @@ const across = [_]u21{ '─', '═', '┬', '┴', '┼', '╤', '╧', '╥', '
 const left_side = [_]u21{ '│', '(', '<', '├', '┤', '┼', '║', '╞', '╡' };
 const right_side = [_]u21{ '│', ')', '>', '├', '┤', '┼', '║', '╞', '╡', clip };
 
-// Box drawing and geometric shapes: the blocks the painter draws from.
 fn drawing(cp: u21) bool {
     return (cp >= 0x2500 and cp <= 0x257F) or (cp >= 0x25A0 and cp <= 0x25FF) or cp == '✕' or cp == '►' or cp == '◄';
 }
@@ -344,11 +330,8 @@ const Reader = struct {
         }
     }
 
-    // How many side-by-side runs or frames one run may cross in a row.
     const crossings = 6;
 
-    // Where an arm leaving `from` toward `dir` lands once it has passed
-    // whatever lies at `cell`.
     fn reach(self: *Reader, from: usize, cell: usize, dir: u2, jumps: u8) error{OutOfMemory}!void {
         const back = armBit(opposite(dir));
         const owner = self.owner[cell];
@@ -376,8 +359,6 @@ const Reader = struct {
         return self.reach(from, beyond, dir, jumps - 1);
     }
 
-    // Whether `cell` is label text, or the space between two words of a
-    // label that a run in `dir` meets side-on.
     fn inLabel(self: *const Reader, cell: usize, dir: u2) bool {
         const g = self.at(cell);
         if (isText(g)) return true;
@@ -387,8 +368,6 @@ const Reader = struct {
         return isText(self.at(l)) and isText(self.at(r));
     }
 
-    // An edge label written on a run interrupts it; the run resumes on the
-    // label's far side, in line.
     fn overLabel(self: *Reader, from: usize, first: usize, dir: u2) error{OutOfMemory}!void {
         const limit: usize = if (dir % 2 == 0) 4 else 64;
         var cell = first;
@@ -467,7 +446,6 @@ const Reader = struct {
     }
 };
 
-// Parses painted text into cells, one per display column.
 fn grid(arena: std.mem.Allocator, text: []const u8) !struct { rows: []const []const Cell, width: usize, clipped: bool } {
     var rows: std.ArrayList([]const Cell) = .empty;
     var width: usize = 0;
@@ -492,7 +470,6 @@ fn grid(arena: std.mem.Allocator, text: []const u8) !struct { rows: []const []co
     return .{ .rows = rows.items, .width = @max(width, 1), .clipped = clipped };
 }
 
-/// Reads the ink grammar of painted plain text.
 pub fn scan(arena: std.mem.Allocator, text: []const u8) !Scan {
     const g = try grid(arena, text);
     const cells = g.rows.len * g.width;

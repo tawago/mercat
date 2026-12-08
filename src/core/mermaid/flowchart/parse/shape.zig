@@ -1,5 +1,3 @@
-//! A node's bracketed shape and label, read after its id.
-
 const sg = @import("../../engine/sem_graph.zig");
 const scanner = @import("scanner.zig");
 const token = @import("token.zig");
@@ -8,7 +6,6 @@ const Scanner = scanner.Scanner;
 
 pub const Shaped = struct { shape: sg.NodeShape, label: []const u8 };
 
-/// Reads the shape that starts at the next token, which must be an `open` token.
 pub fn read(sc: *Scanner) Shaped {
     const open = token.next(sc).bracket;
     const second = token.peek(sc.*);
@@ -52,7 +49,6 @@ pub fn read(sc: *Scanner) Shaped {
     };
 }
 
-/// `[/.../]`, `[\...\]`, `[/...\]`, `[\.../]`; one that is not closed is a rect.
 fn slanted(sc: *Scanner) Shaped {
     const lead = sc.at(0);
     sc.skip(1);

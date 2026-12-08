@@ -1,6 +1,3 @@
-//! The graph under construction: nodes, edges and subgraphs in source order, plus what a subgraph
-//! endpoint needs to name one member. A skipped line is undone with `begin` and `rollback`.
-
 const std = @import("std");
 const sg = @import("../../engine/sem_graph.zig");
 const style = @import("style.zig");
@@ -16,9 +13,7 @@ const ClusterRec = struct {
     label: []const u8,
     parent: ?ClusterId,
     direction: ?sg.Direction = null,
-    /// Root subgraphs have depth 1.
     depth: u32,
-    /// The last subgraph opened inside this one; null while it is open.
     end: ?ClusterId = null,
     members: std.ArrayList(NodeId) = .empty,
     subs: std.ArrayList(ClusterId) = .empty,
@@ -37,14 +32,11 @@ pub const Built = struct {
 pub const Builder = struct {
     a: std.mem.Allocator,
     nodes: std.ArrayList(sg.Node) = .empty,
-    /// Per node, the depth of the deepest subgraph holding both ends of an edge that leaves it
-    /// (side 0) or enters it (side 1); 0 when there is none.
     links: std.ArrayList([2]u32) = .empty,
     edges: std.ArrayList(sg.Edge) = .empty,
     clusters: std.ArrayList(ClusterRec) = .empty,
     node_ids: std.StringHashMapUnmanaged(NodeId) = .empty,
     cluster_ids: std.StringHashMapUnmanaged(ClusterId) = .empty,
-    /// The innermost open subgraph.
     open: ?ClusterId = null,
     undo: std.ArrayList(Undo) = .empty,
     styles: style.Styles = .{},
@@ -53,7 +45,6 @@ pub const Builder = struct {
         return .{ .a = a };
     }
 
-    /// The node for `raw_id`, created in the open subgraph when it is new.
     pub fn node(b: *Builder, raw_id: []const u8) error{OutOfMemory}!NodeId {
         if (b.node_ids.get(raw_id)) |id| return id;
         const id: NodeId = @intCast(b.nodes.items.len);
@@ -107,7 +98,6 @@ pub const Builder = struct {
         b.open = id;
     }
 
-    /// Closes the innermost open subgraph; false when none is open.
     pub fn closeCluster(b: *Builder) bool {
         const id = b.open orelse return false;
         const c = &b.clusters.items[id];
@@ -116,7 +106,6 @@ pub const Builder = struct {
         return true;
     }
 
-    /// The latest subgraph written with this id.
     pub fn clusterNamed(b: *const Builder, raw_id: []const u8) ?ClusterId {
         return b.cluster_ids.get(raw_id);
     }
@@ -125,10 +114,6 @@ pub const Builder = struct {
         if (b.open) |c| b.clusters.items[c].direction = direction;
     }
 
-    /// The node a subgraph endpoint stands for, read against the nodes and edges so far. A source
-    /// is the last member with no edge to another member, a target the first member with no edge
-    /// from another member; failing that, the last (source) or first (target) member. Null when
-    /// the subgraph holds no node yet.
     pub fn representative(b: *const Builder, cluster: ClusterId, role: Role) ?NodeId {
         const depth = b.clusters.items[cluster].depth;
         var fallback: ?NodeId = null;
@@ -151,15 +136,12 @@ pub const Builder = struct {
         return fallback;
     }
 
-    /// Whether the node is in `cluster` or a subgraph nested anywhere below it. Subgraphs are
-    /// numbered as they open, so the ones below a subgraph are the numbers just after it.
     fn inside(b: *const Builder, node_index: usize, cluster: ClusterId) bool {
         const holder = b.nodes.items[node_index].cluster orelse return false;
         const last = b.clusters.items[cluster].end orelse b.clusters.items.len - 1;
         return cluster <= holder and holder <= last;
     }
 
-    /// Depth of the smallest subgraph holding both nodes; 0 when there is none.
     fn commonDepth(b: *const Builder, a: NodeId, other: NodeId) u32 {
         var x = b.nodes.items[a].cluster orelse return 0;
         var y = b.nodes.items[other].cluster orelse return 0;
@@ -175,14 +157,11 @@ pub const Builder = struct {
         return b.clusters.items[x].depth;
     }
 
-    /// Starts a line that may be undone.
     pub fn begin(b: *Builder) Mark {
         b.undo.clearRetainingCapacity();
         return .{ .nodes = b.nodes.items.len, .edges = b.edges.items.len, .attached = b.styles.attached.items.len };
     }
 
-    /// Drops the nodes, edges and class attachments added since `begin`. A node that existed before keeps the shape
-    /// and label the line gave it.
     pub fn rollback(b: *Builder, mark: Mark) void {
         while (b.undo.pop()) |u| b.links.items[u.node][u.side] = u.old;
         while (b.nodes.items.len > mark.nodes) {
@@ -195,8 +174,6 @@ pub const Builder = struct {
         b.styles.attached.shrinkRetainingCapacity(mark.attached);
     }
 
-    /// The finished graph: subgraphs that hold no node, directly or below, are dropped and the
-    /// rest renumbered.
     pub fn finish(b: *Builder) error{OutOfMemory}!Built {
         const n = b.clusters.items.len;
         const keep = try b.a.alloc(bool, n);

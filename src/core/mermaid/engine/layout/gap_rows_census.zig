@@ -108,11 +108,6 @@ pub const Census = struct {
         return labels[0] != null or labels[1] != null;
     }
 
-    /// Room for end labels beside the run, counted as a slot would take it on a run along the
-    /// Graph's direction, before any slot is claimed: along the run its stretch and clearing past
-    /// the port, less a decoration's base, the first host, which the run's margin holds, and the
-    /// target's head, counted with the heads; `half` is the run that leaves each in its own half.
-    /// Across the layers a label also takes the row below the run.
     pub fn endRoom(c: Census, e: sg.Edge) EndRoom {
         if (!c.endLabelled(e)) return .{ .along = 0, .half = 0, .across = 0 };
         var along: u32 = 0;
@@ -130,10 +125,6 @@ pub const Census = struct {
         return .{ .along = along, .half = half, .across = if (c.graph.direction == .TD) @intCast(widest + 1) else 1 };
     }
 
-    /// Gap rows a fan leaf keeps for its end labels, counted as a slot would take them on a run
-    /// along the Graph's direction: the turn waits past the
-    /// source label's clearing, and the drop to the target holds its label's stretch. A decorated
-    /// source's own row is counted by the claim already.
     pub fn endRows(c: Census, e: sg.Edge) u32 {
         if (!c.endLabelled(e)) return 0;
         var rows: u32 = 0;
@@ -146,8 +137,6 @@ pub const Census = struct {
         return rows;
     }
 
-    /// Rows a fan-in keeps between its jog and the head at its target so the jog turns past the
-    /// end label's clearing; without them the jog lies three cells from the port.
     pub fn headEndRows(c: Census, e: sg.Edge) u32 {
         if (!c.endLabelled(e) or e.arrow_to == .none) return 0;
         var rows: u32 = 0;

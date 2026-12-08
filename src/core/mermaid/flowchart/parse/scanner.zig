@@ -1,6 +1,3 @@
-//! Byte scanner under the flowchart parser: blanks and `%%` comments, words, strings,
-//! punctuation, raw spans and line-break markers. It knows no grammar.
-
 const std = @import("std");
 
 pub const Kind = enum { word, string, open, close, pipe, semicolon, comma, colon, amp, newline, eof, other };
@@ -8,7 +5,6 @@ pub const Kind = enum { word, string, open, close, pipe, semicolon, comma, colon
 pub const Token = struct {
     kind: Kind,
     text: []const u8,
-    /// The bracket byte of an `open` or `close` token.
     bracket: u8 = 0,
 };
 
@@ -33,7 +29,6 @@ pub const Scanner = struct {
         sc.pos = @min(sc.src.len, sc.pos + n);
     }
 
-    /// Skips spaces, tabs and `%%` comments, not newlines.
     pub fn skipBlank(sc: *Scanner) void {
         while (!sc.done()) {
             const c = sc.at(0);
@@ -88,7 +83,6 @@ pub const Scanner = struct {
         return .{ .kind = .word, .text = sc.src[start..sc.pos] };
     }
 
-    /// Raw text up to `close` or the end of the line, `"..."` spans opaque; consumes `close`.
     pub fn rawUntil(sc: *Scanner, close: u8) []const u8 {
         const start = sc.pos;
         while (!sc.done()) {
@@ -104,7 +98,6 @@ pub const Scanner = struct {
         return text;
     }
 
-    /// Raw text up to the terminator or the end of the line, then skips `close.len` bytes.
     pub fn rawUntilStr(sc: *Scanner, close: []const u8) []const u8 {
         const start = sc.pos;
         while (!sc.done()) {
@@ -130,7 +123,6 @@ pub const Scanner = struct {
         }
     }
 
-    /// Skips to the next `\n` or `;`, which it leaves.
     pub fn skipRest(sc: *Scanner) void {
         while (!sc.done() and sc.at(0) != '\n' and sc.at(0) != ';') sc.skip(1);
     }
@@ -140,7 +132,6 @@ fn isWordByte(c: u8) bool {
     return std.ascii.isAlphanumeric(c) or c == '_';
 }
 
-/// Trims blanks and one pair of matching `"` or `'` quotes.
 pub fn unquote(text: []const u8) []const u8 {
     const t = std.mem.trimEnd(u8, std.mem.trimStart(u8, text, " \t"), " \t\r");
     if (t.len >= 2 and (t[0] == '"' or t[0] == '\'') and t[t.len - 1] == t[0]) return t[1 .. t.len - 1];

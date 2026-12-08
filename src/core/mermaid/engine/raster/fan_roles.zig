@@ -4,7 +4,6 @@ const sketch = @import("../sketch.zig");
 const lattice = @import("../lattice.zig");
 const geo = @import("geometry.zig");
 
-/// The shared-run role a fan stroke of `role` belongs to, or null outside a fan.
 fn railRole(role: lattice.EdgeRole) ?lattice.EdgeRole {
     return switch (role) {
         .fan_out_rail, .fan_out_dropper => .fan_out_rail,

@@ -1,5 +1,3 @@
-//! Builds the top-down stages of one source for the tests: no tests of its own.
-
 const std = @import("std");
 const parse = @import("parse.zig");
 const normalize = @import("normalize.zig");
@@ -21,7 +19,6 @@ pub const Stages = struct {
         self.arena.deinit();
     }
 
-    /// Breaks text `t` once and lays the state out again.
     pub fn breakText(self: *Stages, t: seq.TextIx, margin: u32) !void {
         _ = try self.texts.breakOnce(t);
         try self.relayout(margin);
@@ -46,7 +43,6 @@ pub fn stages(source: []const u8, margin: u32) !Stages {
     return out;
 }
 
-/// The drawing at `width`, or an error when it does not fit.
 pub fn drawn(source: []const u8, width: u32) ![]const u8 {
     return switch (try render_mod.render(std.testing.allocator, source, width)) {
         .drawn => |text| text,
@@ -58,7 +54,6 @@ pub fn fit(source: []const u8, width: u32) !ladder.Fit {
     return render_mod.render(std.testing.allocator, source, width);
 }
 
-/// The display rows of a drawing.
 pub fn lines(allocator: std.mem.Allocator, text: []const u8) ![][]const u8 {
     var out: std.ArrayList([]const u8) = .empty;
     var it = std.mem.splitScalar(u8, std.mem.trimEnd(u8, text, "\n"), '\n');
@@ -66,7 +61,6 @@ pub fn lines(allocator: std.mem.Allocator, text: []const u8) ![][]const u8 {
     return out.toOwnedSlice(allocator);
 }
 
-/// The scalar at display column `col` of an all-narrow row, or a space past its end.
 pub fn at(line: []const u8, col: usize) u21 {
     var view = std.unicode.Utf8View.initUnchecked(line);
     var it = view.iterator();

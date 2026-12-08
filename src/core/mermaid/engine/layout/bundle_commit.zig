@@ -5,8 +5,6 @@ const rc = @import("../base/rail_closure.zig");
 const sg = @import("../sem_graph.zig");
 const permit_mod = @import("../ledger/permits.zig");
 
-/// The plan a layout realizes: a flat render's plan as it stands, a cluster piece's own.
-/// A part cut from a graph whose plan is flat reads that plan by place.
 pub fn effectivePlan(a: std.mem.Allocator, graph: sg.SemGraph, root: ?*const pb.BundlePermits, part_of_flat_plan: bool) error{OutOfMemory}!?pb.BundlePermits {
     const rp = root orelse return null;
     if (rp.isFlat()) return if (part_of_flat_plan) try byPlace(a, graph, rp.*) else rp.*;
@@ -17,8 +15,6 @@ pub fn effectivePlan(a: std.mem.Allocator, graph: sg.SemGraph, root: ?*const pb.
     return piece.plan;
 }
 
-/// `plan` with each edge and node it names read as the edge or node standing at that place in
-/// `graph`; a place past the end names nothing the graph holds.
 pub fn byPlace(a: std.mem.Allocator, graph: sg.SemGraph, plan: pb.BundlePermits) error{OutOfMemory}!pb.BundlePermits {
     var edge_span: pb.EdgeId = 0;
     for (graph.edges) |e| edge_span = @max(edge_span, e.id +| 1);
@@ -45,8 +41,6 @@ fn edgeAt(graph: sg.SemGraph, place: pb.EdgeId, span: pb.EdgeId) pb.EdgeId {
     return span +| (place - @as(pb.EdgeId, @intCast(graph.edges.len)));
 }
 
-/// The declared edges that may back a pair a rail of `members` connects: those under the rail's
-/// share key. A pre-stitching edge declares nothing and backs nothing.
 pub fn backersOf(a: std.mem.Allocator, graph: sg.SemGraph, members: []const rc.Member) error{OutOfMemory}![]rc.Backer {
     const key = if (members.len == 0) null else if (graph.edgeById(members[0].edge)) |e| e.share_key else null;
     var out: std.ArrayListUnmanaged(rc.Backer) = .empty;
@@ -65,18 +59,14 @@ pub fn backersOf(a: std.mem.Allocator, graph: sg.SemGraph, members: []const rc.M
     return out.toOwnedSlice(a);
 }
 
-/// Where one candidate bundle stands while the phases run.
 const Slot = union(enum) {
-    /// No rail: fewer than two members stand, or a member is reversed.
     none,
-    /// The closure licence or the discharge settlement refused it.
     refused,
     rail: Rail,
 };
 
 const Rail = struct {
     members: []const pb.EdgeId,
-    /// The pair edges the rail draws, one per pair of divergent nodes; empty unless every member is arrow-free.
     discharges: []const rc.Discharge = &.{},
 };
 
@@ -87,10 +77,6 @@ const Ctx = struct {
     reversed: []const pb.EdgeId,
 };
 
-/// Which candidate bundles of `permits` are drawn as rails, which pair edges those rails discharge
-/// and which rails fuse. Reads the graph, the plan and the layering's reversed and long edges,
-/// never a coordinate. Phases: star licence, closure licence, near rule, discharge settlement,
-/// then the fusion licence over the rails that stand.
 pub fn realize(
     a: std.mem.Allocator,
     graph: sg.SemGraph,
@@ -131,8 +117,6 @@ fn closureLicence(c: Ctx, group: pb.CandidateBundle, rail: []const pb.EdgeId) er
     return .{ .rail = .{ .members = verdict.members, .discharges = verdict.discharges } };
 }
 
-/// An edge that is a member of an out-rail and an in-rail keeps only the in-rail, unless it spans
-/// more than one layer. A rail that loses a member is judged again before the next edge.
 fn nearRule(c: Ctx, slots: []Slot, long: []const pb.EdgeId) error{OutOfMemory}!void {
     for (c.graph.edges) |edge| {
         if (pb.containsEdge(long, edge.id)) continue;
@@ -149,8 +133,6 @@ fn nearRule(c: Ctx, slots: []Slot, long: []const pb.EdgeId) error{OutOfMemory}!v
     }
 }
 
-/// A pair edge is discharged by at most one rail: the wider rail keeps it and the other loses the
-/// member that edge is; two rails still asserting one pair both refuse.
 fn settle(c: Ctx, slots: []Slot) error{OutOfMemory}!void {
     var order: std.ArrayListUnmanaged(usize) = .empty;
     for (slots, 0..) |slot, gi| if (slot == .rail) try order.append(c.a, gi);
@@ -231,8 +213,6 @@ fn realized(c: Ctx, slots: []const Slot) error{OutOfMemory}!pb.RealizedBundles {
     };
 }
 
-/// How the end of `edge` at candidate bundle `want` is drawn. None when the bundle failed only
-/// because a member is reversed: that end is not the bundle's to draw.
 fn disposition(c: Ctx, slots: []const Slot, selected_id: []const ?pb.SelectedBundleId, want: ?pb.CandidateBundleId, edge: pb.EdgeId) ?pb.MembershipDisposition {
     const id = want orelse return null;
     const not_selected: pb.MembershipDisposition = .{ .independent = .{ .candidate_bundle = id, .reason = .not_selected } };
@@ -247,8 +227,6 @@ fn disposition(c: Ctx, slots: []const Slot, selected_id: []const ?pb.SelectedBun
     return null;
 }
 
-/// The group holds a reversed member and nothing else would bar it: its members are visible, of
-/// one kind and one pivot decoration, with no two alike.
 fn reversalOnly(c: Ctx, group: pb.CandidateBundle) bool {
     if (!anyIn(group.members, c.reversed)) return false;
     var first: ?sg.Edge = null;
@@ -268,8 +246,6 @@ fn sameKey(x: sg.Edge, y: sg.Edge) bool {
     return tie_break.labelOrder(x.label, y.label) == .eq;
 }
 
-/// The fusion licence: rails of one direction whose divergent nodes are one set unite when
-/// together they declare exactly every pair of sources and targets, each with a forward head.
 fn fusion(c: Ctx, selected: []const pb.SelectedBundle) error{OutOfMemory}![]const []const pb.EdgeId {
     var out: std.ArrayListUnmanaged([]const pb.EdgeId) = .empty;
     const united = try c.a.alloc(bool, selected.len);

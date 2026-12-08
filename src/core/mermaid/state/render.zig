@@ -87,8 +87,6 @@ fn isBackEdge(diagram: *const StateDiagram, transition: StateTransition) ?bool {
     return to_state.y < from_state.y;
 }
 
-/// Columns to the right of the drawing for the lane of the edges that climb back up, and
-/// their labels; none when no edge climbs.
 fn backEdgeWidth(diagram: *const StateDiagram) u32 {
     var has_back_edge = false;
     var max_label_len: usize = 0;
@@ -102,8 +100,6 @@ fn backEdgeWidth(diagram: *const StateDiagram) u32 {
     return if (has_back_edge) 4 + @as(u32, @intCast(max_label_len)) else 0;
 }
 
-/// Columns to the left for the lane of the edges that skip a layer straight down past the
-/// states between, and their labels; none when no edge does.
 fn skipEdgeWidth(diagram: *const StateDiagram) u32 {
     var has_skip_edge = false;
     var max_label_len: usize = 0;
@@ -156,8 +152,6 @@ fn drawState(canvas: *Canvas, state: *const State) void {
     }
 }
 
-/// Where a transition sits among those that join the same two states in the same drawn
-/// direction, which offsets the labels of parallel edges.
 const Slot = struct { count: u32, index: u32 };
 
 fn parallelSlot(diagram: *const StateDiagram, transition_idx: usize) Slot {
@@ -182,7 +176,6 @@ fn parallelSlot(diagram: *const StateDiagram, transition_idx: usize) Slot {
     return slot;
 }
 
-/// Label text goes down one cell per byte, as it is.
 fn drawLabel(canvas: *Canvas, x: i32, y: i32, label: []const u8) void {
     for (label, 0..) |byte, i| {
         canvas.setChar(x + @as(i32, @intCast(i)), y, byte, .edge_label);
@@ -210,8 +203,6 @@ fn drawStateTransition(canvas: *Canvas, transition: *const StateTransition, diag
     }
 }
 
-/// An edge up to an earlier layer: a dashless line beside the two boxes, rising to an arrow
-/// under the target.
 fn drawBackEdge(canvas: *Canvas, transition: *const StateTransition, from_state: *const State, to_state: *const State, slot: Slot) void {
     const wider_width = @max(from_state.width, to_state.width);
     const center_x = @max(from_state.centerX(), to_state.centerX());
@@ -238,7 +229,6 @@ fn drawBackEdge(canvas: *Canvas, transition: *const StateTransition, from_state:
     }
 }
 
-/// An edge down past intermediate layers, routed around the left of every state.
 fn drawSkipEdge(canvas: *Canvas, transition: *const StateTransition, diagram: *const StateDiagram, from_state: *const State, to_state: *const State) void {
     var min_x: i32 = from_state.x;
     for (diagram.state_order.items) |id| {
@@ -282,7 +272,6 @@ fn drawSkipEdge(canvas: *Canvas, transition: *const StateTransition, diagram: *c
     }
 }
 
-/// An edge straight down to the next layer, its label to the left.
 fn drawStraightEdge(canvas: *Canvas, transition: *const StateTransition, from_state: *const State, to_state: *const State, slot: Slot) void {
     const center_x = from_state.centerX();
     const from_bottom = from_state.bottom();
@@ -307,7 +296,6 @@ fn drawStraightEdge(canvas: *Canvas, transition: *const StateTransition, from_st
     }
 }
 
-/// An edge down and across: out of the source, along the row under it, then down into the target.
 fn drawElbowEdge(canvas: *Canvas, transition: *const StateTransition, from_state: *const State, to_state: *const State) void {
     const from_center_x = from_state.centerX();
     const to_center_x = to_state.centerX();

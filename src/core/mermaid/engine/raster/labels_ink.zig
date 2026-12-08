@@ -90,13 +90,11 @@ pub const MiddleOut = struct {
     }
 };
 
-/// What a mid label keeps out of: the slots' clearings, and places that read as an end.
 pub const Kept = struct {
     slots: []const sketch.Slot = &.{},
     ends: []const end_reading.End = &.{},
 };
 
-/// Whether a text on `row` from `lx` across `cc` cells would stand in a slot's clearing.
 pub fn inClearing(slots: []const sketch.Slot, lx: i32, row: i32, cc: i32) bool {
     for (slots) |s| {
         var x = lx;

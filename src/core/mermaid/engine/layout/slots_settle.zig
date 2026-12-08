@@ -13,10 +13,6 @@ const Ink = struct {
     nodes: []const sketch.NodePlacement,
 };
 
-/// Each claim checked against the routes drawn. A claim the routes do not keep is claimed again on
-/// its end's drawn run: an ordinary place further along it, else the border place under a
-/// horizontal tip. When neither is lawful the claim takes the blank place closest to the tip,
-/// marked unlawful; with no blank place the claim is omitted, and its end label has no slot.
 pub fn settle(
     a: std.mem.Allocator,
     claimed: []const Slot,
@@ -45,9 +41,6 @@ pub fn settle(
     return out[0..n];
 }
 
-/// The claims still standing once every route and cluster frame is drawn: a claim whose text
-/// cells another route or a frame now takes is omitted; one whose clearing such ink touches is
-/// marked unlawful.
 pub fn standing(
     a: std.mem.Allocator,
     claimed: []const Slot,
@@ -113,12 +106,8 @@ fn again(a: std.mem.Allocator, s: Slot, all: []const Slot, open: []const bool, i
     return null;
 }
 
-/// What a blank place must also keep: `apart`, no other claim in its clearing.
 const Keep = struct { apart: bool };
 
-/// With no lawful place, the place closest to the tip whose cells stand blank, counted in cells
-/// from the port: along the end run, under a horizontal tip over its own box's plain outline or
-/// padding, past a turn. Each touches the end's own ink. Beside the decoration comes only after.
 fn closest(base: Slot, under: ?Slot, run: Run, np: ?sketch.NodePlacement, ports: []const Point, all: []const Slot, open: []const bool, i: usize, ink: Ink, flip: bool, keep: Keep) ?Slot {
     const length: u32 = @intCast(run.length);
     var d: u32 = 1;
@@ -137,8 +126,6 @@ fn closest(base: Slot, under: ?Slot, run: Run, np: ?sketch.NodePlacement, ports:
     return null;
 }
 
-/// Whether no ink, no box but the end's own under a tip, and no other claim stands in the text's
-/// cells, and its clearing keeps what `keep` asks.
 fn blank(s: Slot, all: []const Slot, open: []const bool, i: usize, ink: Ink, keep: Keep) bool {
     var x = s.first;
     while (x <= s.last) : (x += 1) {
@@ -163,8 +150,6 @@ fn unlawful(s: Slot) Slot {
 const Turn = struct { at: Point, step: Point };
 const Run = struct { step: Point, length: i32, turn: ?Turn };
 
-/// The drawn run of `s`'s edge that leaves its port, and the run after its first turn. A route
-/// may end at the port or at the tip; one ending at the tip runs on from it or turns there.
 fn drawnRun(s: Slot, edges: []const sketch.EdgePath) ?Run {
     const tip = s.tip();
     for (edges) |ep| {
@@ -197,9 +182,6 @@ fn unit(p: Point, q: Point) ?Point {
     return .{ .x = dx, .y = dy };
 }
 
-/// Whether the drawn routes keep `s`: its edge's run begins with the stretch, its hosts lie in
-/// the nearer half, and nothing but that stretch, its own box, or no box at all stands in the
-/// clearing. A claim still to be claimed again stands nowhere yet.
 fn held(s: Slot, all: []const Slot, open: []const bool, i: usize, ink: Ink) bool {
     var begins = false;
     for (ink.edges) |ep| if (declared(ep) == s.edge) {
@@ -224,7 +206,6 @@ fn inked(s: Slot, c: Point, ink: Ink) bool {
     return onInk(c, ink, s);
 }
 
-/// Whether a route or a rail runs through `c`; with `own`, that slot's stretch does not count.
 fn onInk(c: Point, ink: Ink, own: ?Slot) bool {
     for (ink.edges) |ep| {
         if (ep.polyline.len < 2) continue;

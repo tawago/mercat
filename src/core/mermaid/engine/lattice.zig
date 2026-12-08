@@ -16,7 +16,6 @@ pub const BorderRole = enum {
 
 pub const Dir4 = prim.Dir4;
 
-/// The mark written where the width cuts a row's text.
 pub const OVERFLOW_MARKER: u21 = '\u{00BB}';
 
 pub const Neighbours = packed struct(u4) {
@@ -79,7 +78,6 @@ pub const Cell = struct {
     neighbours: Neighbours,
     stroke_kind: EdgeKind = .solid,
     shape: Shape = .rect,
-    /// Index into `Lattice.palette`, plus one; 0 wears no colour.
     colour: u8 = 0,
 
     pub const empty: Cell = .{
@@ -91,7 +89,6 @@ pub const Cell = struct {
     };
 };
 
-// The arrowhead style rides in existing padding: a Cell stays 16 bytes.
 comptime {
     std.debug.assert(@sizeOf(Cell) == 16);
 }
@@ -120,7 +117,6 @@ pub const Lattice = struct {
     cells: []Cell,
     glyphs: []const Glyph = &.{},
     palette: []const prim.Rgb = &.{},
-    /// Per declared edge, its colour as a `Cell.colour`.
     edge_colours: []const u8 = &.{},
 
     pub fn at(self: Lattice, x: u32, y: u32) *Cell {

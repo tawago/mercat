@@ -171,7 +171,6 @@ test "wrapWideFanIn centres a narrow box on its column's centre, not flush to a 
 }
 
 test "a gridded fan keeps three gap rows between its rows at halved spacing" {
-    // Above the three-row floor the step follows the spacing.
     try testing.expectEqual(@as(i32, 8), fan_grid.rowStep(3, 4));
     var peers = [_]fan.FanEdge{
         .{ .edge_id = 1, .peer_idx = 1, .role = .middle },
@@ -201,6 +200,5 @@ test "a gridded fan keeps three gap rows between its rows at halved spacing" {
         next_y = @min(next_y, geom[i].y);
     };
     try testing.expectEqual(@as(i32, 6), next_y - min_y);
-    // The node below the fan is pushed down past the grid.
     try testing.expect(geom[7].y > 200);
 }

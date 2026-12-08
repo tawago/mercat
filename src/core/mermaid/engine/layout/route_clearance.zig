@@ -314,12 +314,10 @@ fn unsharedEdge(edge_ports: anytype, edge: pb.EdgeId) bool {
     return false;
 }
 
-/// Whether any leg of a self loop touches a box other than its own, end legs included.
 pub fn loopTouchesForeignNode(polyline: []const sk.Point, placements: []const sk.NodePlacement, node: pb.NodeId) bool {
     return legTouchesForeignNode(polyline, placements, node, node);
 }
 
-/// Whether any leg, end legs included, touches a box other than the two it joins.
 pub fn legTouchesForeignNode(polyline: []const sk.Point, placements: []const sk.NodePlacement, from: pb.NodeId, to: pb.NodeId) bool {
     if (polyline.len < 2) return false;
     for (polyline[1..], 0..) |point, i| {

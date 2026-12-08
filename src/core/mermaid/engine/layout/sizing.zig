@@ -11,9 +11,6 @@ const NodeGeom = node_geom.NodeGeom;
 
 pub const FixedSize = struct { node: sg.NodeId, w: u32, h: u32, synthetic: bool = false };
 
-/// The end of an edge that leaves this graph's frame: it takes a port of `node` on `side`, and
-/// `extra` face cells more for its end label.
-/// `edge` names the boundary-crossing edge and `end` says which of its ends stands at `node`.
 pub const CrossingEnd = struct { node: sg.NodeId, side: sketch.Dir4, extra: u32 = 0, edge: sg.EdgeId, end: rail_star.Endpoint };
 
 pub const Dims = struct { w: u32, h: u32 };
@@ -172,8 +169,6 @@ fn hardSegmentCount(label: []const u8) usize {
     return n;
 }
 
-/// Each node grows to give every line at a face a port of its own. In a graph with no sharing by
-/// place the ends of edges that leave the graph's frame count too.
 pub fn applyPortDemand(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []NodeGeom, derived: []const ports.DerivedAttachment, crossing_ends: []const CrossingEnd) void {
     const swap = graph.direction == .LR or graph.direction == .RL;
     for (lg.nodes, 0..) |node, i| switch (node) {

@@ -30,7 +30,6 @@ fn shaftClaim(a: std.mem.Allocator, gap: u32, col: i32, edge: sg.EdgeId) error{O
     return claim;
 }
 
-/// Who gets room in the gaps: mid labels, and end labels, which keep theirs unless denied.
 pub const Room = struct {
     mid: bool = true,
     denied: []const sg.EdgeId = &.{},
@@ -80,9 +79,6 @@ fn edgeClaims(a: std.mem.Allocator, c: Census, fans: []const fan_mod.Fan, eligib
     }
 }
 
-/// Where the members of one tree turn onto its rail on one line, they run on one trunk; under the
-/// plain-base rule a decorated source on it keeps one plain cell before the first turn, and a
-/// decorated target one before its last.
 fn plainBase(c: Census, bundles: pb.RealizedBundles, e: sg.Edge, claim: Claim) Claim {
     if (!c.graph.one_rail_line) return claim;
     for (bundles.memberships) |m| if (m.edge == e.id) {

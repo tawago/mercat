@@ -5,8 +5,6 @@ const split_mod = @import("split.zig");
 const edge_ends = @import("edge_ends.zig");
 const Final = @import("final_scene.zig").Final;
 
-/// The claims the parts made, by where they came from: the outer part's claims may name
-/// pre-stitching edges.
 pub const Transported = struct {
     children: []const rail_star.RailClaim,
     outer: []const rail_star.RailClaim,

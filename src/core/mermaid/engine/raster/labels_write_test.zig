@@ -36,16 +36,16 @@ test "prepare: one cell per grapheme head; cell_count follows prim.displayWidth 
         .{ .text = "", .cells = 0, .cell_count = 0 },
         .{ .text = "hello world", .cells = 11, .cell_count = 11 },
         .{ .text = "A日B語C", .cells = 5, .cell_count = 7 },
-        .{ .text = "cafe\u{0301}", .cells = 4, .cell_count = 4 }, // a combining mark claims no cell
+        .{ .text = "cafe\u{0301}", .cells = 4, .cell_count = 4 },
         .{ .text = "\u{1F680}", .cells = 1, .cell_count = 2 },
         .{ .text = family, .cells = 1, .cell_count = 2 },
-        .{ .text = "\u{1F1EF}\u{1F1F5}", .cells = 1, .cell_count = 2 }, // flag
-        .{ .text = "\u{2764}\u{FE0F}", .cells = 1, .cell_count = 2 }, // VS16 widens
+        .{ .text = "\u{1F1EF}\u{1F1F5}", .cells = 1, .cell_count = 2 },
+        .{ .text = "\u{2764}\u{FE0F}", .cells = 1, .cell_count = 2 },
         .{ .text = "\u{2764}", .cells = 1, .cell_count = 1 },
         .{ .text = "\u{1F44D}\u{1F3FD} OK", .cells = 4, .cell_count = 5 },
-        .{ .text = "a\xffb", .cells = 3, .cell_count = 3 }, // malformed byte
-        .{ .text = "a\tb", .cells = 3, .cell_count = 3, .width = 5 }, // tab: one cell, display width 5
-        .{ .text = "e\u{0301}" ++ [_]u8{prim.LINE_BREAK} ++ "x", .cells = 3, .cell_count = 3 }, // as "e\u{0301} x"
+        .{ .text = "a\xffb", .cells = 3, .cell_count = 3 },
+        .{ .text = "a\tb", .cells = 3, .cell_count = 3, .width = 5 },
+        .{ .text = "e\u{0301}" ++ [_]u8{prim.LINE_BREAK} ++ "x", .cells = 3, .cell_count = 3 },
     };
     for (rows) |r| {
         var table = lw.GlyphTable.init(a);

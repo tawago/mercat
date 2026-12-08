@@ -10,8 +10,6 @@ const stitch_rails = @import("stitch_rails.zig");
 const rail_star = @import("../base/rail_star.zig");
 const Final = @import("final_scene.zig").Final;
 
-/// `stand_ins` are the names of the part's pre-stitching edges: the joined drawing holds no
-/// edge of theirs, so the part's joins about them are left out.
 pub const PieceBundles = struct {
     bundles: ledger.RealizedBundles,
     stand_ins: []const ledger.EdgeId = &.{},
@@ -81,8 +79,6 @@ pub fn finalize(
     };
 }
 
-/// The bundles less every port share a private crossing takes part in: its ink meeting other
-/// ink is not licensed.
 fn withoutPrivateShares(arena: std.mem.Allocator, fin: Final, bundles: []const bundle_mod.Bundle) error{OutOfMemory}![]const bundle_mod.Bundle {
     var kept: std.ArrayListUnmanaged(bundle_mod.Bundle) = .empty;
     for (bundles) |b| {
