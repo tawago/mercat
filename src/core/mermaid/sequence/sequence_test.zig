@@ -116,7 +116,14 @@ test "a rect's end never closes its parent, a stray end is ignored, and end of i
     try expectEqual(.par, s.frags[1].kind);
 }
 
-test "the plus shorthand activates the receiver and the minus shorthand deactivates the sender, after the message; nested bars of one participant rank by depth" {
+test "the plus shorthand activates the receiver and the minus shorthand deactivates the sender, after the message" {
+    const s = try parsed("A->>+B: call\nB-->>-A: back\nA-)B: async\nA--)B: async dashed");
+    try testing.expectEqualStrings("m+m-mm", try shape(s));
+    try testing.expectEqualSlices(seq.Bar, &.{.{ .part = 1, .first = 0, .depth = 1, .joined = false, .engage = 1, .release = 3 }}, s.bars);
+    try expectEqual(2, s.names.len);
+}
+
+test "the plus shorthand activates its own message; nested bars of one participant rank by depth" {
     const s = try parsed("C->>+S: request\nS->>+S: validate\nS-->>-S: valid\nS-->>-C: response");
     try testing.expectEqualStrings("m+m+m-m-", try shape(s));
     try testing.expectEqualSlices(seq.Bar, &.{ .{ .part = 1, .first = 0, .depth = 1, .joined = false, .engage = 1, .release = 7 }, .{ .part = 1, .first = 1, .depth = 2, .joined = false, .engage = 3, .release = 5 } }, s.bars);
