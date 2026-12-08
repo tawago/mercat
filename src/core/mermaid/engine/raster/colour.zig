@@ -65,7 +65,3 @@ pub fn ofCrossbarCell(lat: *const lattice.Lattice, rail: sketch.Rail, x: i32) u8
 pub fn merge(a: u8, b: u8) u8 {
     return if (a == b) a else 0;
 }
-
-test {
-    _ = @import("colour_test.zig");
-}

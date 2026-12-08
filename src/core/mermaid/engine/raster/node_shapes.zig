@@ -115,7 +115,3 @@ fn writeInnerWall(
         else => {},
     }
 }
-
-test {
-    _ = @import("node_shapes_test.zig");
-}

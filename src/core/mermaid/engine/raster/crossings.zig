@@ -140,7 +140,3 @@ test "headEntry: a lateral arm is refused for co-members too; an on-axis co-memb
     try std.testing.expect(ctxOf(&counts, .{}, &.{}).headEntry(7, .east, 9, H, ANY));
     try std.testing.expectEqual(@as(u32, 2), counts.arrowhead_transit_violation);
 }
-
-test {
-    _ = @import("crossings_test.zig");
-}

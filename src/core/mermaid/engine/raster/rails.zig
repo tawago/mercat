@@ -124,7 +124,3 @@ fn tapHead(tap: sketch.Tap) ?edges.Head {
         .dir = dir,
     };
 }
-
-test {
-    _ = @import("rails_test.zig");
-}

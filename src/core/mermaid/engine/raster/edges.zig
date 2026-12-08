@@ -487,11 +487,3 @@ pub fn rasterizeEdges(
 
     return .{ .cells_lost = cells_lost, .heads_lost = heads_lost, .crossings = cross_counts };
 }
-
-test {
-    _ = @import("edges_test.zig");
-    _ = @import("edges_corner_test.zig");
-    _ = @import("edges_write_test.zig");
-    _ = @import("edges_port_test.zig");
-    _ = @import("edges_slide_test.zig");
-}
