@@ -30,15 +30,7 @@ fn testEdge(id: u32, polyline: []const sketch.Point) sketch.EdgePath {
 }
 
 fn testSketch(bbox: sketch.Rect, nodes: []const sketch.NodePlacement, edges: []const sketch.EdgePath, clusters: []const sketch.ClusterFrame) sketch.Sketch {
-    return .{
-        .bbox = bbox,
-        .direction = .TD,
-        .nodes = nodes,
-        .clusters = clusters,
-        .edges = edges,
-        .diagnostics = &.{},
-        .budget = .{ .max_width = 120, .rung = 0 },
-    };
+    return .{ .bbox = bbox, .direction = .TD, .nodes = nodes, .clusters = clusters, .edges = edges, .diagnostics = &.{}, .budget = .{ .max_width = 120, .rung = 0 } };
 }
 
 test "tier ordering: t0 severity, then omission, then composite, then height, then index" {
@@ -94,7 +86,6 @@ test "eval: integrity is a large priced cost, not a veto" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-
     const dirty_nodes = [_]sketch.NodePlacement{
         kit.mkPlacementIn(0, .{ .x = 0, .y = 0, .w = 5, .h = 5 }, null),
         kit.mkPlacementIn(1, .{ .x = 20, .y = 0, .w = 5, .h = 5 }, null),
@@ -105,15 +96,11 @@ test "eval: integrity is a large priced cost, not a veto" {
     const dirty = testSketch(.{ .x = 0, .y = 0, .w = 25, .h = 5 }, &dirty_nodes, &dirty_edges, &.{});
     const s_dirty = try eval(a, dirty, .TD, 0, .{});
     try t.expect(s_dirty.t1_integrity >= 1);
-
-    const clean_nodes = [_]sketch.NodePlacement{
-        kit.mkPlacementIn(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }, null),
-    };
+    const clean_nodes = [_]sketch.NodePlacement{kit.mkPlacementIn(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }, null)};
     const modest = testSketch(.{ .x = 0, .y = 0, .w = 10, .h = 5 }, &clean_nodes, &.{}, &.{});
     const s_modest = try eval(a, modest, .TD, 5, .{});
     try t.expectEqual(@as(u32, 0), s_modest.t1_integrity);
     try t.expect(s_modest.lessThan(s_dirty));
-
     const huge = testSketch(.{ .x = 0, .y = 0, .w = 60, .h = 40 }, &clean_nodes, &.{}, &.{});
     const s_huge = try eval(a, huge, .TD, 5, .{});
     try t.expect(s_dirty.lessThan(s_huge));
@@ -123,10 +110,7 @@ test "eval: a shipped lateral arm is a fabrication priced into the composite" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-
-    const nodes = [_]sketch.NodePlacement{
-        kit.mkPlacementIn(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }, null),
-    };
+    const nodes = [_]sketch.NodePlacement{kit.mkPlacementIn(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }, null)};
     const sk = testSketch(.{ .x = 0, .y = 0, .w = 7, .h = 4 }, &nodes, &.{}, &.{});
     const base = try eval(a, sk, .TD, 0, .{});
     const armed = try eval(a, sk, .TD, 0, .{ .arm_into_head = 1 });
@@ -138,9 +122,7 @@ test "eval: rung multiplier is a fitted degradation prior" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const nodes = [_]sketch.NodePlacement{
-        kit.mkPlacementIn(0, .{ .x = 0, .y = 0, .w = 4, .h = 3 }, null),
-    };
+    const nodes = [_]sketch.NodePlacement{kit.mkPlacementIn(0, .{ .x = 0, .y = 0, .w = 4, .h = 3 }, null)};
     var s = testSketch(.{ .x = 0, .y = 0, .w = 8, .h = 3 }, &nodes, &.{}, &.{});
     s.budget.rung = 4;
     const late = try eval(a, s, .TD, 4, .{});
@@ -155,9 +137,7 @@ test "eval: direction infidelity pays the direction-matched switch scale" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const nodes = [_]sketch.NodePlacement{
-        kit.mkPlacementIn(0, .{ .x = 0, .y = 0, .w = 4, .h = 3 }, null),
-    };
+    const nodes = [_]sketch.NodePlacement{kit.mkPlacementIn(0, .{ .x = 0, .y = 0, .w = 4, .h = 3 }, null)};
     var s = testSketch(.{ .x = 0, .y = 0, .w = 8, .h = 3 }, &nodes, &.{}, &.{});
     const faithful = try eval(a, s, .TD, 0, .{});
     s.direction = .LR;
@@ -172,9 +152,7 @@ test "fit severity is overflow magnitude, not presence" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const nodes = [_]sketch.NodePlacement{
-        kit.mkPlacementIn(0, .{ .x = 0, .y = 0, .w = 4, .h = 3 }, null),
-    };
+    const nodes = [_]sketch.NodePlacement{kit.mkPlacementIn(0, .{ .x = 0, .y = 0, .w = 4, .h = 3 }, null)};
     var mild = testSketch(.{ .x = 0, .y = 0, .w = 8, .h = 3 }, &nodes, &.{}, &.{});
     mild.budget.max_width = 6;
     var bad = mild;
@@ -192,12 +170,10 @@ test "crossings counter on a known crossing pair" {
     const edges = [_]sketch.EdgePath{ testEdge(0, &cross_h), testEdge(1, &cross_v) };
     const s = testSketch(.{ .x = 0, .y = 0, .w = 11, .h = 11 }, &.{}, &edges, &.{});
     try t.expectEqual(@as(u64, 1), countCrossings(s));
-
     const touch_v = [_]sketch.Point{ .{ .x = 5, .y = 5 }, .{ .x = 5, .y = 10 } };
     const edges2 = [_]sketch.EdgePath{ testEdge(0, &cross_h), testEdge(1, &touch_v) };
     const s2 = testSketch(.{ .x = 0, .y = 0, .w = 11, .h = 11 }, &.{}, &edges2, &.{});
     try t.expectEqual(@as(u64, 0), countCrossings(s2));
-
     const edges3 = [_]sketch.EdgePath{testEdge(0, &cross_h)};
     const s3 = testSketch(.{ .x = 0, .y = 0, .w = 11, .h = 11 }, &.{}, &edges3, &.{});
     try t.expectEqual(@as(u64, 0), countCrossings(s3));
@@ -207,16 +183,10 @@ test "dead_space does not double-count cluster frames vs member nodes" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-
-    const clusters = [_]sketch.ClusterFrame{
-        .{ .id = 0, .rect = .{ .x = 0, .y = 0, .w = 10, .h = 5 }, .parent_id = null, .label = "c", .depth = 0 },
-    };
-    const nodes = [_]sketch.NodePlacement{
-        kit.mkPlacementIn(0, .{ .x = 2, .y = 1, .w = 4, .h = 3 }, 0),
-    };
+    const clusters = [_]sketch.ClusterFrame{.{ .id = 0, .rect = .{ .x = 0, .y = 0, .w = 10, .h = 5 }, .parent_id = null, .label = "c", .depth = 0 }};
+    const nodes = [_]sketch.NodePlacement{kit.mkPlacementIn(0, .{ .x = 2, .y = 1, .w = 4, .h = 3 }, 0)};
     const covered = testSketch(.{ .x = 0, .y = 0, .w = 10, .h = 5 }, &nodes, &.{}, &clusters);
     try t.expectEqual(@as(u64, 0), try deadSpace(a, covered, &.{}));
-
     const bare = testSketch(.{ .x = 0, .y = 0, .w = 10, .h = 5 }, &nodes, &.{}, &.{});
     try t.expectEqual(@as(u64, 50 - 12), try deadSpace(a, bare, &.{}));
     const label = [_]sketch.Point{ .{ .x = 0, .y = 0 }, .{ .x = 1, .y = 0 }, .{ .x = 2, .y = 1 } };
@@ -230,18 +200,11 @@ test "a shared rail: its junction bends once per off-column tap, and it register
         .{ .edge = 1, .node = 11, .at = .{ .x = 5, .y = 5 }, .landing = .{ .x = 5, .y = 8 } },
         .{ .edge = 2, .node = 12, .at = .{ .x = 10, .y = 5 }, .landing = .{ .x = 10, .y = 8 } },
     };
-    const rails = [_]sketch.Rail{.{
-        .pivot = 0,
-        .stem = &stem,
-        .crossbar = .{ .{ .x = 0, .y = 5 }, .{ .x = 10, .y = 5 } },
-        .taps = &taps,
-        .kind = .solid,
-    }};
+    const rails = [_]sketch.Rail{.{ .pivot = 0, .stem = &stem, .crossbar = .{ .{ .x = 0, .y = 5 }, .{ .x = 10, .y = 5 } }, .taps = &taps, .kind = .solid }};
     var solo = testSketch(.{ .x = 0, .y = 0, .w = 11, .h = 10 }, &.{}, &.{}, &.{});
     solo.rails = &rails;
     try t.expectEqual(@as(u64, 3), bends(solo));
     try t.expectEqual(@as(u64, 0), countCrossings(solo));
-
     const crossing_edge = [_]sketch.Point{ .{ .x = 3, .y = 0 }, .{ .x = 3, .y = 10 } };
     const edges = [_]sketch.EdgePath{testEdge(0, &crossing_edge)};
     var s = testSketch(.{ .x = 0, .y = 0, .w = 11, .h = 10 }, &.{}, &edges, &.{});
@@ -251,15 +214,11 @@ test "a shared rail: its junction bends once per off-column tap, and it register
 
 test "edge stretch and bends" {
     const straight = [_]sketch.Point{ .{ .x = 0, .y = 0 }, .{ .x = 0, .y = 5 } };
-    const detour = [_]sketch.Point{
-        .{ .x = 0, .y = 0 }, .{ .x = 0, .y = 2 }, .{ .x = 4, .y = 2 },
-        .{ .x = 4, .y = 5 }, .{ .x = 0, .y = 5 }, .{ .x = 0, .y = 7 },
-    };
+    const detour = [_]sketch.Point{ .{ .x = 0, .y = 0 }, .{ .x = 0, .y = 2 }, .{ .x = 4, .y = 2 }, .{ .x = 4, .y = 5 }, .{ .x = 0, .y = 5 }, .{ .x = 0, .y = 7 } };
     const e1 = [_]sketch.EdgePath{testEdge(0, &straight)};
     const s1 = testSketch(.{ .x = 0, .y = 0, .w = 1, .h = 6 }, &.{}, &e1, &.{});
     try t.expectEqual(@as(u64, 0), edgeStretch(s1));
     try t.expectEqual(@as(u64, 0), bends(s1));
-
     const e2 = [_]sketch.EdgePath{testEdge(0, &detour)};
     const s2 = testSketch(.{ .x = 0, .y = 0, .w = 5, .h = 8 }, &.{}, &e2, &.{});
     try t.expectEqual(@as(u64, 8), edgeStretch(s2));

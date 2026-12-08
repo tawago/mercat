@@ -16,13 +16,11 @@ const modes = [_]prim.SubgraphEdges{ .bridge, .cross };
 test "the chosen candidate paints the text the render returns" {
     for (sources) |source| for (widths) |width| for (modes) |mode| {
         const a = kit.arena();
-
         const graph = try kit.graph(source);
         const listed = try candidates.list(a, graph, width);
         try std.testing.expect(listed.len > 0);
         const chosen = try candidates.choose(a, graph, listed, mode);
         const drawn = try candidates.draw(a, listed[chosen], mode);
-
         const rendered = try entry.render(std.testing.allocator, source, .{ .max_width = width, .subgraph_edges = mode });
         defer std.testing.allocator.free(rendered.output);
         try std.testing.expect(!rendered.is_fallback);

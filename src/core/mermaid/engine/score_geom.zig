@@ -6,10 +6,8 @@ pub fn deadSpace(allocator: std.mem.Allocator, s: sketch.Sketch, label_cells: []
     const h: u64 = s.bbox.h;
     const area = w * h;
     if (area == 0) return 0;
-
     var covered = try std.DynamicBitSet.initEmpty(allocator, @intCast(area));
     defer covered.deinit();
-
     for (s.clusters) |c| markRect(&covered, s.bbox, c.rect);
     for (s.nodes) |n| markRect(&covered, s.bbox, n.rect);
     for (s.edges) |e| {
@@ -93,9 +91,7 @@ fn polylineBends(poly: []const sketch.Point) u64 {
 pub fn countCrossings(s: sketch.Sketch) u64 {
     var total: u64 = 0;
     for (s.edges, 0..) |ea, ai| {
-        for (s.edges[ai + 1 ..]) |eb| {
-            total += crossingsBetween(ea.polyline, eb.polyline);
-        }
+        for (s.edges[ai + 1 ..]) |eb| total += crossingsBetween(ea.polyline, eb.polyline);
     }
     for (s.rails, 0..) |ba, bi| {
         for (s.edges) |e| total += railEdgeCrossings(ba, e.polyline);
@@ -133,12 +129,8 @@ fn segmentsCross(a0: sketch.Point, a1: sketch.Point, b0: sketch.Point, b1: sketc
     const a_horiz = a0.y == a1.y;
     const b_vert = b0.x == b1.x;
     const b_horiz = b0.y == b1.y;
-    if (a_horiz and !a_vert and b_vert and !b_horiz) {
-        return strictCross(a0, a1, b0, b1);
-    }
-    if (a_vert and !a_horiz and b_horiz and !b_vert) {
-        return strictCross(b0, b1, a0, a1);
-    }
+    if (a_horiz and !a_vert and b_vert and !b_horiz) return strictCross(a0, a1, b0, b1);
+    if (a_vert and !a_horiz and b_horiz and !b_vert) return strictCross(b0, b1, a0, a1);
     return false;
 }
 

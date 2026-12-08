@@ -35,7 +35,6 @@ test "forward-subset composition: reversed fan-in member independent, forward pa
         const plan = (try permits.build(a, graph, .joined)).plan;
         const winner = try select.choose(a, graph, &plan, 94, .bridge);
         const bundles = winner.cand.sketch.sharing.realized;
-
         var fi: ?pb.SelectedBundle = null;
         for (bundles.selected_bundles) |sj| {
             const gi = groupIdx(plan.groups, sj.candidate_bundle);
@@ -50,13 +49,11 @@ test "forward-subset composition: reversed fan-in member independent, forward pa
             if (m == edgeId(graph, "C", "D")) saw_cd = true;
         }
         try std.testing.expect(saw_bd and saw_cd);
-
         const fd = rmByEdge(bundles, edgeId(graph, "F", "D"));
         try std.testing.expect(fd.target.? == .independent);
         try std.testing.expect(fd.source == null);
         try std.testing.expect(rmByEdge(bundles, edgeId(graph, "B", "D")).target.? == .selected);
         try std.testing.expect(rmByEdge(bundles, edgeId(graph, "C", "D")).target.? == .selected);
-
         for (bundles.memberships) |rm| {
             const s_sel = rm.source != null and rm.source.? == .selected;
             const t_sel = rm.target != null and rm.target.? == .selected;
@@ -67,7 +64,6 @@ test "forward-subset composition: reversed fan-in member independent, forward pa
             if (rail.pivot == nodeId(graph, "D")) has_d_rail = true;
         }
         try std.testing.expect(has_d_rail);
-
         var saw_fanin = false;
         for (try select.enumerateAll(a, graph, &plan, 94)) |candidate| {
             for (candidate.sketch.sharing.realized.selected_bundles) |sj| {
@@ -79,7 +75,6 @@ test "forward-subset composition: reversed fan-in member independent, forward pa
         }
         try std.testing.expect(saw_fanin);
     }
-
     const a = kit.arena();
     const swapped = "flowchart TD\n  A --> C\n  A --> B\n  C --> D\n  B --> D\n  D --> E\n  E --> F\n  F --> D\n";
     const k1 = try railKeysAtD(a, reversed_fanin_source);
@@ -95,7 +90,6 @@ test "V-D-PORT-01: mixed-kind 1x3 renders as three pitch-2 independent component
     const plan = (try permits.build(a, graph, .joined)).plan;
     const winner = try select.choose(a, graph, &plan, 94, .bridge);
     try std.testing.expectEqual(@as(usize, 0), winner.cand.sketch.rails.len);
-
     var offsets: [3]u32 = undefined;
     var count: usize = 0;
     for (winner.cand.sketch.edges) |edge| if (edge.from == 0) {
@@ -105,7 +99,6 @@ test "V-D-PORT-01: mixed-kind 1x3 renders as three pitch-2 independent component
     try std.testing.expectEqual(@as(usize, 3), count);
     std.mem.sort(u32, &offsets, {}, std.sort.asc(u32));
     try std.testing.expect(offsets[1] >= offsets[0] + 2 and offsets[2] >= offsets[1] + 2);
-
     try std.testing.expectEqual(@as(u32, 0), (try raster.rasterize(a, winner.cand.sketch, .bridge)).edge_cells_lost);
 }
 
@@ -115,14 +108,11 @@ test "V-D-PORT-16: incomplete 2x2 arrival re-merges the pure fan-in, overlap con
     const plan = (try permits.build(a, graph, .joined)).plan;
     const winner = try select.choose(a, graph, &plan, 94, .bridge);
     const bundles = winner.cand.sketch.sharing.realized;
-
     try std.testing.expectEqual(@as(usize, 1), winner.cand.sketch.rails.len);
     try std.testing.expectEqual(@as(usize, 1), bundles.selected_bundles.len);
-
     const sel_gi = groupIdx(plan.groups, bundles.selected_bundles[0].candidate_bundle);
     try std.testing.expectEqual(pb.BundleDirection.in, plan.groups[sel_gi].direction);
     try std.testing.expectEqual(nodeId(graph, "T2"), plan.groups[sel_gi].pivot);
-
     const dual = rmByEdge(bundles, edgeId(graph, "S1", "T2"));
     try std.testing.expect(dual.target.? == .selected);
     try std.testing.expect(dual.source.? == .independent);
@@ -134,7 +124,6 @@ test "V-D-PORT-16: incomplete 2x2 arrival re-merges the pure fan-in, overlap con
         try std.testing.expect(!(s_sel and t_sel));
     }
     try expectNoFusedEdgeJunction(a, winner.cand.sketch);
-
     const other = try kit.graph("flowchart TD\n  S --> X\n  S --> A\n  B --> X\n");
     const other_plan = (try permits.build(a, other, .joined)).plan;
     const other_winner = try select.choose(a, other, &other_plan, 94, .bridge);
@@ -159,14 +148,12 @@ test "V-D-PORT-16 corrected: a fan-out-pivot target DOES re-merge its pure fan-i
     const plan = (try permits.build(a, graph, .joined)).plan;
     const winner = try select.choose(a, graph, &plan, 94, .bridge);
     const bundles = winner.cand.sketch.sharing.realized;
-
     var fi_sel: ?pb.SelectedBundle = null;
     for (bundles.selected_bundles) |sj| {
         const gi = groupIdx(plan.groups, sj.candidate_bundle);
         if (plan.groups[gi].direction == .in and plan.groups[gi].pivot == nodeId(graph, "T")) fi_sel = sj;
     }
     try std.testing.expect(fi_sel != null);
-
     try std.testing.expectEqual(@as(usize, 2), fi_sel.?.members.len);
     var saw_at = false;
     var saw_bt = false;
@@ -175,17 +162,14 @@ test "V-D-PORT-16 corrected: a fan-out-pivot target DOES re-merge its pure fan-i
         if (m == edgeId(graph, "B", "T")) saw_bt = true;
     }
     try std.testing.expect(saw_at and saw_bt);
-
     const dual = rmByEdge(bundles, edgeId(graph, "A", "T"));
     try std.testing.expect(dual.target.? == .selected);
     try std.testing.expect(dual.source.? == .independent);
     try std.testing.expect(rmByEdge(bundles, edgeId(graph, "B", "T")).target.? == .selected);
-
     const dx = rmByEdge(bundles, edgeId(graph, "T", "X")).source;
     const dy = rmByEdge(bundles, edgeId(graph, "T", "Y")).source;
     try std.testing.expect(dx != null and dy != null);
     try std.testing.expectEqual(std.meta.activeTag(dx.?), std.meta.activeTag(dy.?));
-
     for (bundles.memberships) |rm| {
         const s_sel = rm.source != null and rm.source.? == .selected;
         const t_sel = rm.target != null and rm.target.? == .selected;
@@ -199,11 +183,7 @@ fn finishPlain(a: std.mem.Allocator, s: anytype) !Plain {
     const rendered = try raster.rasterize(a, s, .bridge);
     const routed = try a.alloc(u32, s.edges.len);
     for (s.edges, routed) |e, *slot| slot.* = e.id;
-    return .{
-        .grid = try paint.paint(a, rendered.lattice, s.budget.max_width),
-        .bundles = s.sharing.realized,
-        .routed = routed,
-    };
+    return .{ .grid = try paint.paint(a, rendered.lattice, s.budget.max_width), .bundles = s.sharing.realized, .routed = routed };
 }
 
 fn renderPlain(a: std.mem.Allocator, source: []const u8, width: u32) !Plain {
@@ -226,19 +206,15 @@ fn renderRotated(a: std.mem.Allocator, source: []const u8, width: u32) !Plain {
 
 test "an undeclared all-arrow-free fan unfuses; a declared clique keeps the rail and withholds its pair edges" {
     const a = kit.arena();
-
     const refused = try renderPlain(a, "flowchart TD\n  A --- Z\n  B --- Z\n  C --- Z\n", 70);
     try std.testing.expectEqual(@as(usize, 0), refused.bundles.selected_bundles.len);
     try std.testing.expectEqual(@as(usize, 0), refused.bundles.discharged.len);
     try std.testing.expectEqual(@as(usize, 3), refused.routed.len);
     try std.testing.expect(std.mem.indexOf(u8, refused.grid, "┼") == null);
-
     const kept = try renderRotated(a, "flowchart LR\n  A --- Z\n  B --- Z\n  A --- B\n", 70);
     try std.testing.expectEqual(@as(usize, 1), kept.bundles.discharged.len);
     try std.testing.expectEqual(@as(usize, 1), kept.routed.len);
-    for (kept.bundles.discharged) |co| {
-        for (kept.routed) |id| try std.testing.expect(id != co);
-    }
+    for (kept.bundles.discharged) |co| for (kept.routed) |id| try std.testing.expect(id != co);
 }
 
 test "a salvaged rail is complete against the commitment the layout drew" {
@@ -255,7 +231,6 @@ test "a salvaged rail is complete against the commitment the layout drew" {
 
 test "a complete all-to-all draws one rail per shared endpoint, and the fused run spends one stub per source" {
     const a = kit.arena();
-
     const directed = try renderPlain(a, "flowchart TD\n  A --> X\n  A --> Y\n  B --> X\n  B --> Y\n", 70);
     try std.testing.expectEqual(@as(usize, 2), directed.bundles.selected_bundles.len);
     const ends = [4][2]u8{ .{ 'A', 'X' }, .{ 'A', 'Y' }, .{ 'B', 'X' }, .{ 'B', 'Y' } };
@@ -280,7 +255,6 @@ test "a complete all-to-all draws one rail per shared endpoint, and the fused ru
     var i: usize = 0;
     while (std.mem.indexOfPos(u8, directed.grid, i, "┬")) |at| : (i = at + 1) stubs += 1;
     try std.testing.expectEqual(@as(usize, 2), stubs);
-
     const undirected = try renderPlain(a, "flowchart TD\n  A --- X\n  A --- Y\n  B --- X\n  B --- Y\n", 70);
     try std.testing.expectEqual(@as(usize, 0), undirected.bundles.selected_bundles.len);
     try std.testing.expectEqual(@as(usize, 0), undirected.bundles.discharged.len);
@@ -306,23 +280,17 @@ test "a directed complete bipartite keeps its TD star decomposition on clearing 
         const graph = try kit.graph(source);
         const plan = (try permits.build(a, graph, .joined)).plan;
         const winner = try select.choose(a, graph, &plan, width, .bridge);
-
         try std.testing.expectEqual(graph.direction, winner.cand.sketch.direction);
         try std.testing.expectEqual(@as(usize, 3), winner.cand.sketch.rails.len);
         for (winner.cand.sketch.rails) |rail| {
             try std.testing.expectEqual(@as(usize, 3), rail.taps.len);
             try std.testing.expectEqual(winner.cand.sketch.rails[0].crossbar[0].y, rail.crossbar[0].y);
         }
-
         try std.testing.expectEqual(@as(usize, 1), winner.cand.sketch.sharing.realized.fused.len);
         try std.testing.expectEqual(@as(usize, 9), winner.cand.sketch.sharing.realized.fused[0].len);
-
         for (winner.cand.sketch.rails) |rail| for (rail.taps) |tap| {
-            for (winner.cand.sketch.rails) |other| for (other.taps) |t2| {
-                if (t2.node == tap.node) try std.testing.expectEqual(tap.at.x, t2.at.x);
-            };
+            for (winner.cand.sketch.rails) |other| for (other.taps) |t2| if (t2.node == tap.node) try std.testing.expectEqual(tap.at.x, t2.at.x);
         };
-
         try std.testing.expect(winner.cand.sketch.bbox.w <= width);
     }
 }
@@ -345,14 +313,12 @@ test "on the licence's lapse path a rail's junction still clears foreign taps" {
         const graph = try kit.graph(source);
         const plan = (try permits.build(a, graph, .joined)).plan;
         const winner = try select.choose(a, graph, &plan, width, .bridge);
-
         try std.testing.expect(winner.cand.sketch.rails.len >= 2);
         var rows_differ = false;
         for (winner.cand.sketch.rails) |rail| {
             if (rail.crossbar[0].y != winner.cand.sketch.rails[0].crossbar[0].y) rows_differ = true;
         }
         try std.testing.expect(rows_differ);
-
         for (winner.cand.sketch.rails) |rail| {
             const stem_x = rail.stem[0].x;
             const junction_y = rail.crossbar[0].y;

@@ -4,13 +4,7 @@ const sg = @import("../sem_graph.zig");
 const pb = @import("../base/ledger.zig");
 const planner = @import("permits.zig");
 
-const nodes = [_]sg.Node{
-    kit.mkNode(0, "A"),
-    kit.mkNode(1, "B"),
-    kit.mkNode(2, "C"),
-    kit.mkNode(3, "D"),
-    kit.mkNode(4, "X"),
-};
+const nodes = [_]sg.Node{ kit.mkNode(0, "A"), kit.mkNode(1, "B"), kit.mkNode(2, "C"), kit.mkNode(3, "D"), kit.mkNode(4, "X") };
 
 fn graph(edges: []const sg.Edge) sg.SemGraph {
     return kit.mkGraph(.TD, &nodes, edges);
@@ -43,11 +37,7 @@ fn canonicalBytes(allocator: std.mem.Allocator, plan: pb.BundlePermits) ![]const
         try bytes.append(allocator, '\n');
     }
     for (plan.memberships) |membership| {
-        const item = try std.fmt.allocPrint(
-            allocator,
-            "m:{d}:{any}:{any}\n",
-            .{ membership.edge, membership.source_group, membership.target_group },
-        );
+        const item = try std.fmt.allocPrint(allocator, "m:{d}:{any}:{any}\n", .{ membership.edge, membership.source_group, membership.target_group });
         try bytes.appendSlice(allocator, item);
     }
     return try bytes.toOwnedSlice(allocator);
@@ -55,7 +45,6 @@ fn canonicalBytes(allocator: std.mem.Allocator, plan: pb.BundlePermits) ![]const
 
 test "discovery groups fans by shared end, keeps parallel pairs, and leaves chains and self-loops independent" {
     const a = kit.arena();
-
     const G = struct { dir: pb.BundleDirection, pivot: sg.NodeId, members: []const pb.EdgeId };
     const Row = struct {
         edges: []const sg.Edge,
@@ -106,7 +95,6 @@ test "V-D-EDGE-ID-05: edge-array permutation preserves canonical plan bytes" {
     const a = kit.arena();
     const ordered = [_]sg.Edge{ kit.mkEdge(30, 0, 4), kit.mkEdge(10, 0, 1), kit.mkEdge(20, 2, 4), kit.mkEdge(40, 0, 3) };
     const shuffled = [_]sg.Edge{ ordered[2], ordered[0], ordered[3], ordered[1] };
-
     const left = try planner.build(a, graph(&ordered), .joined);
     const right = try planner.build(a, graph(&shuffled), .joined);
     try std.testing.expectEqualStrings(try canonicalBytes(a, left.plan), try canonicalBytes(a, right.plan));
@@ -123,12 +111,9 @@ test "V-D-EDGE-ID-02: clustered graph returns empty plan and the skip marker" {
         .{ .members = &members, .edges = &fan_edges },
     };
     for (cases) |case| {
-        const cluster = [_]sg.Cluster{
-            .{ .id = 0, .raw_id = "S", .label = "S", .parent = null, .members = case.members, .sub_clusters = &.{} },
-        };
+        const cluster = [_]sg.Cluster{.{ .id = 0, .raw_id = "S", .label = "S", .parent = null, .members = case.members, .sub_clusters = &.{} }};
         var clustered = graph(case.edges);
         clustered.clusters = &cluster;
-
         const result = try planner.build(a, clustered, .joined);
         try std.testing.expectEqual(pb.BundlePolicy.joined, result.plan.policy);
         try std.testing.expectEqual(pb.BundlePermits.Scope.skipped_clustered, result.plan.scope);
@@ -142,7 +127,6 @@ test "V-D-EDGE-ID-02: clustered graph returns empty plan and the skip marker" {
 test "V-D-JOIN-SELECT-14: self-loop exclusion does not annihilate real fan-in co-members" {
     const a = kit.arena();
     const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 4), kit.mkEdge(1, 1, 4), kit.mkEdge(2, 4, 4) };
-
     const result = try planner.build(a, graph(&edges), .joined);
     try std.testing.expectEqual(@as(usize, 1), result.plan.groups.len);
     const group = result.plan.groups[0];
@@ -160,40 +144,33 @@ test "validator rejects each structural invariant corruption" {
     const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 0, 2), kit.mkEdge(2, 3, 2) };
     const g = graph(&edges);
     const built = try planner.build(a, g, .joined);
-
     const short_members = [_]pb.EdgeId{0};
     var groups = try a.dupe(pb.CandidateBundle, built.plan.groups);
     groups[0].members = &short_members;
     var report = try planner.validate(a, g, .{ .policy = .joined, .groups = groups, .memberships = built.plan.memberships });
     try std.testing.expect(hasFinding(report, .group_too_small));
     try std.testing.expect(hasFinding(report, .membership_group_lacks_edge));
-
     groups = try a.dupe(pb.CandidateBundle, built.plan.groups);
     groups[0].pivot = 1;
     report = try planner.validate(a, g, .{ .policy = .joined, .groups = groups, .memberships = built.plan.memberships });
     try std.testing.expect(hasFinding(report, .member_pivot_mismatch));
-
     const reversed = [_]pb.EdgeId{ 1, 0 };
     groups = try a.dupe(pb.CandidateBundle, built.plan.groups);
     groups[0].members = &reversed;
     report = try planner.validate(a, g, .{ .policy = .joined, .groups = groups, .memberships = built.plan.memberships });
     try std.testing.expect(hasFinding(report, .members_not_canonical));
-
     const missing = built.plan.memberships[0 .. built.plan.memberships.len - 1];
     report = try planner.validate(a, g, .{ .policy = .joined, .groups = built.plan.groups, .memberships = missing });
     try std.testing.expect(hasFinding(report, .membership_missing_edge));
-
     var memberships = try a.dupe(pb.BundleMembership, built.plan.memberships);
     memberships[0].source_group = 99;
     report = try planner.validate(a, g, .{ .policy = .joined, .groups = built.plan.groups, .memberships = memberships });
     try std.testing.expect(hasFinding(report, .membership_group_missing));
-
     groups = try a.dupe(pb.CandidateBundle, built.plan.groups);
     const duplicate = [_]pb.EdgeId{ 0, 0 };
     groups[0].members = &duplicate;
     report = try planner.validate(a, g, .{ .policy = .joined, .groups = groups, .memberships = built.plan.memberships });
     try std.testing.expect(hasFinding(report, .group_duplicate_member));
-
     groups = try a.dupe(pb.CandidateBundle, built.plan.groups);
     std.mem.swap(pb.CandidateBundle, &groups[0], &groups[1]);
     report = try planner.validate(a, g, .{ .policy = .joined, .groups = groups, .memberships = built.plan.memberships });
@@ -202,20 +179,15 @@ test "validator rejects each structural invariant corruption" {
 
 test "rail preparation salvages distinct leaves and rejects antiparallel or self-loop members" {
     const a = kit.arena();
-    const edges = [_]sg.Edge{
-        kit.mkEdge(10, 0, 1), kit.mkEdge(11, 0, 1), kit.mkEdge(12, 0, 2),
-        kit.mkEdge(13, 1, 0), kit.mkEdge(14, 0, 0),
-    };
+    const edges = [_]sg.Edge{ kit.mkEdge(10, 0, 1), kit.mkEdge(11, 0, 1), kit.mkEdge(12, 0, 2), kit.mkEdge(13, 1, 0), kit.mkEdge(14, 0, 0) };
     const prepared = try planner.prepareRailMembers(a, graph(&edges), .out, 0, &.{ 10, 11, 12, 13, 14 });
     try std.testing.expectEqualSlices(pb.EdgeId, &.{ 10, 12 }, prepared);
-
     const anti = try planner.prepareRailMembers(a, graph(&edges), .out, 0, &.{ 10, 13 });
     try std.testing.expectEqual(@as(usize, 0), anti.len);
     const loop = try planner.prepareRailMembers(a, graph(&edges), .out, 0, &.{ 10, 14 });
     try std.testing.expectEqual(@as(usize, 0), loop.len);
     const repeated = try planner.prepareRailMembers(a, graph(&edges), .out, 0, &.{ 10, 10, 12 });
     try std.testing.expectEqualSlices(pb.EdgeId, &.{ 10, 12 }, repeated);
-
     var foreign_edges = [_]sg.Edge{ kit.mkEdge(20, 0, 1), kit.mkEdge(21, 2, 3) };
     const mixed_pivot = try planner.prepareRailMembers(a, graph(&foreign_edges), .out, 0, &.{ 20, 21 });
     try std.testing.expectEqual(@as(usize, 0), mixed_pivot.len);
@@ -227,30 +199,25 @@ test "rail preparation takes the pivot decoration with the most leaves, then the
     const local_nodes = [_]sg.Node{ kit.mkNode(0, "P"), kit.mkNode(1, "A"), kit.mkNode(2, "B"), kit.mkNode(3, "C"), kit.mkNode(4, "D") };
     var g = graph(&edges);
     g.nodes = &local_nodes;
-
     var prepared = try planner.prepareRailMembers(a, g, .out, 0, &.{ 10, 11, 12, 13 });
     try std.testing.expectEqualSlices(pb.EdgeId, &.{ 10, 11, 12, 13 }, prepared);
-
     edges[2].kind = .dotted;
     edges[3].kind = .dotted;
     prepared = try planner.prepareRailMembers(a, g, .out, 0, &.{ 10, 11, 12, 13 });
     try std.testing.expectEqualSlices(pb.EdgeId, &.{ 10, 11 }, prepared);
     prepared = try planner.prepareRailMembers(a, g, .out, 0, &.{ 13, 11, 12, 10 });
     try std.testing.expectEqualSlices(pb.EdgeId, &.{ 10, 11 }, prepared);
-
     edges[2].kind = .solid;
     edges[3].kind = .solid;
     edges[2].arrow_from = .circle;
     edges[3].arrow_from = .circle;
     prepared = try planner.prepareRailMembers(a, g, .out, 0, &.{ 10, 11, 12, 13 });
     try std.testing.expectEqualSlices(pb.EdgeId, &.{ 10, 11 }, prepared);
-
     edges[3].kind = .dotted;
     prepared = try planner.prepareRailMembers(a, g, .out, 0, &.{ 10, 11, 12, 13 });
     try std.testing.expectEqualSlices(pb.EdgeId, &.{ 10, 11 }, prepared);
     prepared = try planner.prepareRailMembers(a, g, .out, 0, &.{ 13, 11, 12, 10 });
     try std.testing.expectEqualSlices(pb.EdgeId, &.{ 10, 11 }, prepared);
-
     edges[3].kind = .solid;
     edges[4].arrow_from = .circle;
     edges[4].kind = .dotted;
@@ -267,20 +234,17 @@ test "rail preparation ignores an invisible plurality" {
     edges[2].arrow_from = .circle;
     edges[3].arrow_from = .cross;
     edges[4].arrow_from = .open;
-
     const prepared = try planner.prepareRailMembers(a, graph(&edges), .out, 0, &.{ 14, 13, 12, 11, 10 });
     try std.testing.expectEqualSlices(pb.EdgeId, &.{ 10, 11 }, prepared);
 }
 
 test "piece plan licenses a fan in piece-local ids; pre-stitching edges take no part" {
     const a = kit.arena();
-
     var edges = [_]sg.Edge{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 0, 2), kit.mkEdge(2, 0, 3), kit.mkEdge(3, 4, 0) };
     edges[0].origin = 9;
     edges[1].origin = 5;
     edges[2].origin = 7;
     edges[3].stands_for_edges = &.{8};
-
     const result = try planner.buildPiece(a, graph(&edges));
     try std.testing.expectEqual(pb.BundlePermits.Scope.piece, result.plan.scope);
     try std.testing.expect(!result.plan.isFlat());
@@ -289,9 +253,7 @@ test "piece plan licenses a fan in piece-local ids; pre-stitching edges take no 
     try std.testing.expectEqual(@as(sg.NodeId, 0), result.plan.groups[0].pivot);
     try std.testing.expectEqualSlices(pb.EdgeId, &.{ 0, 1, 2 }, result.plan.groups[0].members);
     try std.testing.expectEqual(@as(usize, 3), result.plan.memberships.len);
-    for (result.plan.memberships) |m| {
-        try std.testing.expect(m.edge <= 2);
-    }
+    for (result.plan.memberships) |m| try std.testing.expect(m.edge <= 2);
 }
 
 test "rail preparation keeps one share key, and an edge without one never joins" {
@@ -302,7 +264,6 @@ test "rail preparation keeps one share key, and an edge without one never joins"
     var g = graph(&edges);
     g.nodes = &local_nodes;
     g.related_divergent_apart = true;
-
     try std.testing.expectEqualSlices(pb.EdgeId, &.{ 11, 12 }, try planner.prepareRailMembers(a, g, .out, 0, &.{ 10, 11, 12, 13 }));
     const plan = (try planner.build(a, g, .joined)).plan;
     for (plan.groups) |group| try std.testing.expect(!pb.containsEdge(group.members, 13));

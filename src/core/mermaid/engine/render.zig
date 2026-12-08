@@ -37,20 +37,17 @@ pub fn renderGraph(allocator: std.mem.Allocator, graph: sem_graph.SemGraph, opti
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     const aa = arena.allocator();
-
     const branch_result = select.resolvePermits(aa, graph) catch |err| {
         std.log.warn("mermaid branch plan failed: {s}", .{@errorName(err)});
         return fallback("", "v2 pipeline error: branch plan");
     };
     const bundle_permits = branch_result.plan;
-
     const chosen = chooseFor(aa, graph, &bundle_permits, options) catch |err| {
         std.log.warn("mermaid/entry: ladder failed: {s}", .{@errorName(err)});
         return fallback("", "v2 ladder error");
     };
     const sketch_val = chosen.cand.sketch;
     const raster_report = chosen.report;
-
     var warnings: std.Io.Writer.Allocating = .init(aa);
     writeOmissions(&warnings.writer, graph, sketch_val, raster_report.label_plan) catch {};
     if (graph.degradation.omit_cluster_boundaries and graph.clusters.len != 0 and sketch_val.clusters.len == 0)
@@ -59,17 +56,14 @@ pub fn renderGraph(allocator: std.mem.Allocator, graph: sem_graph.SemGraph, opti
         warnings.writer.print("mermaid: direction {s} is drawn as {s}: the declared direction does not draw cleanly at this width\n", .{ axisName(graph.direction), axisName(sketch_val.direction) }) catch {};
     var lines = std.mem.tokenizeScalar(u8, warnings.written(), '\n');
     while (lines.next()) |line| std.log.warn("{s}", .{line});
-
     const budget = sketch_val.budget.max_width;
     const true_width = raster_report.lattice.width;
     const painted = paint.paintColoured(allocator, raster_report.lattice, budget) catch |err| {
         std.log.warn("mermaid paint failed: {s}", .{@errorName(err)});
         return fallback("", "v2 paint error");
     };
-
     const clipped = true_width > budget;
     if (clipped) std.log.warn("mermaid: diagram clipped: true width {d} > budget {d}", .{ true_width, budget });
-
     return .{
         .output = painted.text,
         .runs = painted.runs,
@@ -145,13 +139,7 @@ fn nodeRawId(graph: sem_graph.SemGraph, id: sem_graph.NodeId) []const u8 {
 }
 
 fn fallback(source: []const u8, reason: []const u8) RenderResult {
-    return .{
-        .output = source,
-        .width = 0,
-        .height = 0,
-        .is_fallback = true,
-        .fallback_reason = reason,
-    };
+    return .{ .output = source, .width = 0, .height = 0, .is_fallback = true, .fallback_reason = reason };
 }
 
 test {

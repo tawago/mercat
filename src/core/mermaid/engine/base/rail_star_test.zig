@@ -12,10 +12,7 @@ fn outMember(edge: u32, pivot: ?u32, leaf: ?u32) rs.RailClaimMember {
     return .{
         .edge = edge,
         .endpoints = .{ pivot, leaf },
-        .sites = .{
-            if (pivot) |node| site(node, .south, 2) else null,
-            if (leaf) |node| site(node, .north, 1) else null,
-        },
+        .sites = .{ if (pivot) |node| site(node, .south, 2) else null, if (leaf) |node| site(node, .north, 1) else null },
         .arrows = .{ .none, .filled },
         .kind = .solid,
         .pivot_end = .source,
@@ -38,11 +35,7 @@ fn outClaim(members: []const rs.RailClaimMember) rs.RailClaim {
 }
 
 test "valid fan-out derives its pivot and pi and passes every partition" {
-    const members = [_]rs.RailClaimMember{
-        outMember(1, 10, 20),
-        outMember(2, 10, 21),
-        outMember(3, 10, 22),
-    };
+    const members = [_]rs.RailClaimMember{ outMember(1, 10, 20), outMember(2, 10, 21), outMember(3, 10, 22) };
     const result = rs.check(outClaim(&members));
     try testing.expect(result.isValid());
     try testing.expectEqual(@as(?u32, 10), result.derived_pivot);
@@ -51,10 +44,7 @@ test "valid fan-out derives its pivot and pi and passes every partition" {
 }
 
 test "valid fan-in derives its target pivot and shared attachment" {
-    const members = [_]rs.RailClaimMember{
-        inMember(1, 20, 10),
-        inMember(2, 21, 10),
-    };
+    const members = [_]rs.RailClaimMember{ inMember(1, 20, 10), inMember(2, 21, 10) };
     const claim: rs.RailClaim = .{ .id = 1, .polarity = .in, .members = &members };
     const result = rs.check(claim);
     try testing.expect(result.isValid());
@@ -63,10 +53,7 @@ test "valid fan-in derives its target pivot and shared attachment" {
 }
 
 test "wrong recorded pivot end is a polarity failure" {
-    var members = [_]rs.RailClaimMember{
-        outMember(1, 10, 20),
-        outMember(2, 10, 21),
-    };
+    var members = [_]rs.RailClaimMember{ outMember(1, 10, 20), outMember(2, 10, 21) };
     members[1].pivot_end = .target;
     const result = rs.check(outClaim(&members));
     try testing.expect(result.star_law.wrong_polarity_end);
@@ -123,13 +110,7 @@ test "each star-law, decoration, style or record defect invalidates a claim" {
 }
 
 fn licenceMember(edge: u32, pivot: u32, leaf: u32, arrows: [2]rs.ArrowKind) rs.RailLicenceMember {
-    return .{
-        .edge = edge,
-        .endpoints = .{ pivot, leaf },
-        .arrows = arrows,
-        .kind = .solid,
-        .pivot_end = .source,
-    };
+    return .{ .edge = edge, .endpoints = .{ pivot, leaf }, .arrows = arrows, .kind = .solid, .pivot_end = .source };
 }
 
 fn outLicence(members: []const rs.RailLicenceMember) rs.RailLicence {

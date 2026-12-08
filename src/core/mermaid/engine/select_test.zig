@@ -17,24 +17,21 @@ fn testBundlePermits() *const ledger.BundlePermits {
 
 test "truncate cannot win while natural fits cleanly" {
     const a = kit.arena();
-
     const g = try kit.graph("flowchart TD\n  A --> B\n  B --> C\n");
     const candidates = try ladder.enumerate(a, g, testBundlePermits(), 80);
-    const natural = candidates[@intFromEnum(ladder.Rung.natural)];
-    const truncate = candidates[@intFromEnum(ladder.Rung.truncate)];
+    const natural = candidates[@backingInt(ladder.Rung.natural)];
+    const truncate = candidates[@backingInt(ladder.Rung.truncate)];
     const ns = try score_mod.eval(a, natural.sketch, g.direction, 0, try select.audit(a, natural.sketch, .bridge));
     const ts = try score_mod.eval(a, truncate.sketch, g.direction, 4, try select.audit(a, truncate.sketch, .bridge));
     try std.testing.expectEqual(@as(u32, 0), ns.t0_fit);
     try std.testing.expectEqual(@as(u32, 0), ns.t1_integrity);
     try std.testing.expect(ts.lessThan(ns));
-
     const winner = candidates[try select.argmin(a, candidates, g.direction, .bridge)];
     try std.testing.expect(winner.rung != .truncate);
 }
 
 test "packed candidates: a TD parallel graph yields clustered motif_pack candidates; LR yields none" {
     const a = kit.arena();
-
     const g = try kit.graph(
         \\flowchart TD
         \\  A --> B1 --> C1
@@ -47,14 +44,12 @@ test "packed candidates: a TD parallel graph yields clustered motif_pack candida
         try std.testing.expectEqual(ladder.Transform.motif_pack, cand.transform);
         try std.testing.expect(cand.sketch.clusters.len != 0);
     }
-
     const g_lr = try kit.graph("flowchart LR\n  A --> B1 --> C1\n  A --> B2 --> C2\n");
     try std.testing.expectEqual(@as(usize, 0), (try select.packedCandidates(a, g_lr, testBundlePermits(), 80)).len);
 }
 
 test "a clustered render's rail bundles come from its piece plan and survive the stitch" {
     const a = kit.arena();
-
     const g = try kit.graph(
         \\flowchart TD
         \\  subgraph S
@@ -67,7 +62,6 @@ test "a clustered render's rail bundles come from its piece plan and survive the
     );
     const permits = (try permits_mod.build(a, g, .joined)).plan;
     const winner = try select.choose(a, g, &permits, 120, .bridge);
-
     try std.testing.expectEqual(@as(usize, 1), winner.cand.sketch.sharing.realized.selected_bundles.len);
     const rail = winner.cand.sketch.sharing.realized.selected_bundles[0];
     try std.testing.expectEqual(@as(usize, 3), rail.members.len);
@@ -93,7 +87,6 @@ fn permitsFor(a: std.mem.Allocator, g: sem_graph.SemGraph) !ledger.BundlePermits
 
 test "the audit prices the raster that ships: the subgraph-edge mode changes the counts" {
     const a = kit.arena();
-
     const g = try kit.graph(
         \\flowchart TD
         \\  subgraph S1
@@ -108,7 +101,6 @@ test "the audit prices the raster that ships: the subgraph-edge mode changes the
     );
     const permits = try permitsFor(a, g);
     const winner = try select.choose(a, g, &permits, 90, .cross);
-
     const shipped = winner.report;
     const priced = try select.audit(a, winner.cand.sketch, .cross);
     const redrawn = try raster.rasterize(a, winner.cand.sketch, .cross);
@@ -117,7 +109,6 @@ test "the audit prices the raster that ships: the subgraph-edge mode changes the
     try std.testing.expectEqual(shipped.crossings.foreign_junction_violation, priced.foreign_junction);
     try std.testing.expectEqual(shipped.crossings.arrowhead_transit_violation, priced.arrowhead_transit);
     try std.testing.expectEqual(shipped.edge_cells_lost, priced.edge_cells_lost);
-
     const counterfactual = try select.audit(a, winner.cand.sketch, .bridge);
     try std.testing.expect(counterfactual.arrow_base != priced.arrow_base);
 }
@@ -127,10 +118,7 @@ fn bridgePinSketch(cross_x: i32, polys: *[2][2]sketch_mod.Point, nodes: *[2]sket
         .{ .id = 1, .rect = .{ .x = 0, .y = 0, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
         .{ .id = 2, .rect = .{ .x = 8, .y = 0, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
     };
-    polys.* = .{
-        .{ .{ .x = 4, .y = 1 }, .{ .x = 8, .y = 1 } },
-        .{ .{ .x = cross_x, .y = 5 }, .{ .x = cross_x, .y = 0 } },
-    };
+    polys.* = .{ .{ .{ .x = 4, .y = 1 }, .{ .x = 8, .y = 1 } }, .{ .{ .x = cross_x, .y = 5 }, .{ .x = cross_x, .y = 0 } } };
     edges.* = .{
         .{
             .id = 0,
@@ -170,7 +158,6 @@ fn bridgePinSketch(cross_x: i32, polys: *[2][2]sketch_mod.Point, nodes: *[2]sket
 
 test "bridge variants: the real-raster score decides, and flips when the counts flip" {
     const a = kit.arena();
-
     var polys_clean: [2][2]sketch_mod.Point = undefined;
     var nodes_clean: [2]sketch_mod.NodePlacement = undefined;
     var edges_clean: [2]sketch_mod.EdgePath = undefined;
@@ -179,36 +166,23 @@ test "bridge variants: the real-raster score decides, and flips when the counts 
     var nodes_bad: [2]sketch_mod.NodePlacement = undefined;
     var edges_bad: [2]sketch_mod.EdgePath = undefined;
     const bad = bridgePinSketch(7, &polys_bad, &nodes_bad, &edges_bad);
-
     const c_clean = try select.audit(a, clean, .bridge);
     const c_bad = try select.audit(a, bad, .bridge);
     try std.testing.expectEqual(@as(u32, 0), c_clean.arrowhead_transit);
     try std.testing.expect(c_bad.arrowhead_transit > 0);
-
-    const cands_a = [_]ladder.Candidate{
-        .{ .rung = .natural, .sketch = clean, .transform = .raw },
-        .{ .rung = .natural, .sketch = bad, .transform = .bridge_dodged },
-    };
+    const cands_a = [_]ladder.Candidate{ .{ .rung = .natural, .sketch = clean, .transform = .raw }, .{ .rung = .natural, .sketch = bad, .transform = .bridge_dodged } };
     try std.testing.expectEqual(@as(usize, 0), try select.argmin(a, &cands_a, .TD, .bridge));
-
-    const cands_b = [_]ladder.Candidate{
-        .{ .rung = .natural, .sketch = bad, .transform = .raw },
-        .{ .rung = .natural, .sketch = clean, .transform = .bridge_dodged },
-    };
+    const cands_b = [_]ladder.Candidate{ .{ .rung = .natural, .sketch = bad, .transform = .raw }, .{ .rung = .natural, .sketch = clean, .transform = .bridge_dodged } };
     try std.testing.expectEqual(@as(usize, 1), try select.argmin(a, &cands_b, .TD, .bridge));
     _ = score_mod.W_ARROWHEAD_TRANSIT;
 }
 
 test "bridge variants: a clustered graph enumerates dodged/railed twins behind the raw set" {
     const a = kit.arena();
-
     const flat = try kit.graph("flowchart TD\n  A --> B\n  A --> C\n");
     const flat_permits = try permitsFor(a, flat);
     const flat_set = try select.enumerateAll(a, flat, &flat_permits, 120);
-    for (flat_set) |c| {
-        try std.testing.expect(c.transform != .bridge_dodged and c.transform != .bridge_railed);
-    }
-
+    for (flat_set) |c| try std.testing.expect(c.transform != .bridge_dodged and c.transform != .bridge_railed);
     const clustered = try kit.graph(
         \\flowchart TD
         \\  subgraph S1
@@ -271,8 +245,7 @@ test "a clipped candidate that routes everything beats a fitting one with an unr
     const a = kit.arena();
     const g = try kit.graph("flowchart TD\n  A --> B\n  B --> C\n");
     const set = try select.enumerateAll(a, g, testBundlePermits(), 120);
-    const natural = set[@intFromEnum(ladder.Rung.natural)];
-
+    const natural = set[@backingInt(ladder.Rung.natural)];
     const cands = [_]ladder.Candidate{
         .{ .rung = .natural, .sketch = clip(natural.sketch), .transform = .raw },
         .{ .rung = .tight, .sketch = try unroute(a, natural.sketch, 0), .transform = .raw },
@@ -292,13 +265,11 @@ test "fewer omitted labels beat a lower composite, and an unrouted relation outr
     dropping.t_omit.labels = 1;
     try std.testing.expect(keeping.lessThan(dropping));
     try std.testing.expect(score_mod.displacesNatural(keeping, dropping));
-
     var unrouting = keeping;
     unrouting.t_omit.relations = 1;
     var labelless = keeping;
     labelless.t_omit.labels = 5;
     try std.testing.expect(labelless.lessThan(unrouting));
-
     var clipped = keeping;
     clipped.t0_fit = 1;
     try std.testing.expect(clipped.lessThan(unrouting));
@@ -328,10 +299,7 @@ test "a crossing on the cell behind an arrowhead is priced; one cell further bac
     const base = bridgePinSketch(6, &polys_base, &nodes_base, &edges_base);
     try std.testing.expectEqual(@as(u32, 0), (try select.audit(a, far, .bridge)).crossed_base);
     try std.testing.expectEqual(@as(u32, 1), (try select.audit(a, base, .bridge)).crossed_base);
-    const cands = [_]ladder.Candidate{
-        .{ .rung = .natural, .sketch = base, .transform = .raw },
-        .{ .rung = .natural, .sketch = far, .transform = .bridge_dodged },
-    };
+    const cands = [_]ladder.Candidate{ .{ .rung = .natural, .sketch = base, .transform = .raw }, .{ .rung = .natural, .sketch = far, .transform = .bridge_dodged } };
     try std.testing.expectEqual(@as(usize, 1), try select.argmin(a, &cands, .TD, .bridge));
 }
 

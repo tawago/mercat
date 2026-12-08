@@ -162,9 +162,7 @@ pub const Rail = struct {
     }
 
     pub fn tapLabelSeg(self: Rail, tap: Tap) [2]Point {
-        if (tap.at.x != self.junction().x) {
-            return .{ .{ .x = self.junction().x, .y = tap.at.y }, tap.at };
-        }
+        if (tap.at.x != self.junction().x) return .{ .{ .x = self.junction().x, .y = tap.at.y }, tap.at };
         return .{ tap.at, tap.landing };
     }
 
@@ -439,17 +437,14 @@ test "Rect overlaps and contains" {
     const c: Rect = .{ .x = 10, .y = 0, .w = 4, .h = 5 };
     const d: Rect = .{ .x = 100, .y = 100, .w = 1, .h = 1 };
     const empty: Rect = .{ .x = 0, .y = 0, .w = 0, .h = 0 };
-
     try std.testing.expectEqual(@as(i32, 10), a.right());
     try std.testing.expectEqual(@as(i32, 5), a.bottom());
-
     try std.testing.expect(a.contains(.{ .x = 0, .y = 0 }));
     try std.testing.expect(a.contains(.{ .x = 9, .y = 4 }));
     try std.testing.expect(!a.contains(.{ .x = 10, .y = 0 }));
     try std.testing.expect(!a.contains(.{ .x = 0, .y = 5 }));
     try std.testing.expect(!a.contains(.{ .x = -1, .y = 0 }));
     try std.testing.expect(!empty.contains(.{ .x = 0, .y = 0 }));
-
     try std.testing.expect(a.overlaps(b));
     try std.testing.expect(b.overlaps(a));
     try std.testing.expect(!a.overlaps(c));
@@ -460,14 +455,7 @@ test "Rect overlaps and contains" {
 }
 
 test "a placement's rule rows refuse east and west ports and offRule steps down first" {
-    const np: NodePlacement = .{
-        .id = 0,
-        .rect = .{ .x = 0, .y = 0, .w = 9, .h = 8 },
-        .shape = .rect,
-        .lines = &.{},
-        .cluster_id = null,
-        .rules = &.{ 2, 5 },
-    };
+    const np: NodePlacement = .{ .id = 0, .rect = .{ .x = 0, .y = 0, .w = 9, .h = 8 }, .shape = .rect, .lines = &.{}, .cluster_id = null, .rules = &.{ 2, 5 } };
     try std.testing.expect(np.isRule(.east, 2));
     try std.testing.expect(np.isRule(.west, 5));
     try std.testing.expect(!np.isRule(.north, 2));
@@ -475,11 +463,9 @@ test "a placement's rule rows refuse east and west ports and offRule steps down 
     try std.testing.expectEqual(@as(u32, 6), np.offRule(.west, 5));
     try std.testing.expectEqual(@as(u32, 4), np.offRule(.west, 4));
     try std.testing.expectEqual(@as(u32, 2), np.offRule(.south, 2));
-
     var bottom = np;
     bottom.rules = &.{6};
     try std.testing.expectEqual(@as(u32, 5), bottom.offRule(.east, 6));
-
     const plain: NodePlacement = .{ .id = 0, .rect = np.rect, .shape = .rect, .lines = &.{}, .cluster_id = null };
     for (0..8) |o| try std.testing.expectEqual(@as(u32, @intCast(o)), plain.offRule(.east, @intCast(o)));
 }

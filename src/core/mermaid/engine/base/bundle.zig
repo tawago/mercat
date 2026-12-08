@@ -23,11 +23,7 @@ pub const PairCells = struct {
 
 pub const BundleCell = @import("prim").Point;
 
-pub fn concatBundles(
-    allocator: std.mem.Allocator,
-    head: []const Bundle,
-    tail: []const Bundle,
-) error{OutOfMemory}![]const Bundle {
+pub fn concatBundles(allocator: std.mem.Allocator, head: []const Bundle, tail: []const Bundle) error{OutOfMemory}![]const Bundle {
     if (tail.len == 0) return head;
     if (head.len == 0) return tail;
     const out = try allocator.alloc(Bundle, head.len + tail.len);
@@ -54,17 +50,13 @@ pub fn bundleMembersAt(sets: []const Bundle, first: EdgeId, second: EdgeId, at: 
 fn licenses(set: Bundle, at: ?BundleCell) bool {
     const cells = set.cells orelse return true;
     const here = at orelse return true;
-    for (cells) |c| {
-        if (c.x == here.x and c.y == here.y) return true;
-    }
+    for (cells) |c| if (c.x == here.x and c.y == here.y) return true;
     return false;
 }
 
 fn pairEntry(set: Bundle, a: EdgeId, b: EdgeId) ?[]const BundleCell {
     const list = set.pairwise orelse return null;
-    for (list) |p| {
-        if ((p.a == a and p.b == b) or (p.a == b and p.b == a)) return p.cells;
-    }
+    for (list) |p| if ((p.a == a and p.b == b) or (p.a == b and p.b == a)) return p.cells;
     return &.{};
 }
 
@@ -72,8 +64,6 @@ fn licensesPair(set: Bundle, first: EdgeId, second: EdgeId, at: ?BundleCell) boo
     if (set.pairwise == null) return licenses(set, at);
     const here = at orelse return true;
     const cells = pairEntry(set, first, second) orelse return true;
-    for (cells) |c| {
-        if (c.x == here.x and c.y == here.y) return true;
-    }
+    for (cells) |c| if (c.x == here.x and c.y == here.y) return true;
     return false;
 }

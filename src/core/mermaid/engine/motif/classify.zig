@@ -15,21 +15,9 @@ const Ctx = struct {
 
 const Error = error{OutOfMemory};
 
-pub fn coarsenScope(
-    a: std.mem.Allocator,
-    sc: scope_mod.Scope,
-    dom: dom_mod.DomTree,
-    out: *std.ArrayListUnmanaged(types.Motif),
-) Error![]const usize {
+pub fn coarsenScope(a: std.mem.Allocator, sc: scope_mod.Scope, dom: dom_mod.DomTree, out: *std.ArrayListUnmanaged(types.Motif)) Error![]const usize {
     const n = sc.verts.len;
-    var ctx: Ctx = .{
-        .a = a,
-        .sc = sc,
-        .dom = dom,
-        .out = out,
-        .size = try a.alloc(u32, n),
-        .sig = try a.alloc(u64, n),
-    };
+    var ctx: Ctx = .{ .a = a, .sc = sc, .dom = dom, .out = out, .size = try a.alloc(u32, n), .sig = try a.alloc(u64, n) };
     for (dom.roots) |v| computeMeta(&ctx, v);
     return groupSiblings(&ctx, dom.roots);
 }
@@ -60,7 +48,6 @@ fn groupSiblings(ctx: *Ctx, kids: []const u32) Error![]const usize {
     var result: std.ArrayListUnmanaged(usize) = .empty;
     const used = try ctx.a.alloc(bool, kids.len);
     @memset(used, false);
-
     for (kids, 0..) |k, i| {
         if (used[i]) continue;
         used[i] = true;
@@ -76,9 +63,7 @@ fn groupSiblings(ctx: *Ctx, kids: []const u32) Error![]const usize {
         }
         if (group.items.len >= 2) {
             try result.append(ctx.a, try parallelMotif(ctx, group.items));
-        } else {
-            try result.append(ctx.a, try coarsenSubtree(ctx, k));
-        }
+        } else try result.append(ctx.a, try coarsenSubtree(ctx, k));
     }
     return result.toOwnedSlice(ctx.a);
 }
@@ -108,24 +93,11 @@ fn parallelMotif(ctx: *Ctx, branches: []const u32) Error!usize {
         const owned = try members.toOwnedSlice(ctx.a);
         const branch_runs = try ctx.a.alloc([]const sg.NodeId, spans.items.len);
         for (spans.items, 0..) |sp, i| branch_runs[i] = owned[sp[0]..sp[1]];
-        return appendMotif(ctx, .{
-            .kind = .parallel,
-            .members = owned,
-            .entry = null,
-            .cluster_id = null,
-            .children = &.{},
-            .branches = branch_runs,
-        });
+        return appendMotif(ctx, .{ .kind = .parallel, .members = owned, .entry = null, .cluster_id = null, .children = &.{}, .branches = branch_runs });
     }
     var children: std.ArrayListUnmanaged(usize) = .empty;
     for (branches) |b| try children.append(ctx.a, try coarsenSubtree(ctx, b));
-    return appendMotif(ctx, .{
-        .kind = .parallel,
-        .members = &.{},
-        .entry = null,
-        .cluster_id = null,
-        .children = try children.toOwnedSlice(ctx.a),
-    });
+    return appendMotif(ctx, .{ .kind = .parallel, .members = &.{}, .entry = null, .cluster_id = null, .children = try children.toOwnedSlice(ctx.a) });
 }
 
 fn isSimplePath(ctx: *Ctx, v: u32) bool {
@@ -162,7 +134,6 @@ fn coarsenSubtree(ctx: *Ctx, v: u32) Error!usize {
     }
     const pm: ?usize = if (tail) |t| try pivotMotif(ctx, t) else null;
     if (chain.items.len == 0) return pm.?;
-
     var members: std.ArrayListUnmanaged(sg.NodeId) = .empty;
     var children: std.ArrayListUnmanaged(usize) = .empty;
     for (chain.items) |cv| {
@@ -172,10 +143,8 @@ fn coarsenSubtree(ctx: *Ctx, v: u32) Error!usize {
         }
     }
     if (pm) |p| try children.append(ctx.a, p);
-
     if (chain.items.len == 1 and members.items.len == 0 and pm == null)
         return children.items[0];
-
     const kind: types.MotifKind = if (chain.items.len >= 3)
         .spine
     else if (chain.items.len == 1 and members.items.len == 1)
@@ -186,13 +155,7 @@ fn coarsenSubtree(ctx: *Ctx, v: u32) Error!usize {
         .node => |nid| nid,
         .cluster => null,
     };
-    return appendMotif(ctx, .{
-        .kind = kind,
-        .members = try members.toOwnedSlice(ctx.a),
-        .entry = entry,
-        .cluster_id = null,
-        .children = try children.toOwnedSlice(ctx.a),
-    });
+    return appendMotif(ctx, .{ .kind = kind, .members = try members.toOwnedSlice(ctx.a), .entry = entry, .cluster_id = null, .children = try children.toOwnedSlice(ctx.a) });
 }
 
 fn pivotMotif(ctx: *Ctx, p: u32) Error!usize {
@@ -205,7 +168,6 @@ fn pivotMotif(ctx: *Ctx, p: u32) Error!usize {
     for (kids) |k| {
         if (ctx.size[k] == 1) singles += 1;
     }
-
     if (p_node != null and kids.len >= 3 and singles >= 3) {
         var members: std.ArrayListUnmanaged(sg.NodeId) = .empty;
         try members.append(ctx.a, p_node.?);
@@ -217,52 +179,25 @@ fn pivotMotif(ctx: *Ctx, p: u32) Error!usize {
                     .node => |nid| try members.append(ctx.a, nid),
                     .cluster => |cid| try children.append(ctx.a, try clusterMotif(ctx, cid)),
                 }
-            } else {
-                try deep.append(ctx.a, k);
-            }
+            } else try deep.append(ctx.a, k);
         }
         for (try groupSiblings(ctx, deep.items)) |mi| try children.append(ctx.a, mi);
-        return appendMotif(ctx, .{
-            .kind = .fan,
-            .members = try members.toOwnedSlice(ctx.a),
-            .entry = p_node,
-            .cluster_id = null,
-            .children = try children.toOwnedSlice(ctx.a),
-        });
+        return appendMotif(ctx, .{ .kind = .fan, .members = try members.toOwnedSlice(ctx.a), .entry = p_node, .cluster_id = null, .children = try children.toOwnedSlice(ctx.a) });
     }
-
     const grouped = try groupSiblings(ctx, kids);
     if (p_node) |nid| {
         const members = try ctx.a.alloc(sg.NodeId, 1);
         members[0] = nid;
-        return appendMotif(ctx, .{
-            .kind = .atom,
-            .members = members,
-            .entry = nid,
-            .cluster_id = null,
-            .children = grouped,
-        });
+        return appendMotif(ctx, .{ .kind = .atom, .members = members, .entry = nid, .cluster_id = null, .children = grouped });
     }
     var children: std.ArrayListUnmanaged(usize) = .empty;
     try children.append(ctx.a, try clusterMotif(ctx, ctx.sc.verts[p].cluster));
     for (grouped) |mi| try children.append(ctx.a, mi);
-    return appendMotif(ctx, .{
-        .kind = .prime,
-        .members = &.{},
-        .entry = null,
-        .cluster_id = null,
-        .children = try children.toOwnedSlice(ctx.a),
-    });
+    return appendMotif(ctx, .{ .kind = .prime, .members = &.{}, .entry = null, .cluster_id = null, .children = try children.toOwnedSlice(ctx.a) });
 }
 
 fn clusterMotif(ctx: *Ctx, cid: sg.ClusterId) Error!usize {
-    return appendMotif(ctx, .{
-        .kind = .cluster,
-        .members = &.{},
-        .entry = null,
-        .cluster_id = cid,
-        .children = &.{},
-    });
+    return appendMotif(ctx, .{ .kind = .cluster, .members = &.{}, .entry = null, .cluster_id = cid, .children = &.{} });
 }
 
 fn appendMotif(ctx: *Ctx, m: types.Motif) Error!usize {

@@ -26,27 +26,21 @@ fn expectUnshared(a: std.mem.Allocator, source: []const u8, max_width: u32) !voi
     try unshare(a, &g);
     const list = try candidates.list(a, g, max_width);
     try std.testing.expect(list.len != 0);
-    for (list) |c| {
-        try expectCandidateUnshared(a, c.sketch);
-    }
+    for (list) |c| try expectCandidateUnshared(a, c.sketch);
 }
 
 fn expectCandidateUnshared(a: std.mem.Allocator, s: sketch_mod.Sketch) !void {
     try std.testing.expectEqual(@as(usize, 0), s.rails.len);
     try std.testing.expectEqual(@as(usize, 0), s.sharing.realized.selected_bundles.len);
     for (s.sharing.bundles) |b| try std.testing.expect(b.origin != .port_share);
-
     var ports: std.ArrayListUnmanaged(sketch_mod.Port) = .empty;
     for (s.edges) |e| {
         if (e.kind == .invisible) continue;
         for ([2]sketch_mod.Port{ e.port_from, e.port_to }) |p| {
-            for (ports.items) |q| {
-                try std.testing.expect(!(q.node == p.node and q.side == p.side and q.offset == p.offset));
-            }
+            for (ports.items) |q| try std.testing.expect(!(q.node == p.node and q.side == p.side and q.offset == p.offset));
             try ports.append(a, p);
         }
     }
-
     const report = try raster.rasterize(a, s, .bridge);
     for (report.lattice.cells) |cell| switch (cell.occupant) {
         .edge_segment => |seg| try std.testing.expect(seg.cohabit != .joined),

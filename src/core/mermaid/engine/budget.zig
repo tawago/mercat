@@ -57,12 +57,7 @@ pub const Transform = enum {
     }
 };
 
-pub fn enumerate(
-    arena: std.mem.Allocator,
-    graph: sem_graph.SemGraph,
-    bundle_permits: *const ledger.BundlePermits,
-    max_width: u32,
-) ![]const Candidate {
+pub fn enumerate(arena: std.mem.Allocator, graph: sem_graph.SemGraph, bundle_permits: *const ledger.BundlePermits, max_width: u32) ![]const Candidate {
     const rungs = Transform.raw.rungs();
     const extra: usize = if (graph.degradation.walk == .in_order) 1 else 0;
     const out = try arena.alloc(Candidate, rungs.len + extra);
@@ -83,14 +78,7 @@ pub fn firstFitIndex(candidates: []const Candidate) usize {
     unreachable;
 }
 
-pub fn run(
-    arena: std.mem.Allocator,
-    graph: sem_graph.SemGraph,
-    bundle_permits: *const ledger.BundlePermits,
-    max_width: u32,
-    rung: Rung,
-    transform: Transform,
-) !Candidate {
+pub fn run(arena: std.mem.Allocator, graph: sem_graph.SemGraph, bundle_permits: *const ledger.BundlePermits, max_width: u32, rung: Rung, transform: Transform) !Candidate {
     return runTurned(arena, graph, bundle_permits, max_width, rung, transform, rung == .switch_direction);
 }
 
@@ -202,26 +190,14 @@ fn breaksPast(g: sem_graph.SemGraph, w: u32) bool {
     return false;
 }
 
-pub fn runForced(
-    arena: std.mem.Allocator,
-    graph: sem_graph.SemGraph,
-    bundle_permits: *const ledger.BundlePermits,
-    max_width: u32,
-    rung: Rung,
-) !Candidate {
+pub fn runForced(arena: std.mem.Allocator, graph: sem_graph.SemGraph, bundle_permits: *const ledger.BundlePermits, max_width: u32, rung: Rung) !Candidate {
     return run(arena, graph, bundle_permits, max_width, rung, .raw);
 }
 
 fn optionsFor(rung: Rung, max_width: u32, walk: prim.Walk) coords.LayoutOptions {
     const defaults: coords.LayoutOptions = .{};
-    var opts: coords.LayoutOptions = .{
-        .max_width = max_width,
-        .rung = @intFromEnum(rung),
-        .justify = .center,
-        .spacing_scale = 0,
-    };
+    var opts: coords.LayoutOptions = .{ .max_width = max_width, .rung = @backingInt(rung), .justify = .center, .spacing_scale = 0 };
     if (rung == .natural) return opts;
-
     opts.h_spacing = halveAtLeastOne(defaults.h_spacing);
     opts.v_spacing = halveAtLeastOne(defaults.v_spacing);
     opts.justify = .flush_left;
@@ -232,7 +208,7 @@ fn optionsFor(rung: Rung, max_width: u32, walk: prim.Walk) coords.LayoutOptions 
         .switch_direction => opts.is_direction_rotated = true,
         .truncate => opts.node_padding = if (defaults.node_padding == 0) 0 else defaults.node_padding - 1,
     }
-    if (walk == .in_order and @intFromEnum(rung) > @intFromEnum(Rung.wrap_labels))
+    if (walk == .in_order and @backingInt(rung) > @backingInt(Rung.wrap_labels))
         opts.max_label_width = max_width -| (2 + 2 * defaults.node_padding);
     return opts;
 }
@@ -272,7 +248,7 @@ test "each rung past natural tightens spacing and adds only its own distinguishi
     for (std.enums.values(Rung)) |rung| {
         const o = optionsFor(rung, 40, .scored);
         try std.testing.expectEqual(@as(u32, 40), o.max_width);
-        try std.testing.expectEqual(@intFromEnum(rung), o.rung);
+        try std.testing.expectEqual(@backingInt(rung), o.rung);
         if (rung == .natural) continue;
         try std.testing.expect(o.h_spacing < natural.h_spacing and o.h_spacing >= 1);
         try std.testing.expect(o.v_spacing < natural.v_spacing and o.v_spacing >= 1);

@@ -79,7 +79,6 @@ const three_way_port_share =
 test "junction licence: a reconstructed three-way port share keeps exact pair scopes" {
     const a = kit.arena();
     const r = try render(a, three_way_port_share, 140);
-
     var found: ?bundle_mod.Bundle = null;
     for (r.sketch.sharing.bundles) |set| {
         if (set.origin == .port_share and set.members.len == 3) found = set;
@@ -87,7 +86,6 @@ test "junction licence: a reconstructed three-way port share keeps exact pair sc
     const share = found orelse return error.MissingThreeWayPortShare;
     const cells = share.cells orelse return error.MissingPortShareScope;
     const pairs = share.pairwise orelse return error.MissingPairScopes;
-
     for (cells[1..], cells[0 .. cells.len - 1]) |cell, prev| {
         try testing.expectEqual(prev.x, cell.x);
         try testing.expectEqual(prev.y - 1, cell.y);
@@ -296,9 +294,7 @@ test "regression corpus renders with no raster defect" {
 }
 
 fn edgeId(graph: sem_graph.SemGraph, from: []const u8, to: []const u8) ledger.EdgeId {
-    for (graph.edges) |e| {
-        if (std.mem.eql(u8, nodeRaw(graph, e.from), from) and std.mem.eql(u8, nodeRaw(graph, e.to), to)) return e.id;
-    }
+    for (graph.edges) |e| if (std.mem.eql(u8, nodeRaw(graph, e.from), from) and std.mem.eql(u8, nodeRaw(graph, e.to), to)) return e.id;
     unreachable;
 }
 
@@ -340,10 +336,8 @@ test "junction licence: rail membership at both ends — the tap cell reads both
         const s = r.sketch;
         const bc = edgeId(r.graph, "B", "C");
         const ac = edgeId(r.graph, "A", "C");
-
         const sets = try twoStructuralSets(s.sharing.bundles, ac);
         try testing.expect(std.mem.indexOfScalar(ledger.EdgeId, sets[1].members, bc) != null);
-
         const rail = fanInRailOf(s, ac);
         try testing.expectEqual(@as(usize, 2), rail.taps.len);
         try testing.expectEqual(bc, rail.taps[0].edge);
@@ -354,12 +348,9 @@ test "junction licence: rail membership at both ends — the tap cell reads both
         try testing.expectEqual(bc, ownerOf(r.report.lattice.atConst(x, y)).?);
         try testing.expect(s.sharing.sameBundle(bc, ac, crossings.bundleCellAt(x, y)));
         try expectNoRasterDefect(r.report);
-
         try testing.expectEqual(@as(usize, 2), s.rails.len);
         try testing.expectEqual(@as(usize, 2), s.sharing.realized.selected_bundles.len);
-        for (s.sharing.realized.memberships) |rm| if (rm.edge == ac) {
-            try testing.expect(rm.source.? == .selected and rm.target.? == .selected);
-        };
+        for (s.sharing.realized.memberships) |rm| if (rm.edge == ac) try testing.expect(rm.source.? == .selected and rm.target.? == .selected);
         var strokes: usize = 0;
         for (s.edges) |e| strokes += @intFromBool(e.role == .member_stroke);
         try testing.expectEqual(@as(usize, 1), strokes);
@@ -370,11 +361,9 @@ test "junction licence: rail membership at both ends — the tap cell reads both
         const bc = edgeId(r.graph, "B", "C");
         const ac = edgeId(r.graph, "A", "C");
         const ae = edgeId(r.graph, "A", "E");
-
         const sets = try twoStructuralSets(s.sharing.bundles, ac);
         try testing.expect(std.mem.indexOfScalar(ledger.EdgeId, sets[0].members, ae) != null);
         try testing.expect(std.mem.indexOfScalar(ledger.EdgeId, sets[1].members, bc) != null);
-
         const rail = fanInRailOf(s, ac);
         try testing.expectEqual(@as(usize, 2), rail.taps.len);
         try testing.expectEqual(ac, rail.taps[0].edge);

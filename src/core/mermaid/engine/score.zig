@@ -87,30 +87,21 @@ pub const Score = struct {
     }
 };
 
-pub fn eval(
-    allocator: std.mem.Allocator,
-    s: sketch.Sketch,
-    source_direction: Direction,
-    candidate_index: u32,
-    raster: RasterCounts,
-) !Score {
+pub fn eval(allocator: std.mem.Allocator, s: sketch.Sketch, source_direction: Direction, candidate_index: u32, raster: RasterCounts) !Score {
     const counts = blk: {
         const vr = try validate.validate(allocator, s);
         break :blk validate.counts(vr);
     };
     const t1: u32 = counts.path_through_interior;
-
     const dead = try geom.deadSpace(allocator, s, raster.label_cells);
     const t2: u64 = W_DEAD_SPACE * dead +
         W_EDGE_STRETCH * geom.edgeStretch(s) +
         W_BENDS * geom.bends(s) +
         W_CROSSINGS * geom.countCrossings(s) +
         W_LABEL_WRAPS * geom.labelWraps(s);
-
     const rung_idx: usize = @min(s.budget.rung, RUNG_SCALE.len - 1);
     var scale = RUNG_SCALE[rung_idx];
     if (s.direction != source_direction) scale = @max(scale, switchScale(s.direction));
-
     return .{
         .t0_fit = fitSeverity(s),
         .t_omit = .{ .relations = unrouted(s), .labels = raster.labels_omitted, .heads = raster.heads_lost },

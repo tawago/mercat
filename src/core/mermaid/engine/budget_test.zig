@@ -25,28 +25,18 @@ test "switch_direction does not fit when rotation also overflows; declared direc
 }
 
 test "a deep LR chain first fits at switch_direction" {
-    const result = try firstFit(
-        kit.arena(),
-        "graph LR\nA[Alpha]-->B[Bravo]-->C[Charlie]-->D[Delta]-->E[Echo]" ++
-            "-->F[Foxtrot]-->G[Golf]-->H[Hotel]\n",
-        40,
-    );
+    const result = try firstFit(kit.arena(), "graph LR\nA[Alpha]-->B[Bravo]-->C[Charlie]-->D[Delta]-->E[Echo]" ++ "-->F[Foxtrot]-->G[Golf]-->H[Hotel]\n", 40);
     try std.testing.expectEqual(Rung.switch_direction, result.rung);
     try std.testing.expect(!hasWidthOverflow(result.sketch.diagnostics));
 }
 
 test "runForced returns exactly the requested rung, fitting or not" {
     const a = kit.arena();
-
-    const g = try kit.graph(
-        "graph LR\nA[Alpha]-->B[Bravo]-->C[Charlie]-->D[Delta]-->E[Echo]" ++
-            "-->F[Foxtrot]-->G[Golf]-->H[Hotel]\n",
-    );
+    const g = try kit.graph("graph LR\nA[Alpha]-->B[Bravo]-->C[Charlie]-->D[Delta]-->E[Echo]" ++ "-->F[Foxtrot]-->G[Golf]-->H[Hotel]\n");
     const forced = try budget.runForced(a, g, testBundlePermits(), 40, .natural);
     try std.testing.expectEqual(Rung.natural, forced.rung);
     try std.testing.expectEqual(sem_graph.Direction.LR, forced.sketch.direction);
     try std.testing.expect(hasWidthOverflow(forced.sketch.diagnostics));
-
     const g2 = try kit.graph("graph TD\nA-->B\n");
     const rotated = try budget.runForced(a, g2, testBundlePermits(), 120, .switch_direction);
     try std.testing.expectEqual(Rung.switch_direction, rotated.rung);
@@ -54,16 +44,9 @@ test "runForced returns exactly the requested rung, fitting or not" {
 }
 
 test "every degenerate graph has a first fit at every width" {
-    const graphs = [_][]const u8{
-        "graph TD\nA\n",
-        "graph TD\nA\nB\n",
-        "graph LR\nA-->B\n",
-        "graph TD\nA-->B\nC-->D\n",
-    };
+    const graphs = [_][]const u8{ "graph TD\nA\n", "graph TD\nA\nB\n", "graph LR\nA-->B\n", "graph TD\nA-->B\nC-->D\n" };
     for (graphs) |src| {
-        for ([_]u32{ 1, 4, 40, 120 }) |w| {
-            _ = try firstFit(kit.arena(), src, w);
-        }
+        for ([_]u32{ 1, 4, 40, 120 }) |w| _ = try firstFit(kit.arena(), src, w);
     }
 }
 
@@ -72,8 +55,7 @@ test "a ladder walked in order keeps every earlier step and switches between top
     var g = try kit.graph("graph RL\nA[Alpha Bravo Charlie]-->B[Delta Echo Foxtrot]\n");
     const scored = try budget.enumerate(a, g, testBundlePermits(), 12);
     try std.testing.expectEqual(@as(usize, 5), scored.len);
-    try std.testing.expectEqual(sem_graph.Direction.BT, scored[@intFromEnum(Rung.switch_direction)].sketch.direction);
-
+    try std.testing.expectEqual(sem_graph.Direction.BT, scored[@backingInt(Rung.switch_direction)].sketch.direction);
     g.degradation.walk = .in_order;
     const steps = try budget.enumerate(a, g, testBundlePermits(), 12);
     try std.testing.expectEqual(@as(usize, 6), steps.len);
@@ -85,7 +67,5 @@ test "a ladder walked in order keeps every earlier step and switches between top
         try std.testing.expectEqual(w[0], c.rung);
         try std.testing.expectEqual(w[1], c.sketch.direction);
     }
-    for (steps[@intFromEnum(Rung.wrap_labels)..]) |c| {
-        for (c.sketch.nodes) |n| try std.testing.expect(n.lines.len > 1);
-    }
+    for (steps[@backingInt(Rung.wrap_labels)..]) |c| for (c.sketch.nodes) |n| try std.testing.expect(n.lines.len > 1);
 }

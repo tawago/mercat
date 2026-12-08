@@ -219,14 +219,7 @@ pub const BackRailCtx = struct {
     others_right: i32 = 0,
 };
 
-pub fn edgeLabelAnchor(
-    ax: i32,
-    ay: i32,
-    bx: i32,
-    by: i32,
-    label_w: u32,
-    ctx: BackRailCtx,
-) LabelAnchor {
+pub fn edgeLabelAnchor(ax: i32, ay: i32, bx: i32, by: i32, label_w: u32, ctx: BackRailCtx) LabelAnchor {
     const mid_x: i32 = @divTrunc(ax + bx, 2);
     const mid_y: i32 = @divTrunc(ay + by, 2);
     if (ay == by) return .{ .x = mid_x, .y = mid_y - 1 };
@@ -302,49 +295,29 @@ fn looseBreak(text: []const u8, i: usize) ?usize {
     return null;
 }
 
-pub fn wrapToWidth(
-    allocator: std.mem.Allocator,
-    text: []const u8,
-    width: u32,
-) error{OutOfMemory}![]const []const u8 {
+pub fn wrapToWidth(allocator: std.mem.Allocator, text: []const u8, width: u32) error{OutOfMemory}![]const []const u8 {
     if (width == 0) {
         const out = try allocator.alloc([]const u8, 1);
         out[0] = text;
         return out;
     }
-
     var lines: std.ArrayListUnmanaged([]const u8) = .empty;
     defer lines.deinit(allocator);
-
     var seg_it = std.mem.splitScalar(u8, text, LINE_BREAK);
-    while (seg_it.next()) |segment| {
-        try wrapSegment(allocator, &lines, segment, width, true);
-    }
+    while (seg_it.next()) |segment| try wrapSegment(allocator, &lines, segment, width, true);
     return try lines.toOwnedSlice(allocator);
 }
 
-pub fn wrapAtSpaces(
-    allocator: std.mem.Allocator,
-    lines: *std.ArrayListUnmanaged([]const u8),
-    segment: []const u8,
-    width: u32,
-) error{OutOfMemory}!void {
+pub fn wrapAtSpaces(allocator: std.mem.Allocator, lines: *std.ArrayListUnmanaged([]const u8), segment: []const u8, width: u32) error{OutOfMemory}!void {
     if (width == 0) return lines.append(allocator, segment);
     try wrapSegment(allocator, lines, segment, width, false);
 }
 
-fn wrapSegment(
-    allocator: std.mem.Allocator,
-    lines: *std.ArrayListUnmanaged([]const u8),
-    segment: []const u8,
-    width: u32,
-    split_long: bool,
-) error{OutOfMemory}!void {
+fn wrapSegment(allocator: std.mem.Allocator, lines: *std.ArrayListUnmanaged([]const u8), segment: []const u8, width: u32, split_long: bool) error{OutOfMemory}!void {
     var line_start: usize = 0;
     var line_end: usize = 0;
     var emitted_any = false;
     var cursor: usize = 0;
-
     while (cursor < segment.len) {
         if (segment[cursor] == ' ') {
             cursor += 1;
@@ -354,7 +327,6 @@ fn wrapSegment(
         while (cursor < segment.len and segment[cursor] != ' ') cursor += 1;
         const word = segment[word_start..cursor];
         const word_w = displayWidth(word);
-
         if (line_end == line_start) {
             if (word_w > width) {
                 try longWord(allocator, lines, word, width, split_long);
@@ -367,12 +339,10 @@ fn wrapSegment(
             }
             continue;
         }
-
         if (displayWidth(segment[line_start..cursor]) <= width) {
             line_end = cursor;
             continue;
         }
-
         try lines.append(allocator, segment[line_start..line_end]);
         emitted_any = true;
         if (word_w > width) {
@@ -384,31 +354,17 @@ fn wrapSegment(
             line_end = cursor;
         }
     }
-
     if (line_end > line_start) {
         try lines.append(allocator, segment[line_start..line_end]);
-    } else if (!emitted_any) {
-        try lines.append(allocator, segment[0..0]);
-    }
+    } else if (!emitted_any) try lines.append(allocator, segment[0..0]);
 }
 
-fn longWord(
-    allocator: std.mem.Allocator,
-    lines: *std.ArrayListUnmanaged([]const u8),
-    word: []const u8,
-    width: u32,
-    split_long: bool,
-) error{OutOfMemory}!void {
+fn longWord(allocator: std.mem.Allocator, lines: *std.ArrayListUnmanaged([]const u8), word: []const u8, width: u32, split_long: bool) error{OutOfMemory}!void {
     if (split_long) return splitLongWord(allocator, lines, word, width);
     try lines.append(allocator, word);
 }
 
-fn splitLongWord(
-    allocator: std.mem.Allocator,
-    lines: *std.ArrayListUnmanaged([]const u8),
-    word: []const u8,
-    width: u32,
-) error{OutOfMemory}!void {
+fn splitLongWord(allocator: std.mem.Allocator, lines: *std.ArrayListUnmanaged([]const u8), word: []const u8, width: u32) error{OutOfMemory}!void {
     var rest = word;
     while (displayWidth(rest) > width) {
         const chunk = truncateToWidth(rest, width);

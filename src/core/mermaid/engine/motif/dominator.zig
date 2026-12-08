@@ -7,22 +7,15 @@ pub const DomTree = struct {
     roots: []const u32,
 };
 
-pub fn compute(
-    a: std.mem.Allocator,
-    n: usize,
-    edges_in: []const [2]u32,
-) error{OutOfMemory}!DomTree {
+pub fn compute(a: std.mem.Allocator, n: usize, edges_in: []const [2]u32) error{OutOfMemory}!DomTree {
     if (n == 0) return .{ .children = &.{}, .roots = &.{} };
-
     const edges = try a.dupe([2]u32, edges_in);
     try reverseBackEdges(a, n, edges);
-
     const r: u32 = @intCast(n);
     var succ = try a.alloc(std.ArrayListUnmanaged(u32), n + 1);
     var pred = try a.alloc(std.ArrayListUnmanaged(u32), n + 1);
     for (succ) |*l| l.* = .empty;
     for (pred) |*l| l.* = .empty;
-
     const indeg = try a.alloc(u32, n);
     @memset(indeg, 0);
     for (edges) |e| {
@@ -53,16 +46,13 @@ pub fn compute(
             }
         }
     }
-
     const rpo = try reversePostOrder(a, succ, n, r);
     const rpo_pos = try a.alloc(u32, n + 1);
     for (rpo, 0..) |v, i| rpo_pos[v] = @intCast(i);
-
     const UNSET: u32 = std.math.maxInt(u32) - 1;
     const idom = try a.alloc(u32, n + 1);
     @memset(idom, UNSET);
     idom[r] = r;
-
     var changed = true;
     while (changed) {
         changed = false;
@@ -82,27 +72,19 @@ pub fn compute(
             }
         }
     }
-
     const out_idom = try a.alloc(u32, n);
     for (0..n) |v| out_idom[v] = if (idom[v] == r) ROOT else idom[v];
-
     var kids = try a.alloc(std.ArrayListUnmanaged(u32), n);
     for (kids) |*l| l.* = .empty;
     var roots: std.ArrayListUnmanaged(u32) = .empty;
     for (0..n) |v| {
         if (out_idom[v] == ROOT) {
             try roots.append(a, @intCast(v));
-        } else {
-            try kids[out_idom[v]].append(a, @intCast(v));
-        }
+        } else try kids[out_idom[v]].append(a, @intCast(v));
     }
     const children = try a.alloc([]const u32, n);
     for (0..n) |v| children[v] = try kids[v].toOwnedSlice(a);
-
-    return .{
-        .children = children,
-        .roots = try roots.toOwnedSlice(a),
-    };
+    return .{ .children = children, .roots = try roots.toOwnedSlice(a) };
 }
 
 fn intersect(idom: []const u32, rpo_pos: []const u32, x: u32, y: u32) u32 {
@@ -115,22 +97,15 @@ fn intersect(idom: []const u32, rpo_pos: []const u32, x: u32, y: u32) u32 {
     return f1;
 }
 
-fn reverseBackEdges(
-    a: std.mem.Allocator,
-    n: usize,
-    edges: [][2]u32,
-) error{OutOfMemory}!void {
+fn reverseBackEdges(a: std.mem.Allocator, n: usize, edges: [][2]u32) error{OutOfMemory}!void {
     const Color = enum(u2) { white, gray, black };
     const color = try a.alloc(Color, n);
     @memset(color, .white);
-
     var out = try a.alloc(std.ArrayListUnmanaged(u32), n);
     for (out) |*l| l.* = .empty;
     for (edges, 0..) |e, i| try out[e[0]].append(a, @intCast(i));
-
     const reversed = try a.alloc(bool, edges.len);
     @memset(reversed, false);
-
     var stack: std.ArrayListUnmanaged(struct { v: u32, cursor: u32 }) = .empty;
     for (0..n) |seed| {
         if (color[seed] != .white) continue;
@@ -163,12 +138,7 @@ fn reverseBackEdges(
     }
 }
 
-fn dfsMark(
-    a: std.mem.Allocator,
-    succ: []const std.ArrayListUnmanaged(u32),
-    start: u32,
-    seen: []bool,
-) error{OutOfMemory}!void {
+fn dfsMark(a: std.mem.Allocator, succ: []const std.ArrayListUnmanaged(u32), start: u32, seen: []bool) error{OutOfMemory}!void {
     var stack: std.ArrayListUnmanaged(u32) = .empty;
     try stack.append(a, start);
     seen[start] = true;
@@ -182,12 +152,7 @@ fn dfsMark(
     }
 }
 
-fn reversePostOrder(
-    a: std.mem.Allocator,
-    succ: []const std.ArrayListUnmanaged(u32),
-    n: usize,
-    r: u32,
-) error{OutOfMemory}![]u32 {
+fn reversePostOrder(a: std.mem.Allocator, succ: []const std.ArrayListUnmanaged(u32), n: usize, r: u32) error{OutOfMemory}![]u32 {
     var post: std.ArrayListUnmanaged(u32) = .empty;
     const seen = try a.alloc(bool, n + 1);
     @memset(seen, false);

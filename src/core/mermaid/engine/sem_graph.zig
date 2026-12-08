@@ -243,18 +243,8 @@ test "stands-for classes: backward one-way blocks but is never a forward head" {
     try std.testing.expectEqual(StandsFor.arrow_free, standsForClass(.circle, .cross));
     try std.testing.expectEqual(StandsFor.directed, standsForClass(.filled, .filled));
     try std.testing.expectEqual(StandsFor.directed, mergeStandsFor(.forward_one_way, .backward_one_way));
-
     try std.testing.expect(prim.memberBlocks(.none, .none, .backward_one_way));
-    const proxy: Edge = .{
-        .id = 0,
-        .from = 0,
-        .to = 1,
-        .kind = .solid,
-        .arrow_from = .none,
-        .arrow_to = .none,
-        .label = null,
-        .stands_for = .backward_one_way,
-    };
+    const proxy: Edge = .{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .none, .label = null, .stands_for = .backward_one_way };
     try std.testing.expect(!forwardOneWayHead(proxy));
     try std.testing.expect(!arrowFree(proxy));
     try std.testing.expect(!undecorated(proxy));

@@ -120,7 +120,6 @@ test "a directed or mixed rail is untouched by this licence" {
     defer free(v);
     try testing.expectEqual(rc.Outcome.untouched, v.outcome);
     try testing.expectEqualSlices(u32, &.{ 0, 1 }, v.members);
-
     const mixed = [_]rc.Member{ member(0, 1), directedMember(1, 2) };
     const w = try decide(&mixed, &.{});
     defer free(w);
@@ -161,7 +160,6 @@ test "a decorated star refuses, with or without every pair declared" {
     defer free(v);
     try testing.expectEqual(rc.Outcome.refuse, v.outcome);
     try testing.expectEqual(@as(usize, 0), v.members.len);
-
     const members = [_]rc.Member{ decoratedMember(0, 1), decoratedMember(1, 2) };
     const backed = try decide(&members, &[_]rc.Backer{backer(10, 1, 2)});
     defer free(backed);

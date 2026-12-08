@@ -137,7 +137,6 @@ fn settle(c: Ctx, slots: []Slot) error{OutOfMemory}!void {
     var order: std.ArrayListUnmanaged(usize) = .empty;
     for (slots, 0..) |slot, gi| if (slot == .rail) try order.append(c.a, gi);
     std.mem.sort(usize, order.items, @as([]const Slot, slots), widestFirst);
-
     for (order.items, 0..) |ki, rank| {
         const keeper = switch (slots[ki]) {
             .rail => |rail| rail,
@@ -154,7 +153,6 @@ fn settle(c: Ctx, slots: []Slot) error{OutOfMemory}!void {
             slots[gi] = if (kept.items.len < 2) .refused else try closureLicence(c, c.plan.groups[gi], kept.items);
         }
     }
-
     const clash = try c.a.alloc(bool, slots.len);
     @memset(clash, false);
     for (order.items, 0..) |x, rank| {
@@ -188,7 +186,6 @@ fn realized(c: Ctx, slots: []const Slot) error{OutOfMemory}!pb.RealizedBundles {
         try selected.append(c.a, .{ .id = jid, .candidate_bundle = group.id, .members = slot.rail.members });
         try drawn.appendSlice(c.a, slot.rail.members);
     }
-
     var discharged: std.ArrayListUnmanaged(pb.EdgeId) = .empty;
     for (slots) |slot| {
         if (slot != .rail) continue;
@@ -198,19 +195,13 @@ fn realized(c: Ctx, slots: []const Slot) error{OutOfMemory}!pb.RealizedBundles {
             try drawn.append(c.a, d.backer);
         }
     }
-
     const memberships = try c.a.alloc(pb.RealizedEdgeMembership, c.plan.memberships.len);
     for (c.plan.memberships, memberships) |m, *out| out.* = .{
         .edge = m.edge,
         .source = disposition(c, slots, selected_id, m.source_group, m.edge),
         .target = disposition(c, slots, selected_id, m.target_group, m.edge),
     };
-    return .{
-        .selected_bundles = selected.items,
-        .memberships = memberships,
-        .discharged = discharged.items,
-        .fused = try fusion(c, selected.items),
-    };
+    return .{ .selected_bundles = selected.items, .memberships = memberships, .discharged = discharged.items, .fused = try fusion(c, selected.items) };
 }
 
 fn disposition(c: Ctx, slots: []const Slot, selected_id: []const ?pb.SelectedBundleId, want: ?pb.CandidateBundleId, edge: pb.EdgeId) ?pb.MembershipDisposition {
@@ -302,7 +293,7 @@ fn complete(c: Ctx, members: []const pb.EdgeId) error{OutOfMemory}!bool {
         if (edge.kind == .invisible or !sg.forwardOneWayHead(edge) or edge.fusion_closed) return false;
         if (edge.share_key == null or edge.share_key != group) return false;
         const key: u48 = (@as(u48, tie_break.edgeKindOrdinal(edge.kind)) << 8) |
-            (@as(u48, @intFromEnum(edge.arrow_from)) << 4) | @intFromEnum(edge.arrow_to);
+            (@as(u48, @backingInt(edge.arrow_from)) << 4) | @backingInt(edge.arrow_to);
         if (style) |s| {
             if (s != key) return false;
         } else style = key;

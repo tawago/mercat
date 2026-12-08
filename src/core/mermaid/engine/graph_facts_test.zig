@@ -37,10 +37,8 @@ test "back edges from one node share a track only where sharing by place is allo
     var led: ?sem_graph.EdgeId = null;
     for (g.edges) |e| led = led orelse back_edges.groupLeader(g, lg, e.id);
     try testing.expect(led != null);
-
     g.sharing_by_place = false;
     for (g.edges) |e| try testing.expectEqual(@as(?sem_graph.EdgeId, null), back_edges.groupLeader(g, lg, e.id));
-
     g.sharing_by_place = true;
     const edges = try a.dupe(sem_graph.Edge, g.edges);
     edges[3].share_key = 1;
@@ -54,7 +52,6 @@ test "rails of one complete pair set fuse unless the fusion licence is closed to
     const plan = (try select.resolvePermits(a, g)).plan;
     const open = try ladder.runForced(a, g, &plan, 120, .natural);
     try testing.expect(open.sketch.sharing.realized.fused.len != 0);
-
     const edges = try a.dupe(sem_graph.Edge, g.edges);
     edges[2].fusion_closed = true;
     g.edges = edges;

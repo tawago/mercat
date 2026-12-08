@@ -16,7 +16,6 @@ test "V-D-IR-07: a clustered graph's bundles ride piece plans; the root plan sta
         \\B --> C
         \\
     );
-
     const result = try select.resolvePermits(a, graph);
     try std.testing.expectEqual(ledger.BundlePolicy.joined, result.plan.policy);
     try std.testing.expect(result.report.bundle_permits_skipped_clustered);
@@ -25,7 +24,6 @@ test "V-D-IR-07: a clustered graph's bundles ride piece plans; the root plan sta
     try std.testing.expectEqual(@as(usize, 2), laid_out.sketch.sharing.realized.memberships.len);
     const bridge_row = laid_out.sketch.sharing.realized.memberships[1];
     try std.testing.expect(bridge_row.source == null and bridge_row.target == null);
-
     const flat = try select.resolvePermits(a, try kit.graph("flowchart TD\nA --> B\nA --> C\n"));
     try std.testing.expectEqual(ledger.BundlePolicy.joined, flat.plan.policy);
     try std.testing.expect(!flat.report.bundle_permits_skipped_clustered);
@@ -42,12 +40,10 @@ test "cluster unification: a subgraph-internal fan-in realizes a rail and ships 
         \\end
         \\
     );
-
     const result = try select.resolvePermits(a, graph);
     const laid_out = try ladder.runForced(a, graph, &result.plan, 80, .natural);
     try std.testing.expectEqual(@as(usize, 1), laid_out.sketch.sharing.realized.selected_bundles.len);
     try std.testing.expectEqual(@as(usize, 2), laid_out.sketch.sharing.realized.selected_bundles[0].members.len);
-
     const rendered = try entry.render(std.testing.allocator, "flowchart TD\nsubgraph S\n  A --> C\n  B --> C\nend\n", .{ .max_width = 80 });
     defer std.testing.allocator.free(rendered.output);
     try std.testing.expect(!rendered.is_fallback);
@@ -60,9 +56,7 @@ test "cluster unification: a subgraph-internal fan-in realizes a rail and ships 
         const l = std.mem.indexOf(u8, line, "└") orelse continue;
         const t = std.mem.indexOfPos(u8, line, l, "┬") orelse continue;
         const r = std.mem.indexOfPos(u8, line, t, "┘") orelse continue;
-        for ([_][]const u8{ line[l + "└".len .. t], line[t + "┬".len .. r] }) |run| {
-            try std.testing.expect(run.len > 0 and std.mem.count(u8, run, "─") * "─".len == run.len);
-        }
+        for ([_][]const u8{ line[l + "└".len .. t], line[t + "┬".len .. r] }) |run| try std.testing.expect(run.len > 0 and std.mem.count(u8, run, "─") * "─".len == run.len);
         tee_rows += 1;
     }
     try std.testing.expectEqual(@as(usize, 1), tee_rows);
@@ -82,7 +76,6 @@ test "cluster unification: two subgraph rails keep their own members through non
         \\end
         \\
     );
-
     const result = try select.resolvePermits(a, graph);
     const laid_out = try ladder.runForced(a, graph, &result.plan, 80, .natural);
     const bundles = laid_out.sketch.sharing.realized.selected_bundles;
@@ -124,7 +117,6 @@ test "declared identity: a clustered self-loop keeps its declared ends' names af
     );
     const result = try select.resolvePermits(a, graph);
     const chosen = try select.choose(a, graph, &result.plan, 120, .bridge);
-
     var loops: usize = 0;
     for (chosen.cand.sketch.edges) |e| {
         const declared = graph.edgeById(e.origin) orelse return error.UndeclaredOrigin;
@@ -152,13 +144,9 @@ test "omission report: an omitted label is warned once, by its declared edge and
     );
     const result = try select.resolvePermits(a, graph);
     const chosen = try select.choose(a, graph, &result.plan, 120, .bridge);
-
     var out: std.Io.Writer.Allocating = .init(a);
     try @import("render.zig").writeOmissions(&out.writer, graph, chosen.cand.sketch, chosen.report.label_plan);
-    try std.testing.expectEqualStrings(
-        "mermaid: label \"middle-source-label\" on edge 1 (B -> T) has no room and is not drawn\n",
-        out.written(),
-    );
+    try std.testing.expectEqualStrings("mermaid: label \"middle-source-label\" on edge 1 (B -> T) has no room and is not drawn\n", out.written());
 }
 
 fn chooseAt(a: std.mem.Allocator, source: []const u8, width: u32) !select.Chosen {
@@ -365,9 +353,7 @@ test "crossing label room: a crossing against the flow reserves no room inside t
         "flowchart TD\n  subgraph S[Work]\n    B[Shape] --> C[Check]\n  end\n  A[Input] --> B\n  C --> D[Output]\n  D -->|back again| B\n",
         "flowchart TD\n  subgraph S[Work]\n    B[Shape] --> C[Check]\n  end\n  A[Input] --> B\n  C --> D[Output]\n  D --> B\n",
     };
-    for ([_][2][]const u8{ leaving, entering, entering_headed }) |pair| {
-        try std.testing.expectEqual(try rowsOf(a, pair[1]), try rowsOf(a, pair[0]));
-    }
+    for ([_][2][]const u8{ leaving, entering, entering_headed }) |pair| try std.testing.expectEqual(try rowsOf(a, pair[1]), try rowsOf(a, pair[0]));
 }
 
 test "crossing label room: a back edge into the subgraph leaves a labelled forward arrival its room" {
@@ -516,9 +502,7 @@ fn compartmentGraph(direction: sem_graph.Direction) sem_graph.SemGraph {
         .{ .id = 0, .raw_id = "Animal", .label = "Animal\n+age: Int\n+eat() Bool", .shape = .rect, .classes = &.{}, .cluster = null, .compartment_starts = &.{ 1, 2 } },
         .{ .id = 1, .raw_id = "Dog", .label = "Dog\n+bark()", .shape = .rect, .classes = &.{}, .cluster = null, .compartment_starts = &.{1} },
     };
-    const edges = &[_]sem_graph.Edge{
-        .{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
-    };
+    const edges = &[_]sem_graph.Edge{.{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null }};
     return .{ .direction = direction, .nodes = nodes, .edges = edges, .clusters = &.{}, .classes = &.{}, .arena = null };
 }
 

@@ -30,14 +30,7 @@ fn nestedTwoLevelGraph(nodes_buf: []sem_graph.Node, edges_buf: []sem_graph.Edge,
     sub_buf[0] = 200;
     clusters_buf[0] = .{ .id = 100, .raw_id = "S", .label = "S", .parent = null, .members = &.{}, .sub_clusters = sub_buf, .direction = null };
     clusters_buf[1] = .{ .id = 200, .raw_id = "T", .label = "T", .parent = 100, .members = members_buf, .sub_clusters = &.{}, .direction = .LR };
-    return .{
-        .direction = .TD,
-        .nodes = nodes_buf,
-        .edges = edges_buf,
-        .clusters = clusters_buf,
-        .classes = &.{},
-        .arena = null,
-    };
+    return .{ .direction = .TD, .nodes = nodes_buf, .edges = edges_buf, .clusters = clusters_buf, .classes = &.{}, .arena = null };
 }
 
 fn singleClusterChainGraph(nodes_buf: []sem_graph.Node, edges_buf: []sem_graph.Edge, members_buf: []sem_graph.NodeId, clusters_buf: []sem_graph.Cluster) sem_graph.SemGraph {
@@ -56,26 +49,17 @@ fn singleClusterChainGraph(nodes_buf: []sem_graph.Node, edges_buf: []sem_graph.E
     members_buf[2] = 3;
     members_buf[3] = 4;
     clusters_buf[0] = .{ .id = 100, .raw_id = "S", .label = "S", .parent = null, .members = members_buf, .sub_clusters = &.{}, .direction = .LR };
-    return .{
-        .direction = .TD,
-        .nodes = nodes_buf,
-        .edges = edges_buf,
-        .clusters = clusters_buf,
-        .classes = &.{},
-        .arena = null,
-    };
+    return .{ .direction = .TD, .nodes = nodes_buf, .edges = edges_buf, .clusters = clusters_buf, .classes = &.{}, .arena = null };
 }
 
 test "nested cluster: outer super-node pad tracks framePadX(scale) across two recursion levels" {
     const a = kit.arena();
-
     var nodes_buf: [5]sem_graph.Node = undefined;
     var edges_buf: [4]sem_graph.Edge = undefined;
     var members_buf: [4]sem_graph.NodeId = undefined;
     var sub_buf: [1]sem_graph.ClusterId = undefined;
     var clusters_buf: [2]sem_graph.Cluster = undefined;
     const graph = nestedTwoLevelGraph(&nodes_buf, &edges_buf, &members_buf, &sub_buf, &clusters_buf);
-
     for ([_]u8{ 0, 1 }) |scale| {
         const s = try recurse.layoutPieces(a, graph, .{ .max_width = 400, .spacing_scale = scale });
         var t_rect: ?sketch.Rect = null;
@@ -91,9 +75,7 @@ test "nested cluster: outer super-node pad tracks framePadX(scale) across two re
 }
 
 fn innerLeafDirection(s: sketch.Sketch, cluster_id: sem_graph.ClusterId) ?sem_graph.Direction {
-    for (s.clusters) |cf| {
-        if (cf.id == cluster_id) return cf.direction;
-    }
+    for (s.clusters) |cf| if (cf.id == cluster_id) return cf.direction;
     return null;
 }
 
@@ -112,28 +94,18 @@ fn nestedArrivalGraph(a: std.mem.Allocator, depth: usize) !sem_graph.SemGraph {
         const id: sem_graph.ClusterId = @intCast(level * 100);
         const subs = try a.alloc(sem_graph.ClusterId, if (level < depth) 1 else 0);
         if (level < depth) subs[0] = id + 100;
-        c.* = .{
-            .id = id,
-            .raw_id = "C",
-            .label = "C",
-            .parent = if (level == 1) null else id - 100,
-            .members = if (level == depth) members else &.{},
-            .sub_clusters = subs,
-        };
+        c.* = .{ .id = id, .raw_id = "C", .label = "C", .parent = if (level == 1) null else id - 100, .members = if (level == depth) members else &.{}, .sub_clusters = subs };
     }
     return .{ .direction = .TD, .nodes = nodes, .edges = edges, .clusters = clusters, .classes = &.{}, .arena = null };
 }
 
 fn clusterRect(s: sketch.Sketch, cluster_id: sem_graph.ClusterId) sketch.Rect {
-    for (s.clusters) |cf| {
-        if (cf.id == cluster_id) return cf.rect;
-    }
+    for (s.clusters) |cf| if (cf.id == cluster_id) return cf.rect;
     unreachable;
 }
 
 test "an arrival inherited through every nesting level clears the innermost frame" {
     const a = kit.arena();
-
     const pad: i32 = @intCast(prim.framePadY(0));
     for ([_]usize{ 1, 2, 3 }) |depth| {
         const graph = try nestedArrivalGraph(a, depth);
@@ -151,14 +123,12 @@ test "an arrival inherited through every nesting level clears the innermost fram
 
 test "nested cluster: an inner leaf keeps LR only where it fits after every level's frame overhead" {
     const a = kit.arena();
-
     var nodes_buf: [5]sem_graph.Node = undefined;
     var edges_buf: [4]sem_graph.Edge = undefined;
     var members_buf: [4]sem_graph.NodeId = undefined;
     var sub_buf: [1]sem_graph.ClusterId = undefined;
     var clusters_buf: [2]sem_graph.Cluster = undefined;
     const graph = nestedTwoLevelGraph(&nodes_buf, &edges_buf, &members_buf, &sub_buf, &clusters_buf);
-
     for ([_]u8{ 0, 1 }) |scale| {
         var mw: u32 = 70;
         while (mw <= 100) : (mw += 2) {
@@ -168,52 +138,42 @@ test "nested cluster: an inner leaf keeps LR only where it fits after every leve
         const narrow = try recurse.layoutPieces(a, graph, .{ .max_width = 60, .spacing_scale = scale });
         try std.testing.expectEqual(sem_graph.Direction.TD, innerLeafDirection(narrow, 200).?);
     }
-
     _ = try recurse.layoutPieces(a, graph, .{ .max_width = 1, .spacing_scale = 1 });
 }
 
 test "declared baseline is always computed and never exceeded when a child flips" {
     const a = kit.arena();
-
     var nodes_buf: [5]sem_graph.Node = undefined;
     var edges_buf: [4]sem_graph.Edge = undefined;
     var members_buf: [4]sem_graph.NodeId = undefined;
     var clusters_buf: [1]sem_graph.Cluster = undefined;
     const graph = singleClusterChainGraph(&nodes_buf, &edges_buf, &members_buf, &clusters_buf);
-
     const opts: coords.LayoutOptions = .{ .max_width = 40 };
     const sr = try cluster_split.split(a, graph, .{});
     try std.testing.expect(!sr.isFlat());
-
     var child_opts = opts;
     child_opts.max_width = opts.max_width -| recurse.pieceFrameOverheadX(sr, 1, opts.spacing_scale);
     const cc = try recurse.layoutChild(a, sr.pieces[1].graph, child_opts, .{});
     try std.testing.expect(cc.flipped != null);
-
     const declared_children = try a.alloc(cluster_stitch.Clustered, sr.pieces.len);
     declared_children[1] = cc.declared;
     const declared_out = try recurse.stitchOuter(a, sr, opts, declared_children);
-
     const result = try recurse.layoutPieces(a, graph, opts);
     try std.testing.expect(result.bbox.w <= declared_out.sketch.bbox.w);
 }
 
 test "rotation that reduces but does not eliminate overflow is rejected (validator cross-check)" {
     const a = kit.arena();
-
     var nodes_buf: [5]sem_graph.Node = undefined;
     var edges_buf: [4]sem_graph.Edge = undefined;
     var members_buf: [4]sem_graph.NodeId = undefined;
     var clusters_buf: [1]sem_graph.Cluster = undefined;
     const graph = singleClusterChainGraph(&nodes_buf, &edges_buf, &members_buf, &clusters_buf);
-
     const sr = try cluster_split.split(a, graph, .{});
     const child_opts: coords.LayoutOptions = .{ .max_width = 14 };
     const cc = try recurse.layoutChild(a, sr.pieces[1].graph, child_opts, .{});
-
     try std.testing.expect(cc.declared.sketch.bbox.w > child_opts.max_width);
     try std.testing.expect(cc.flipped == null);
-
     var rotated_graph = sr.pieces[1].graph;
     rotated_graph.direction = prim.rotatedDirection(sr.pieces[1].graph.direction);
     const rotated = try recurse.layoutClustered(a, rotated_graph, child_opts, .{});
@@ -223,7 +183,6 @@ test "rotation that reduces but does not eliminate overflow is rejected (validat
 
 test "stitch re-clamps a surviving rail's crossbar past a dropped super-node tap" {
     const a = kit.arena();
-
     const NS = sem_graph.NodeShape;
     const nodes = [_]sem_graph.Node{
         .{ .id = 0, .raw_id = "P", .label = "P", .shape = NS.rect, .classes = &.{}, .cluster = null },
@@ -237,27 +196,15 @@ test "stitch re-clamps a surviving rail's crossbar past a dropped super-node tap
         .{ .id = 2, .from = 0, .to = 3, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
     const members = [_]sem_graph.NodeId{3};
-    const clusters = [_]sem_graph.Cluster{
-        .{ .id = 100, .raw_id = "S", .label = "S", .parent = null, .members = &members, .sub_clusters = &.{} },
-    };
-    const graph: sem_graph.SemGraph = .{
-        .direction = .TD,
-        .nodes = &nodes,
-        .edges = &edges,
-        .clusters = &clusters,
-        .classes = &.{},
-        .arena = null,
-    };
-
+    const clusters = [_]sem_graph.Cluster{.{ .id = 100, .raw_id = "S", .label = "S", .parent = null, .members = &members, .sub_clusters = &.{} }};
+    const graph: sem_graph.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &clusters, .classes = &.{}, .arena = null };
     const opts: coords.LayoutOptions = .{ .max_width = 400 };
     const sr = try cluster_split.split(a, graph, .{});
     try std.testing.expect(!sr.isFlat());
     try std.testing.expectEqual(@as(usize, 1), sr.supers.len);
-
     const child = try recurse.layoutChild(a, sr.pieces[1].graph, opts, .{});
     const children = try a.alloc(cluster_stitch.Clustered, sr.pieces.len);
     children[1] = child.declared;
-
     const fixed = try a.alloc(coords.FixedSize, sr.supers.len);
     for (sr.supers, 0..) |super, i| {
         const sz = cluster_stitch.superSize(children[super.child_piece].sketch.bbox, opts.spacing_scale, super.synthetic);
@@ -267,7 +214,6 @@ test "stitch re-clamps a surviving rail's crossbar past a dropped super-node tap
     outer_opts.fixed_sizes = fixed;
     const outer = try coords.layout(a, sr.pieces[0].graph, outer_opts);
     children[0] = .{ .sketch = outer };
-
     try std.testing.expectEqual(@as(usize, 1), outer.rails.len);
     try std.testing.expectEqual(@as(usize, 3), outer.rails[0].taps.len);
     var dropped_x: ?i32 = null;
@@ -275,9 +221,7 @@ test "stitch re-clamps a surviving rail's crossbar past a dropped super-node tap
         if (tap.node == sr.supers[0].outer_node) dropped_x = tap.at.x;
     }
     try std.testing.expect(dropped_x != null);
-
     const merged = try cluster_stitch.stitch(a, sr, outer, children, opts.spacing_scale, false, .plain);
-
     try std.testing.expectEqual(@as(usize, 1), merged.sketch.rails.len);
     try std.testing.expectEqual(@as(usize, 2), merged.sketch.rails[0].taps.len);
     const crossbar = merged.sketch.rails[0].crossbar;
@@ -295,17 +239,9 @@ fn twoSiblingFanGraph(
     const NS = sem_graph.NodeShape;
     const names = [_][]const u8{ "Top", "a1", "a2", "a3", "b1", "b2", "b3", "End" };
     const owners = [_]?sem_graph.ClusterId{ null, 100, 100, 100, 200, 200, 200, null };
-    for (names, 0..) |nm, i| {
-        nodes_buf[i] = .{ .id = @intCast(i), .raw_id = nm, .label = nm, .shape = NS.rect, .classes = &.{}, .cluster = owners[i] };
-    }
-    const pairs = [_][2]sem_graph.NodeId{
-        .{ 0, 1 }, .{ 1, 2 }, .{ 1, 3 }, .{ 0, 4 },
-        .{ 4, 5 }, .{ 4, 6 }, .{ 2, 7 }, .{ 5, 7 },
-        .{ 0, 7 },
-    };
-    for (pairs, 0..) |p, i| {
-        edges_buf[i] = .{ .id = @intCast(i), .from = p[0], .to = p[1], .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null };
-    }
+    for (names, 0..) |nm, i| nodes_buf[i] = .{ .id = @intCast(i), .raw_id = nm, .label = nm, .shape = NS.rect, .classes = &.{}, .cluster = owners[i] };
+    const pairs = [_][2]sem_graph.NodeId{ .{ 0, 1 }, .{ 1, 2 }, .{ 1, 3 }, .{ 0, 4 }, .{ 4, 5 }, .{ 4, 6 }, .{ 2, 7 }, .{ 5, 7 }, .{ 0, 7 } };
+    for (pairs, 0..) |p, i| edges_buf[i] = .{ .id = @intCast(i), .from = p[0], .to = p[1], .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null };
     members_s[0] = 1;
     members_s[1] = 2;
     members_s[2] = 3;
@@ -314,14 +250,7 @@ fn twoSiblingFanGraph(
     members_r[2] = 6;
     clusters_buf[0] = .{ .id = 100, .raw_id = "S", .label = "S", .parent = null, .members = members_s, .sub_clusters = &.{}, .direction = null };
     clusters_buf[1] = .{ .id = 200, .raw_id = "R", .label = "R", .parent = null, .members = members_r, .sub_clusters = &.{}, .direction = null };
-    return .{
-        .direction = .TD,
-        .nodes = nodes_buf,
-        .edges = edges_buf,
-        .clusters = clusters_buf,
-        .classes = &.{},
-        .arena = null,
-    };
+    return .{ .direction = .TD, .nodes = nodes_buf, .edges = edges_buf, .clusters = clusters_buf, .classes = &.{}, .arena = null };
 }
 
 pub fn assertUniqueEdgeIds(a: std.mem.Allocator, s: sketch.Sketch) !std.AutoHashMap(sketch.EdgeId, sketch.NodeId) {
@@ -340,28 +269,22 @@ pub fn assertUniqueEdgeIds(a: std.mem.Allocator, s: sketch.Sketch) !std.AutoHash
 }
 
 pub fn clusterOf(s: sketch.Sketch, node: sketch.NodeId) !?sem_graph.ClusterId {
-    for (s.nodes) |p| {
-        if (p.id == node) return p.cluster_id;
-    }
+    for (s.nodes) |p| if (p.id == node) return p.cluster_id;
     return error.NodeNotPlaced;
 }
 
 test "stitched clusters share one edge-id space, siblings and two levels deep" {
     const a = kit.arena();
-
     var nodes_buf: [8]sem_graph.Node = undefined;
     var edges_buf: [9]sem_graph.Edge = undefined;
     var members_s: [3]sem_graph.NodeId = undefined;
     var members_r: [3]sem_graph.NodeId = undefined;
     var clusters_buf: [2]sem_graph.Cluster = undefined;
     const graph = twoSiblingFanGraph(&nodes_buf, &edges_buf, &members_s, &members_r, &clusters_buf);
-
     const s = try recurse.layoutPieces(a, graph, .{ .max_width = 120 });
     try std.testing.expect(s.clusters.len >= 2);
-
     var owners = try assertUniqueEdgeIds(a, s);
     defer owners.deinit();
-
     for (s.sharing.bundles) |set| {
         if (set.origin == .port_share) {
             for (set.members) |m| {
@@ -377,7 +300,6 @@ test "stitched clusters share one edge-id space, siblings and two levels deep" {
             if (seen) |want| try std.testing.expectEqual(want, cid) else seen = cid;
         }
     }
-
     var n_nodes: [5]sem_graph.Node = undefined;
     var n_edges: [4]sem_graph.Edge = undefined;
     var n_members: [4]sem_graph.NodeId = undefined;
@@ -392,7 +314,6 @@ test "stitched clusters share one edge-id space, siblings and two levels deep" {
 
 test "a nested crossing keeps one name at every level" {
     const a = kit.arena();
-
     const nodes = [_]sem_graph.Node{
         .{ .id = 0, .raw_id = "Top", .label = "Top", .shape = .rect, .classes = &.{}, .cluster = null },
         .{ .id = 1, .raw_id = "x", .label = "x", .shape = .rect, .classes = &.{}, .cluster = 100 },
@@ -412,15 +333,7 @@ test "a nested crossing keeps one name at every level" {
         .{ .id = 100, .raw_id = "S", .label = "S", .parent = null, .members = &outer_members, .sub_clusters = &subs },
         .{ .id = 200, .raw_id = "T", .label = "T", .parent = 100, .members = &inner_members, .sub_clusters = &.{} },
     };
-    const graph: sem_graph.SemGraph = .{
-        .direction = .TD,
-        .nodes = &nodes,
-        .edges = &edges,
-        .clusters = &clusters,
-        .classes = &.{},
-        .arena = null,
-    };
-
+    const graph: sem_graph.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &clusters, .classes = &.{}, .arena = null };
     const s = try recurse.layoutPieces(a, graph, .{ .max_width = 120 });
     try std.testing.expectEqual(nodes.len, s.nodes.len);
     for (s.nodes) |p| try std.testing.expectEqualStrings(nodes[p.id].label, p.lines[0]);
@@ -439,7 +352,6 @@ test "a nested crossing keeps one name at every level" {
 
 test "a nested clustered fan-in loses no RailClaim during either stitch" {
     const a = kit.arena();
-
     const nodes = [_]sem_graph.Node{
         .{ .id = 0, .raw_id = "A", .label = "A", .shape = .rect, .classes = &.{}, .cluster = 200 },
         .{ .id = 1, .raw_id = "B", .label = "B", .shape = .rect, .classes = &.{}, .cluster = 200 },
@@ -455,15 +367,7 @@ test "a nested clustered fan-in loses no RailClaim during either stitch" {
         .{ .id = 100, .raw_id = "outer", .label = "outer", .parent = null, .members = &.{}, .sub_clusters = &subs },
         .{ .id = 200, .raw_id = "inner", .label = "inner", .parent = 100, .members = &members, .sub_clusters = &.{} },
     };
-    const graph: sem_graph.SemGraph = .{
-        .direction = .TD,
-        .nodes = &nodes,
-        .edges = &edges,
-        .clusters = &clusters,
-        .classes = &.{},
-        .arena = null,
-    };
-
+    const graph: sem_graph.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &clusters, .classes = &.{}, .arena = null };
     const s = try recurse.layoutPieces(a, graph, .{ .max_width = 120 });
     try std.testing.expectEqual(@as(usize, 1), s.sharing.claims.len);
     const claim = s.sharing.claims[0];
@@ -482,9 +386,7 @@ test "a nested clustered fan-in loses no RailClaim during either stitch" {
 }
 
 fn placementNamed(s: sketch.Sketch, name: []const u8) ?sketch.NodePlacement {
-    for (s.nodes) |p| {
-        if (p.lines.len != 0 and std.mem.eql(u8, p.lines[0], name)) return p;
-    }
+    for (s.nodes) |p| if (p.lines.len != 0 and std.mem.eql(u8, p.lines[0], name)) return p;
     return null;
 }
 
@@ -499,13 +401,9 @@ fn fanIntoTwoSubgraphsGraph(
     const NS = sem_graph.NodeShape;
     const names = [_][]const u8{ "Top", "a1", "a2", "b1", "b2" };
     const owners = [_]?sem_graph.ClusterId{ null, 100, 100, 200, 200 };
-    for (names, 0..) |nm, i| {
-        nodes_buf[i] = .{ .id = @intCast(i), .raw_id = nm, .label = nm, .shape = NS.rect, .classes = &.{}, .cluster = owners[i] };
-    }
+    for (names, 0..) |nm, i| nodes_buf[i] = .{ .id = @intCast(i), .raw_id = nm, .label = nm, .shape = NS.rect, .classes = &.{}, .cluster = owners[i] };
     const pairs = [_][2]sem_graph.NodeId{ .{ 0, 1 }, .{ 1, 2 }, .{ 0, 3 }, .{ 3, 4 } };
-    for (pairs, 0..) |p, i| {
-        edges_buf[i] = .{ .id = @intCast(i), .from = p[0], .to = p[1], .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null };
-    }
+    for (pairs, 0..) |p, i| edges_buf[i] = .{ .id = @intCast(i), .from = p[0], .to = p[1], .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null };
     if (labeled) {
         edges_buf[0].label = "yes";
         edges_buf[2].label = "no";
@@ -516,32 +414,21 @@ fn fanIntoTwoSubgraphsGraph(
     members_r[1] = 4;
     clusters_buf[0] = .{ .id = 100, .raw_id = "S", .label = "S", .parent = null, .members = members_s, .sub_clusters = &.{}, .direction = null };
     clusters_buf[1] = .{ .id = 200, .raw_id = "R", .label = "R", .parent = null, .members = members_r, .sub_clusters = &.{}, .direction = null };
-    return .{
-        .direction = .TD,
-        .nodes = nodes_buf,
-        .edges = edges_buf,
-        .clusters = clusters_buf,
-        .classes = &.{},
-        .arena = null,
-    };
+    return .{ .direction = .TD, .nodes = nodes_buf, .edges = edges_buf, .clusters = clusters_buf, .classes = &.{}, .arena = null };
 }
 
 test "an outer fan into sibling subgraphs names its bridges, not the dropped placement edges" {
     const a = kit.arena();
-
     var nodes_buf: [5]sem_graph.Node = undefined;
     var edges_buf: [4]sem_graph.Edge = undefined;
     var members_s: [2]sem_graph.NodeId = undefined;
     var members_r: [2]sem_graph.NodeId = undefined;
     var clusters_buf: [2]sem_graph.Cluster = undefined;
     const graph = fanIntoTwoSubgraphsGraph(&nodes_buf, &edges_buf, &members_s, &members_r, &clusters_buf, false);
-
     const s = try recurse.layoutPieces(a, graph, .{ .max_width = 120 });
     const top = placementNamed(s, "Top") orelse return error.TopNotPlaced;
-
     var owners = try assertUniqueEdgeIds(a, s);
     defer owners.deinit();
-
     var found = false;
     for (s.sharing.bundles) |set| {
         var live: usize = 0;
@@ -558,7 +445,6 @@ test "an outer fan into sibling subgraphs names its bridges, not the dropped pla
         if (found) break;
     }
     try std.testing.expect(found);
-
     var claimed = false;
     for (s.sharing.claims) |claim| {
         if (claim.polarity != .out or claim.members.len < 2) continue;
@@ -573,9 +459,7 @@ test "an outer fan into sibling subgraphs names its bridges, not the dropped pla
 }
 
 fn frameOf(s: sketch.Sketch, id: sem_graph.ClusterId) ?sketch.ClusterFrame {
-    for (s.clusters) |c| {
-        if (c.id == id) return c;
-    }
+    for (s.clusters) |c| if (c.id == id) return c;
     return null;
 }
 
@@ -589,29 +473,24 @@ fn topToFrameGap(s: sketch.Sketch) !u32 {
 
 test "a labeled fan into sibling subgraphs reserves no on-run rows in the outer gap" {
     const a = kit.arena();
-
     var plain_nodes: [5]sem_graph.Node = undefined;
     var plain_edges: [4]sem_graph.Edge = undefined;
     var plain_ms: [2]sem_graph.NodeId = undefined;
     var plain_mr: [2]sem_graph.NodeId = undefined;
     var plain_clusters: [2]sem_graph.Cluster = undefined;
     const plain = fanIntoTwoSubgraphsGraph(&plain_nodes, &plain_edges, &plain_ms, &plain_mr, &plain_clusters, false);
-
     var lbl_nodes: [5]sem_graph.Node = undefined;
     var lbl_edges: [4]sem_graph.Edge = undefined;
     var lbl_ms: [2]sem_graph.NodeId = undefined;
     var lbl_mr: [2]sem_graph.NodeId = undefined;
     var lbl_clusters: [2]sem_graph.Cluster = undefined;
     const labeled = fanIntoTwoSubgraphsGraph(&lbl_nodes, &lbl_edges, &lbl_ms, &lbl_mr, &lbl_clusters, true);
-
     const sp = try recurse.layoutPieces(a, plain, .{ .max_width = 120 });
     const sl = try recurse.layoutPieces(a, labeled, .{ .max_width = 120 });
     const bare = try recurse.layoutPieces(a, labeled, .{ .max_width = 120, .crossing_room = false });
-
     try std.testing.expectEqual(try topToFrameGap(sp), try topToFrameGap(sl));
     try std.testing.expectEqual(sp.bbox.h, bare.bbox.h);
     try std.testing.expectEqual(sp.bbox.h + 2, sl.bbox.h);
-
     const top = placementNamed(sl, "Top") orelse return error.TopNotPlaced;
     var crossings: usize = 0;
     for (sl.edges) |e| {
@@ -623,17 +502,14 @@ test "a labeled fan into sibling subgraphs reserves no on-run rows in the outer 
 
 test "two bridges into one port are one selected bundle at the target end and declare a port-share bundle" {
     const a = kit.arena();
-
     var nodes_buf: [4]sem_graph.Node = undefined;
     var edges_buf: [3]sem_graph.Edge = undefined;
     var members: [2]sem_graph.NodeId = undefined;
     var clusters_buf: [1]sem_graph.Cluster = undefined;
     const graph = twoBridgesIntoOnePortGraph(&nodes_buf, &edges_buf, &members, &clusters_buf);
-
     const permits = ledger.BundlePermits{ .policy = .joined, .scope = .skipped_clustered };
     const s = try recurse.layoutPieces(a, graph, .{ .max_width = 120, .bundle_permits = &permits });
     const c = placementNamed(s, "C") orelse return error.TargetNotPlaced;
-
     var bundle: ?ledger.SelectedBundleId = null;
     var arrivals: usize = 0;
     for (s.sharing.realized.memberships) |m| {
@@ -646,9 +522,7 @@ test "two bridges into one port are one selected bundle at the target end and de
     }
     try std.testing.expectEqual(@as(usize, 2), arrivals);
     try std.testing.expectEqual(@as(usize, 2), s.sharing.realized.selected_bundles[bundle.?].members.len);
-
     const sd = try recurse.layoutPieces(a, graph, .{ .max_width = 120 });
-
     const cd = placementNamed(sd, "C") orelse return error.TargetNotPlaced;
     var arrival_ids: [8]sketch.EdgeId = undefined;
     var n: usize = 0;
@@ -660,7 +534,6 @@ test "two bridges into one port are one selected bundle at the target end and de
         }
     }
     try std.testing.expect(n >= 2);
-
     var checked = false;
     for (0..n) |i| for (i + 1..n) |j| {
         const first = edgeById(sd, arrival_ids[i]) orelse continue;
@@ -685,38 +558,21 @@ test "two bridges into one port are one selected bundle at the target end and de
     try std.testing.expect(checked);
 }
 
-fn twoBridgesIntoOnePortGraph(
-    nodes_buf: []sem_graph.Node,
-    edges_buf: []sem_graph.Edge,
-    members: []sem_graph.NodeId,
-    clusters_buf: []sem_graph.Cluster,
-) sem_graph.SemGraph {
+fn twoBridgesIntoOnePortGraph(nodes_buf: []sem_graph.Node, edges_buf: []sem_graph.Edge, members: []sem_graph.NodeId, clusters_buf: []sem_graph.Cluster) sem_graph.SemGraph {
     const NS = sem_graph.NodeShape;
     const names = [_][]const u8{ "A", "B", "C", "D" };
     const owners = [_]?sem_graph.ClusterId{ null, null, 100, 100 };
-    for (names, 0..) |nm, i| {
-        nodes_buf[i] = .{ .id = @intCast(i), .raw_id = nm, .label = nm, .shape = NS.rect, .classes = &.{}, .cluster = owners[i] };
-    }
+    for (names, 0..) |nm, i| nodes_buf[i] = .{ .id = @intCast(i), .raw_id = nm, .label = nm, .shape = NS.rect, .classes = &.{}, .cluster = owners[i] };
     const pairs = [_][2]sem_graph.NodeId{ .{ 0, 2 }, .{ 1, 2 }, .{ 2, 3 } };
-    for (pairs, 0..) |pr, i| {
-        edges_buf[i] = .{ .id = @intCast(i), .from = pr[0], .to = pr[1], .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null };
-    }
+    for (pairs, 0..) |pr, i| edges_buf[i] = .{ .id = @intCast(i), .from = pr[0], .to = pr[1], .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null };
     members[0] = 2;
     members[1] = 3;
     clusters_buf[0] = .{ .id = 100, .raw_id = "S", .label = "S", .parent = null, .members = members, .sub_clusters = &.{}, .direction = null };
-    return .{
-        .direction = .TD,
-        .nodes = nodes_buf,
-        .edges = edges_buf,
-        .clusters = clusters_buf,
-        .classes = &.{},
-        .arena = null,
-    };
+    return .{ .direction = .TD, .nodes = nodes_buf, .edges = edges_buf, .clusters = clusters_buf, .classes = &.{}, .arena = null };
 }
 
 test "a child rail and cross-border bridge sharing A's final port are licensed" {
     const a = kit.arena();
-
     const nodes = [_]sem_graph.Node{
         .{ .id = 0, .raw_id = "A", .label = "A", .shape = .rect, .classes = &.{}, .cluster = 100 },
         .{ .id = 1, .raw_id = "B", .label = "B", .shape = .rect, .classes = &.{}, .cluster = 100 },
@@ -730,15 +586,7 @@ test "a child rail and cross-border bridge sharing A's final port are licensed" 
     };
     const members = [_]sem_graph.NodeId{ 0, 1, 2 };
     const clusters = [_]sem_graph.Cluster{.{ .id = 100, .raw_id = "S", .label = "S", .parent = null, .members = &members, .sub_clusters = &.{} }};
-    const graph: sem_graph.SemGraph = .{
-        .direction = .TD,
-        .nodes = &nodes,
-        .edges = &edges,
-        .clusters = &clusters,
-        .classes = &.{},
-        .arena = null,
-    };
-
+    const graph: sem_graph.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &clusters, .classes = &.{}, .arena = null };
     const s = try recurse.layoutPieces(a, graph, .{ .max_width = 120 });
     const pivot = placementNamed(s, "A") orelse return error.PivotNotPlaced;
     var bridge: ?sketch.EdgePath = null;
@@ -747,38 +595,28 @@ test "a child rail and cross-border bridge sharing A's final port are licensed" 
     }
     const final_bridge = bridge orelse return error.BridgeNotRouted;
     try std.testing.expectEqual(@as(usize, 1), s.rails.len);
-
     var licensed = false;
     for (s.rails[0].taps) |tap| {
-        if (bundle_mod.bundleMembersAt(s.sharing.bundles, tap.edge, final_bridge.id, .{
-            .x = final_bridge.polyline[0].x,
-            .y = final_bridge.polyline[0].y + 1,
-        })) licensed = true;
+        if (bundle_mod.bundleMembersAt(s.sharing.bundles, tap.edge, final_bridge.id, .{ .x = final_bridge.polyline[0].x, .y = final_bridge.polyline[0].y + 1 })) licensed = true;
     }
     try std.testing.expect(licensed);
-
     const report = try raster.rasterize(a, s, .bridge);
     try std.testing.expectEqual(@as(u32, 0), report.crossings.foreign_junction_violation);
     try std.testing.expectEqual(@as(u32, 0), report.crossings.arrowhead_transit_violation);
 }
 
 fn edgeById(s: sketch.Sketch, id: sketch.EdgeId) ?sketch.EdgePath {
-    for (s.edges) |e| {
-        if (e.id == id) return e;
-    }
+    for (s.edges) |e| if (e.id == id) return e;
     return null;
 }
 
 fn innerClusterDirection(s: sketch.Sketch) ?sem_graph.Direction {
-    for (s.clusters) |cf| {
-        if (cf.parent_id == null) return cf.direction;
-    }
+    for (s.clusters) |cf| if (cf.parent_id == null) return cf.direction;
     return null;
 }
 
 test "inner-flip scenario: inner LR-in-TD subgraph flips to TD at narrow width, stays LR at wide; outer stays TD" {
     const a = kit.arena();
-
     const NS = sem_graph.NodeShape;
     const nodes = [_]sem_graph.Node{
         .{ .id = 0, .raw_id = "Top", .label = "Top", .shape = NS.rect, .classes = &.{}, .cluster = null },
@@ -794,22 +632,11 @@ test "inner-flip scenario: inner LR-in-TD subgraph flips to TD at narrow width, 
         .{ .id = 3, .from = 3, .to = 4, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
     const members = [_]sem_graph.NodeId{ 1, 2, 3, 4 };
-    const clusters = [_]sem_graph.Cluster{
-        .{ .id = 100, .raw_id = "S", .label = "S", .parent = null, .members = &members, .sub_clusters = &.{}, .direction = .LR },
-    };
-    const graph: sem_graph.SemGraph = .{
-        .direction = .TD,
-        .nodes = &nodes,
-        .edges = &edges,
-        .clusters = &clusters,
-        .classes = &.{},
-        .arena = null,
-    };
-
+    const clusters = [_]sem_graph.Cluster{.{ .id = 100, .raw_id = "S", .label = "S", .parent = null, .members = &members, .sub_clusters = &.{}, .direction = .LR }};
+    const graph: sem_graph.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &clusters, .classes = &.{}, .arena = null };
     const narrow = try recurse.layoutPieces(a, graph, .{ .max_width = 40 });
     try std.testing.expectEqual(sem_graph.Direction.TD, narrow.direction);
     try std.testing.expectEqual(sem_graph.Direction.TD, innerClusterDirection(narrow).?);
-
     const wide = try recurse.layoutPieces(a, graph, .{ .max_width = 400 });
     try std.testing.expectEqual(sem_graph.Direction.TD, wide.direction);
     try std.testing.expectEqual(sem_graph.Direction.LR, innerClusterDirection(wide).?);
@@ -817,28 +644,15 @@ test "inner-flip scenario: inner LR-in-TD subgraph flips to TD at narrow width, 
 
 test "layoutChild never widens: rotation rejected when it does not reduce width" {
     const a = kit.arena();
-
     const NS = sem_graph.NodeShape;
     const nodes = [_]sem_graph.Node{
         .{ .id = 0, .raw_id = "Top", .label = "Top", .shape = NS.rect, .classes = &.{}, .cluster = null },
         .{ .id = 1, .raw_id = "x", .label = "wwwwwwwwwwwwwwww", .shape = NS.rect, .classes = &.{}, .cluster = 100 },
     };
-    const edges = [_]sem_graph.Edge{
-        .{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
-    };
+    const edges = [_]sem_graph.Edge{.{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null }};
     const members = [_]sem_graph.NodeId{1};
-    const clusters = [_]sem_graph.Cluster{
-        .{ .id = 100, .raw_id = "S", .label = "S", .parent = null, .members = &members, .sub_clusters = &.{}, .direction = .LR },
-    };
-    const graph: sem_graph.SemGraph = .{
-        .direction = .TD,
-        .nodes = &nodes,
-        .edges = &edges,
-        .clusters = &clusters,
-        .classes = &.{},
-        .arena = null,
-    };
-
+    const clusters = [_]sem_graph.Cluster{.{ .id = 100, .raw_id = "S", .label = "S", .parent = null, .members = &members, .sub_clusters = &.{}, .direction = .LR }};
+    const graph: sem_graph.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &clusters, .classes = &.{}, .arena = null };
     const s = try recurse.layoutPieces(a, graph, .{ .max_width = 8 });
     try std.testing.expectEqual(sem_graph.Direction.LR, innerClusterDirection(s).?);
 }

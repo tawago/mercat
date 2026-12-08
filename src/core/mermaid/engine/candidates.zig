@@ -30,32 +30,16 @@ pub fn routes(c: Candidate) bool {
     return true;
 }
 
-pub fn choose(
-    aa: std.mem.Allocator,
-    graph: sem_graph.SemGraph,
-    candidates: []const Candidate,
-    subgraph_edges: prim.SubgraphEdges,
-) !usize {
+pub fn choose(aa: std.mem.Allocator, graph: sem_graph.SemGraph, candidates: []const Candidate, subgraph_edges: prim.SubgraphEdges) !usize {
     return select.chooseIndex(aa, graph, candidates, subgraph_edges);
 }
 
-pub fn evaluate(
-    aa: std.mem.Allocator,
-    graph: sem_graph.SemGraph,
-    candidates: []const Candidate,
-    index: usize,
-    subgraph_edges: prim.SubgraphEdges,
-) !Evaluation {
+pub fn evaluate(aa: std.mem.Allocator, graph: sem_graph.SemGraph, candidates: []const Candidate, index: usize, subgraph_edges: prim.SubgraphEdges) !Evaluation {
     return select.evaluate(aa, candidates[index].sketch, graph.direction, @intCast(index), subgraph_edges);
 }
 
 pub fn draw(aa: std.mem.Allocator, c: Candidate, subgraph_edges: prim.SubgraphEdges) !Drawn {
     const report = try raster.rasterize(aa, c.sketch, subgraph_edges);
     const budget_width = c.sketch.budget.max_width;
-    return .{
-        .text = try paint.paint(aa, report.lattice, budget_width),
-        .true_width = report.lattice.width,
-        .height = report.lattice.height,
-        .budget_width = budget_width,
-    };
+    return .{ .text = try paint.paint(aa, report.lattice, budget_width), .true_width = report.lattice.width, .height = report.lattice.height, .budget_width = budget_width };
 }

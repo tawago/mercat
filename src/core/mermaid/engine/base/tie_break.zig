@@ -23,9 +23,7 @@ pub const arrow_end_ordinals = [_]OrdinalEntry{
 };
 
 pub fn ordinalByName(table: []const OrdinalEntry, name: []const u8) ?u8 {
-    for (table) |row| {
-        if (std.mem.eql(u8, row.name, name)) return row.ordinal;
-    }
+    for (table) |row| if (std.mem.eql(u8, row.name, name)) return row.ordinal;
     return null;
 }
 
@@ -89,7 +87,7 @@ pub const AttachmentKey = struct {
 pub fn attachmentKeyOrder(a: AttachmentKey, b: AttachmentKey) std.math.Order {
     const opp = nodeKeyOrder(a.opposite, b.opposite);
     if (opp != .eq) return opp;
-    const side = std.math.order(@intFromEnum(a.endpoint_side), @intFromEnum(b.endpoint_side));
+    const side = std.math.order(@backingInt(a.endpoint_side), @backingInt(b.endpoint_side));
     if (side != .eq) return side;
     const kind = std.math.order(a.kind, b.kind);
     if (kind != .eq) return kind;

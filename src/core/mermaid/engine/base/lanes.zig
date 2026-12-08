@@ -28,14 +28,9 @@ fn overlapsAny(claims: []const LaneClaim, members: []const u32, c: LaneClaim) bo
     return false;
 }
 
-pub fn assign(
-    a: std.mem.Allocator,
-    claims: []const LaneClaim,
-    stack_gap: i32,
-) error{OutOfMemory}!Assignment {
+pub fn assign(a: std.mem.Allocator, claims: []const LaneClaim, stack_gap: i32) error{OutOfMemory}!Assignment {
     const lane_of = try a.alloc(u32, claims.len);
     errdefer a.free(lane_of);
-
     const Lane = struct {
         members: std.ArrayListUnmanaged(u32),
         max_base: i32,
@@ -45,7 +40,6 @@ pub fn assign(
         for (lanes_buf.items) |*ln| ln.members.deinit(a);
         lanes_buf.deinit(a);
     }
-
     for (claims, 0..) |c, i| {
         var chosen: ?usize = null;
         for (lanes_buf.items, 0..) |ln, li| {
@@ -63,18 +57,14 @@ pub fn assign(
         if (c.base > ln.max_base) ln.max_base = c.base;
         lane_of[i] = @intCast(li);
     }
-
     const lane_pos = try a.alloc(i32, lanes_buf.items.len);
     errdefer a.free(lane_pos);
     var prev_pos: i32 = std.math.minInt(i32);
     for (lanes_buf.items, 0..) |ln, li| {
         var pos = ln.max_base;
-        if (prev_pos != std.math.minInt(i32) and pos <= prev_pos) {
-            pos = prev_pos + stack_gap;
-        }
+        if (prev_pos != std.math.minInt(i32) and pos <= prev_pos) pos = prev_pos + stack_gap;
         prev_pos = pos;
         lane_pos[li] = pos;
     }
-
     return .{ .lane_of = lane_of, .lane_pos = lane_pos };
 }

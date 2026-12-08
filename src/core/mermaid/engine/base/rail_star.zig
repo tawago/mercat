@@ -30,7 +30,7 @@ pub const Endpoint = enum(u1) {
     target = 1,
 
     pub fn index(self: Endpoint) usize {
-        return @intFromEnum(self);
+        return @backingInt(self);
     }
 
     pub fn opposite(self: Endpoint) Endpoint {
@@ -174,12 +174,7 @@ pub const CheckResult = struct {
     }
 
     pub fn partition(self: CheckResult) FailurePartition {
-        return .{
-            .star_law = !self.star_law.isValid(),
-            .decoration = !self.decoration.isValid(),
-            .style = !self.style.isValid(),
-            .record = !self.record.isValid(),
-        };
+        return .{ .star_law = !self.star_law.isValid(), .decoration = !self.decoration.isValid(), .style = !self.style.isValid(), .record = !self.record.isValid() };
     }
 };
 
@@ -204,7 +199,6 @@ pub fn check(claim: RailClaim) CheckResult {
     const sem = semanticCore(claim.id, claim.polarity, null, claim.members);
     var law = sem.star_law;
     var record = sem.record;
-
     var unresolved: u32 = 0;
     for (claim.members) |member| {
         if (!endResolved(member, .source) or !endResolved(member, .target)) {
@@ -212,7 +206,6 @@ pub fn check(claim: RailClaim) CheckResult {
         }
     }
     record.unresolved = unresolved != 0;
-
     var derived_pi: ?AttachmentSite = null;
     var pi_consistent = claim.members.len != 0;
     for (claim.members, 0..) |member, i| {
@@ -227,13 +220,10 @@ pub fn check(claim: RailClaim) CheckResult {
         if (site.node != node) pi_consistent = false;
         if (i == 0) {
             derived_pi = site;
-        } else if (derived_pi == null or !derived_pi.?.eql(site)) {
-            pi_consistent = false;
-        }
+        } else if (derived_pi == null or !derived_pi.?.eql(site)) pi_consistent = false;
     }
     if (!pi_consistent) derived_pi = null;
     law.differing_or_missing_pi = derived_pi == null;
-
     return .{
         .star_law = law,
         .decoration = sem.decoration,
@@ -249,31 +239,22 @@ fn semanticCore(id: RailClaimId, polarity: RailPolarity, claimed_pivot: ?NodeId,
     var law: StarLawResult = .{};
     var decoration: DecorationResult = .{};
     var style: StyleResult = .{};
-    const record: RecordResult = .{
-        .invalid_id = !validId(id),
-        .arity = members.len < 2,
-    };
-
+    const record: RecordResult = .{ .invalid_id = !validId(id), .arity = members.len < 2 };
     const expected_pivot_end = polarity.pivotEnd();
     var derived_pivot: ?NodeId = null;
     var pivot_consistent = members.len != 0;
-
     for (members, 0..) |member, i| {
         if (member.pivot_end != expected_pivot_end) law.wrong_polarity_end = true;
-
         const member_pivot = member.node(member.pivot_end) orelse {
             pivot_consistent = false;
             continue;
         };
         if (i == 0) {
             derived_pivot = member_pivot;
-        } else if (derived_pivot == null or derived_pivot.? != member_pivot) {
-            pivot_consistent = false;
-        }
+        } else if (derived_pivot == null or derived_pivot.? != member_pivot) pivot_consistent = false;
     }
     if (!pivot_consistent) derived_pivot = null;
     law.no_common_real_pivot = derived_pivot == null;
-
     if (claimed_pivot) |pivot| {
         var claimed_ok = members.len != 0;
         for (members) |member| {
@@ -285,7 +266,6 @@ fn semanticCore(id: RailClaimId, polarity: RailPolarity, claimed_pivot: ?NodeId,
         }
         law.pivot_not_claimed = !claimed_ok;
     }
-
     var any_directional = false;
     var any_non_blocking = false;
     for (members) |member| {
@@ -295,7 +275,6 @@ fn semanticCore(id: RailClaimId, polarity: RailPolarity, claimed_pivot: ?NodeId,
         if (!prim.memberBlocks(from, to, member.stands_for)) any_non_blocking = true;
     }
     law.non_blocking_member = any_directional and any_non_blocking;
-
     if (members.len != 0) {
         const first = members[0];
         const first_deco = first.arrow(first.pivot_end);
@@ -306,7 +285,6 @@ fn semanticCore(id: RailClaimId, polarity: RailPolarity, claimed_pivot: ?NodeId,
             if (member.kind != first_kind) style.style_mismatch = true;
         }
     }
-
     for (members, 0..) |member, i| {
         const source = member.node(.source);
         const target = member.node(.target);
@@ -316,26 +294,15 @@ fn semanticCore(id: RailClaimId, polarity: RailPolarity, claimed_pivot: ?NodeId,
         const member_leaf = member.node(member.pivot_end.opposite());
         if (sameResolvedNode(member_pivot, member_leaf))
             law.leaf_is_pivot = true;
-
         for (members[0..i]) |prior| {
             if (prior.edge == member.edge) law.duplicate_member_edge = true;
-            if (sameResolvedNode(
-                prior.node(prior.pivot_end.opposite()),
-                member.node(member.pivot_end.opposite()),
-            ))
+            if (sameResolvedNode(prior.node(prior.pivot_end.opposite()), member.node(member.pivot_end.opposite())))
                 law.duplicate_leaf = true;
             if (sameResolvedPair(prior, member, false)) law.parallel = true;
             if (sameResolvedPair(prior, member, true)) law.antiparallel = true;
         }
     }
-
-    return .{
-        .star_law = law,
-        .decoration = decoration,
-        .style = style,
-        .record = record,
-        .derived_pivot = derived_pivot,
-    };
+    return .{ .star_law = law, .decoration = decoration, .style = style, .record = record, .derived_pivot = derived_pivot };
 }
 
 const max_u32: u32 = 0xffff_ffff;
@@ -357,4 +324,3 @@ fn sameResolvedPair(a: anytype, b: @TypeOf(a), reversed: bool) bool {
     const bt = b.node(.target) orelse return false;
     return if (reversed) af == bt and at == bf else af == bf and at == bt;
 }
-

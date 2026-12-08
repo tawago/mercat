@@ -17,12 +17,7 @@ pub fn decompose(a: std.mem.Allocator, graph: sg.SemGraph) error{OutOfMemory}!Mo
     return .{ .motifs = try motifs.toOwnedSlice(a), .roots = roots };
 }
 
-fn decomposeScope(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    parent: ?sg.ClusterId,
-    out: *std.ArrayListUnmanaged(Motif),
-) error{OutOfMemory}![]const usize {
+fn decomposeScope(a: std.mem.Allocator, graph: sg.SemGraph, parent: ?sg.ClusterId, out: *std.ArrayListUnmanaged(Motif)) error{OutOfMemory}![]const usize {
     const sc = try scope_mod.build(a, graph, parent);
     if (sc.verts.len == 0) return &.{};
     const dom = try dom_mod.compute(a, sc.verts.len, sc.edges);
