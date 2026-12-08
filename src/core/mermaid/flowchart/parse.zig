@@ -308,9 +308,5 @@ fn lineHasLink(from: Scanner) bool {
 }
 
 test {
-    _ = @import("parse/builder_test.zig");
     _ = @import("parse/parse_test.zig");
-    _ = @import("parse/scanner_test.zig");
-    _ = @import("parse/token_test.zig");
-    _ = @import("parse/style.zig");
 }

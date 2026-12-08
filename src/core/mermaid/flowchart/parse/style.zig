@@ -99,7 +99,3 @@ pub const Styles = struct {
         return out;
     }
 };
-
-test {
-    _ = @import("style_test.zig");
-}

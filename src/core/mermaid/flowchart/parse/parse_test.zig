@@ -1,543 +1,445 @@
 const std = @import("std");
-const parser = @import("../parse.zig");
+const kit = @import("../../kit_test.zig");
+const rows = @import("../../rows_test.zig");
 const sg = @import("../../engine/sem_graph.zig");
-
-const parse = parser.parse;
-const Direction = sg.Direction;
-const NodeShape = sg.NodeShape;
-const EdgeKind = sg.EdgeKind;
-const ArrowEnd = sg.ArrowEnd;
-const NodeId = sg.NodeId;
-const ClusterId = sg.ClusterId;
+const parser = @import("../parse.zig");
+const scanner = @import("scanner.zig");
+const token = @import("token.zig");
+const style = @import("style.zig");
 
 const t = std.testing;
-const Rgb = @import("prim").Rgb;
+const expectRows = rows.expectRows;
+const Scanner = scanner.Scanner;
 
-fn rgb(r: u8, g: u8, b: u8) ?Rgb {
-    return .{ .r = r, .g = g, .b = b };
+fn parse(src: []const u8) !sg.SemGraph {
+    return parser.parse(kit.arena(), src);
 }
 
-fn outline(g: sg.SemGraph, raw_id: []const u8) ?Rgb {
-    return g.nodes[findNode(g, raw_id).?].outline;
+fn line(text: []const u8) !sg.SemGraph {
+    return parse(try std.fmt.allocPrint(kit.arena(), "flowchart TD\n{s}\n", .{text}));
 }
 
-fn findNode(g: sg.SemGraph, raw_id: []const u8) ?NodeId {
-    for (g.nodes) |n| {
-        if (std.mem.eql(u8, n.raw_id, raw_id)) return n.id;
+fn tokens(src: []const u8) ![]const u8 {
+    const a = kit.arena();
+    var out: std.ArrayList([]const u8) = .empty;
+    var sc = Scanner.init(src);
+    while (true) {
+        const tok = token.next(&sc);
+        try out.append(a, switch (tok.kind) {
+            .eof => return std.mem.join(a, " ", out.items),
+            .newline => "newline",
+            .link => try std.fmt.allocPrint(a, "link:{s}:{s}", .{ tok.text, try rows.rows(&[_]token.Link{tok.link.?}, "kind from to label") }),
+            else => try std.fmt.allocPrint(a, "{s}:{s}", .{ @tagName(tok.kind), tok.text }),
+        });
     }
-    return null;
+}
+
+fn expectTokens(cases: []const [2][]const u8) !void {
+    for (cases) |c| try t.expectEqualStrings(c[1], try tokens(c[0]));
+}
+
+test "words, strings, brackets and punctuation; a comment runs to the end of its line; identifier may start with digit" {
+    try expectTokens(&.{
+        .{ "ab_1 \"q r\" [x]\r\n>| %% note", "id:ab_1 string:q r open:[ id:x close:] newline open:> pipe:|" },
+        .{ "a %% c ; | x\nb", "id:a newline id:b" },
+        .{ "1A 2B_3", "id:1A id:2B_3" },
+    });
+}
+
+test "a string stops at the closing quote or the end of the line" {
+    try expectTokens(&.{.{ "\"open\nnext", "string:open newline id:next" }});
+}
+
+test "a byte outside the word set is one other token" {
+    try expectTokens(&.{.{ "\xc3\xa9", "other:\xc3 other:\xa9" }});
+}
+
+test "leading '>' lexes as open, not an edge/arrow char" {
+    try expectTokens(&.{.{ ">Foo]", "open:> id:Foo close:]" }});
+}
+
+test "CRLF normalises to a single newline token and a lone CR emits one" {
+    try expectTokens(&.{ .{ "A\r\nB", "id:A newline id:B" }, .{ "A\rB", "id:A newline id:B" } });
+}
+
+test "inline edge label keeps an embedded dash intact; a tight label reads on dotted, solid and thick edges" {
+    try expectTokens(&.{
+        .{ "A -- pre-check --> B\n", "id:A link:-- pre-check -->:solid none filled pre-check id:B newline" },
+        .{ "A -.narrates.-> B\n", "id:A link:-.narrates.->:dotted none filled narrates id:B newline" },
+        .{ "A -.captured as-we-build.-> B", "id:A link:-.captured as-we-build.->:dotted none filled captured as-we-build id:B" },
+        .{ "A --text--> B", "id:A link:--text-->:solid none filled text id:B" },
+        .{ "A ==text==> B", "id:A link:==text==>:thick none filled text id:B" },
+        .{ "A -.ok.-> B\n", "id:A link:-.ok.->:dotted none filled ok id:B newline" },
+        .{ "A -.x.- B\n", "id:A link:-.x.-:dotted none none x id:B newline" },
+        .{ "A --B\n", "id:A other:- other:- id:B newline" },
+        .{ "A --|text| B\n", "id:A other:- other:- pipe:| id:text pipe:| id:B newline" },
+    });
+}
+
+test "glued o/x on a complete run is an arrow end whatever follows" {
+    try expectTokens(&.{
+        .{ "A --ok--> B\n", "id:A link:--o:solid none circle - id:k link:-->:solid none filled - id:B newline" },
+        .{ "A --x1--> B\n", "id:A link:--x:solid none cross - id:1 link:-->:solid none filled - id:B newline" },
+        .{ "A --oops--> B\n", "id:A link:--o:solid none circle - id:ops link:-->:solid none filled - id:B newline" },
+        .{ "A ==ok==> B\n", "id:A link:==o:thick none circle - id:k link:==>:thick none filled - id:B newline" },
+        .{ "A ----ok----> B\n", "id:A link:----o:solid none circle - id:k link:---->:solid none filled - id:B newline" },
+        .{ "A --oB[label] --> C\n", "id:A link:--o:solid none circle - id:B open:[ id:label close:] link:-->:solid none filled - id:C newline" },
+        .{ "A--oB-->C\n", "id:A link:--o:solid none circle - id:B link:-->:solid none filled - id:C newline" },
+        .{ "A--xB-->C\n", "id:A link:--x:solid none cross - id:B link:-->:solid none filled - id:C newline" },
+        .{ "A-.-oB-.->C\n", "id:A link:-.-o:dotted none circle - id:B link:-.->:dotted none filled - id:C newline" },
+        .{ "A==oB==>C\n", "id:A link:==o:thick none circle - id:B link:==>:thick none filled - id:C newline" },
+        .{ "A --oB --> C\n", "id:A link:--o:solid none circle - id:B link:-->:solid none filled - id:C newline" },
+        .{ "A --oB; C --> D\n", "id:A link:--o:solid none circle - id:B semicolon:; id:C link:-->:solid none filled - id:D newline" },
+        .{ "A --o|t| B\n", "id:A link:--o:solid none circle - pipe:| id:t pipe:| id:B newline" },
+        .{ "A --o B\n", "id:A link:--o:solid none circle - id:B newline" },
+        .{ "A --x B\n", "id:A link:--x:solid none cross - id:B newline" },
+        .{ "A --oB\n", "id:A link:--o:solid none circle - id:B newline" },
+        .{ "A -.-o B\n", "id:A link:-.-o:dotted none circle - id:B newline" },
+    });
+}
+
+test "leading '<' on an edge requires -/=/~ or the link read bails" {
+    try expectTokens(&.{ .{ "A <--> B", "id:A link:<-->:solid filled filled - id:B" }, .{ "A <xyz", "id:A other:< id:xyz" } });
+}
+
+test "leading o/x is an edge marker only when glued to a connector" {
+    try expectTokens(&.{
+        .{ "order --> next", "id:order link:-->:solid none filled - id:next" },
+        .{ "x --> y", "id:x link:-->:solid none filled - id:y" },
+        .{ "o --> p", "id:o link:-->:solid none filled - id:p" },
+    });
+}
+
+test "both ends of a link read from its text; double-ended markers lex as one link; directions classify" {
+    try expectTokens(&.{
+        .{ "-->", "link:-->:solid none filled -" },
+        .{ "---", "link:---:solid none none -" },
+        .{ "<-->", "link:<-->:solid filled filled -" },
+        .{ "<--", "link:<--:solid filled none -" },
+        .{ "~~~", "link:~~~:invisible none none -" },
+        .{ "-- yes -->", "link:-- yes -->:solid none filled yes" },
+        .{ "-. maybe .-", "link:-. maybe .-:dotted none none maybe" },
+        .{ "o--o", "link:o--o:solid circle circle -" },
+        .{ "x--x", "link:x--x:solid cross cross -" },
+        .{ "x==x", "link:x==x:thick cross cross -" },
+        .{ "o-.-o", "link:o-.-o:dotted circle circle -" },
+        .{ "graph TB", "header:graph dir:TB" },
+    });
+    for ([_]struct { []const u8, sg.Direction }{ .{ "LR", .LR }, .{ "BT", .BT }, .{ "RL", .RL }, .{ "TB", .TD }, .{ "TD", .TD } }) |c| try t.expectEqual(c[1], token.direction(c[0]));
+}
+
+test "keywords are words that are not followed by more word bytes" {
+    try expectTokens(&.{
+        .{ "end endx subgraph subgraphs class classDef classdef direction", "end:end id:endx subgraph:subgraph id:subgraphs class:class class_def:classDef class_def:classdef direction:direction" },
+        .{ "flowchart graph Graph", "header:flowchart header:graph id:Graph" },
+    });
+}
+
+test "a raw span stops at the end of the line and leaves it" {
+    var sc = Scanner.init("abc\nd]");
+    try t.expectEqualStrings("abc", sc.rawUntil(']'));
+    try t.expectEqual('\n', sc.at(0));
+}
+
+test "a raw span with a string terminator skips the terminator; unterminated, it skips past the line end" {
+    var sc = Scanner.init("a]b]]c");
+    try t.expectEqualStrings("a]b", sc.rawUntilStr("]]"));
+    try t.expectEqualStrings("c", sc.src[sc.pos..]);
+    sc = Scanner.init("ab\ncd");
+    try t.expectEqualStrings("ab", sc.rawUntilStr("))"));
+    try t.expectEqual(4, sc.pos);
+}
+
+test "skipping the rest of a line stops at a semicolon, quoted or not, and at a newline" {
+    var sc = Scanner.init("fill:#f \"a;b\"; next\nmore");
+    for ([_]usize{ 10, 13, 19, 24 }) |stop| {
+        sc.skipRest();
+        try t.expectEqual(stop, sc.pos);
+        sc.skip(1);
+    }
+}
+
+test "unquote trims blanks and one matching pair of quotes" {
+    for ([_][2][]const u8{ .{ "  \"a b\" \r", "a b" }, .{ "'a b'", "a b" }, .{ "\"a'", "\"a'" }, .{ "\"", "\"" } }) |c| try t.expectEqualStrings(c[1], scanner.unquote(c[0]));
+}
+
+test "the stroke is found among the other properties, three hex digits expand, blanks, upper case and !important are read; widths, dashes, malformed and named colours give none" {
+    for ([_][2][]const u8{
+        .{ "fill:#fff,stroke:#123456,color:#000", "#123456" },
+        .{ "stroke:#abc", "#aabbcc" },
+        .{ "stroke-width:2px,stroke-dasharray:5 5", "-" },
+        .{ "  stroke : #FF00AB ; ", "#ff00ab" },
+        .{ "stroke:#f00 !important,fill:#fff", "#ff0000" },
+        .{ "stroke:#f00!important", "#ff0000" },
+        .{ "stroke:#12", "-" },
+        .{ "stroke:#ggg", "-" },
+        .{ "stroke:red", "-" },
+        .{ "stroke:", "-" },
+        .{ "stroke:#1234567", "-" },
+    }) |c| try rows.expectText(c[1], style.strokeOf(c[0]));
+}
+
+test "linkProps drops a leading interpolate curve and nothing else" {
+    for ([_][2][]const u8{
+        .{ " interpolate basis stroke:#f00", " stroke:#f00" },
+        .{ " interpolate linear", "" },
+        .{ " interpolated:#f00", " interpolated:#f00" },
+        .{ " stroke:#f00", " stroke:#f00" },
+    }) |c| try t.expectEqualStrings(c[1], style.linkProps(c[0]));
 }
 
 test "empty graph" {
-    var g = try parse(t.allocator, "flowchart TD\n");
+    var g = try parser.parse(t.allocator, "flowchart TD\n");
     defer g.deinit(t.allocator);
-    try t.expectEqual(Direction.TD, g.direction);
-    try t.expectEqual(@as(usize, 0), g.nodes.len);
-    try t.expectEqual(@as(usize, 0), g.edges.len);
+    try t.expectEqual(.TD, g.direction);
+    try t.expectEqual(0, g.nodes.len + g.edges.len);
 }
 
 test "single edge implicit nodes" {
-    var g = try parse(t.allocator, "flowchart TD\nA --> B\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 2), g.nodes.len);
-    try t.expectEqual(@as(usize, 1), g.edges.len);
-    try t.expectEqual(EdgeKind.solid, g.edges[0].kind);
-    try t.expectEqual(ArrowEnd.filled, g.edges[0].arrow_to);
-    try t.expectEqual(ArrowEnd.none, g.edges[0].arrow_from);
+    const g = try line("A --> B");
+    try expectRows("A; B", g.nodes, "raw_id");
+    try expectRows("0 1 solid none filled -", g.edges, "from to kind arrow_from arrow_to label");
 }
 
 test "all shapes" {
-    const src = "flowchart LR\nA[rect]\nB(round)\nC((circle))\nD[[sub]]\nE[(cyl)]\nF([stad])\nG{rhom}\nH{{hex}}\nI>asym]\nJ[/par/]\nK[\\paralt\\]\nL[/trap\\]\nM[\\trapalt/]\nS(((Start)))\nN[]\n";
-    var g = try parse(t.allocator, src);
-    defer g.deinit(t.allocator);
-    const want = [_]NodeShape{ .rect, .round, .circle, .subroutine, .cylinder, .stadium, .rhombus, .hexagon, .asymmetric_right, .parallelogram, .parallelogram_alt, .trapezoid, .trapezoid_alt, .double_circle, .rect };
-    try t.expectEqual(want.len, g.nodes.len);
-    for (want, 0..) |w, i| try t.expectEqual(w, g.nodes[i].shape);
-    try t.expectEqualStrings("rect", g.nodes[0].label);
-    try t.expectEqualStrings("stad", g.nodes[5].label);
-    try t.expectEqualStrings("Start", g.nodes[13].label);
-    try t.expectEqualStrings("N", g.nodes[14].label);
+    const g = try parse("flowchart LR\nA[rect]\nB(round)\nC((circle))\nD[[sub]]\nE[(cyl)]\nF([stad])\nG{rhom}\nH{{hex}}\nI>asym]\nJ[/par/]\nK[\\paralt\\]\nL[/trap\\]\nM[\\trapalt/]\nS(((Start)))\nN[]\n");
+    try expectRows("rect rect; round round; circle circle; sub subroutine; cyl cylinder; stad stadium; rhom rhombus; hex hexagon; asym asymmetric_right; par parallelogram; " ++
+        "paralt parallelogram_alt; trap trapezoid; trapalt trapezoid_alt; Start double_circle; N rect", g.nodes, "label shape");
 }
 
 test "subgraph with members" {
-    var g = try parse(t.allocator, "flowchart TD\nsubgraph S [Title]\n  A --> B\nend\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 1), g.clusters.len);
-    try t.expectEqualStrings("S", g.clusters[0].raw_id);
-    try t.expectEqualStrings("Title", g.clusters[0].label);
-    try t.expectEqual(@as(usize, 2), g.clusters[0].members.len);
-    try t.expectEqual(@as(?ClusterId, 0), g.nodes[0].cluster);
+    const g = try line("subgraph S [Title]\n  A --> B\nend");
+    try expectRows("S Title [0,1]", g.clusters, "raw_id label members");
+    try expectRows("0; 0", g.nodes, "cluster");
 }
 
 test "edge labels: pipe, inline, dotted and thick inline, quoted, empty pipe; bare links carry none" {
-    const Case = struct { line: []const u8, kind: EdgeKind, label: ?[]const u8 };
-    for ([_]Case{
-        .{ .line = "A -->|yes| B", .kind = .solid, .label = "yes" },
-        .{ .line = "A -- Yes --> B", .kind = .solid, .label = "Yes" },
-        .{ .line = "A -. retry .-> B", .kind = .dotted, .label = "retry" },
-        .{ .line = "A == go ==> B", .kind = .thick, .label = "go" },
-        .{ .line = "A -->|\"pass: in range\"| B", .kind = .solid, .label = "pass: in range" },
-        .{ .line = "A -->|| B", .kind = .solid, .label = "" },
-        .{ .line = "A --- B", .kind = .solid, .label = null },
-        .{ .line = "A -.-> B", .kind = .dotted, .label = null },
-        .{ .line = "A ==> B", .kind = .thick, .label = null },
+    for ([_][2][]const u8{
+        .{ "A -->|yes| B", "solid yes" },
+        .{ "A -- Yes --> B", "solid Yes" },
+        .{ "A -. retry .-> B", "dotted retry" },
+        .{ "A == go ==> B", "thick go" },
+        .{ "A -->|\"pass: in range\"| B", "solid pass: in range" },
+        .{ "A -->|| B", "solid " },
+        .{ "A --- B", "solid -" },
+        .{ "A -.-> B", "dotted -" },
+        .{ "A ==> B", "thick -" },
     }) |c| {
-        const src = try std.mem.concat(t.allocator, u8, &.{ "flowchart TD\n", c.line, "\n" });
-        defer t.allocator.free(src);
-        var g = try parse(t.allocator, src);
-        defer g.deinit(t.allocator);
-        try t.expectEqual(@as(usize, 2), g.nodes.len);
-        try t.expectEqual(@as(usize, 1), g.edges.len);
-        try t.expectEqual(c.kind, g.edges[0].kind);
-        if (c.label) |l| try t.expectEqualStrings(l, g.edges[0].label.?) else try t.expectEqual(@as(?[]const u8, null), g.edges[0].label);
+        const g = try line(c[0]);
+        try t.expectEqual(2, g.nodes.len);
+        try expectRows(c[1], g.edges, "kind label");
     }
 }
 
 test "edge variants" {
-    var g = try parse(t.allocator, "flowchart TD\nA --> B\nB --- C\nC -.-> D\nD ==> E\nE ~~~ F\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 5), g.edges.len);
-    try t.expectEqual(EdgeKind.solid, g.edges[0].kind);
-    try t.expectEqual(EdgeKind.dotted, g.edges[2].kind);
-    try t.expectEqual(EdgeKind.thick, g.edges[3].kind);
-    try t.expectEqual(EdgeKind.invisible, g.edges[4].kind);
+    try expectRows("solid; solid; dotted; thick; invisible", (try line("A --> B\nB --- C\nC -.-> D\nD ==> E\nE ~~~ F")).edges, "kind");
 }
 
 test "double-ended circle/cross edge builds one edge, no phantom node" {
-    var gc = try parse(t.allocator, "flowchart TD\nA o--o B\n");
-    defer gc.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 2), gc.nodes.len);
-    try t.expectEqual(@as(usize, 1), gc.edges.len);
-    try t.expectEqual(EdgeKind.solid, gc.edges[0].kind);
-    try t.expectEqual(ArrowEnd.circle, gc.edges[0].arrow_from);
-    try t.expectEqual(ArrowEnd.circle, gc.edges[0].arrow_to);
-
-    var gx = try parse(t.allocator, "flowchart TD\nA x--x B\n");
-    defer gx.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 2), gx.nodes.len);
-    try t.expectEqual(@as(usize, 1), gx.edges.len);
-    try t.expectEqual(ArrowEnd.cross, gx.edges[0].arrow_from);
-    try t.expectEqual(ArrowEnd.cross, gx.edges[0].arrow_to);
-}
-
-test "a style definition names no node and a class line declares the nodes it lists" {
-    var g = try parse(t.allocator, "flowchart TD\nclassDef red fill:#f00,stroke:#000\nA --> B\nclass A,C red\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 3), g.nodes.len);
-    try t.expectEqual(@as(?NodeId, null), findNode(g, "red"));
-    try t.expect(findNode(g, "C") != null);
-    try t.expectEqual(@as(usize, 1), g.edges.len);
-    try t.expectEqual(@as(u32, 0), g.skipped_lines);
-    try t.expectEqual(rgb(0, 0, 0), outline(g, "A"));
-    try t.expectEqual(@as(?Rgb, null), outline(g, "B"));
-    try t.expectEqual(rgb(0, 0, 0), outline(g, "C"));
-}
-
-test "a class line without a class name declares nothing" {
-    var g = try parse(t.allocator, "flowchart TD\nclass A,B\nclass C\nA --> D\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 2), g.nodes.len);
-    try t.expectEqual(@as(?NodeId, null), findNode(g, "C"));
-    try t.expectEqual(@as(u32, 0), g.skipped_lines);
-}
-
-test "a style definition reads to the semicolon and no further" {
-    var g = try parse(t.allocator, "flowchart TD\nclassDef red stroke:#f00; A:::red --> B\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 2), g.nodes.len);
-    try t.expectEqual(@as(usize, 1), g.edges.len);
-    try t.expectEqual(rgb(0xff, 0, 0), outline(g, "A"));
-}
-
-test "a class suffix attaches the class and leaves the node's shape and label" {
-    var g = try parse(t.allocator, "flowchart TD\nA:::warn --> B[Bee]:::ok\nclassDef ok stroke:#0f0\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 2), g.nodes.len);
-    try t.expectEqual(@as(usize, 1), g.edges.len);
-    try t.expectEqualStrings("Bee", g.nodes[1].label);
-    try t.expectEqual(@as(u32, 0), g.skipped_lines);
-    try t.expectEqual(@as(?Rgb, null), outline(g, "A"));
-    try t.expectEqual(rgb(0, 0xff, 0), outline(g, "B"));
-}
-
-test "multi-word and quoted label" {
-    var g = try parse(t.allocator, "flowchart TD\nA[Hello world] --> B[\"q t\"]\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqualStrings("Hello world", g.nodes[0].label);
-    try t.expectEqualStrings("q t", g.nodes[1].label);
-}
-
-test "quoted label with brackets and operators is opaque" {
-    var g = try parse(t.allocator, "flowchart TD\nT[\"Apply Scale[0..100] & Round()\"]\nC{\"if v > 0.5 && v < 9.5\"}\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 2), g.nodes.len);
-    try t.expectEqualStrings("Apply Scale[0..100] & Round()", g.nodes[0].label);
-    try t.expectEqual(NodeShape.rect, g.nodes[0].shape);
-    try t.expectEqualStrings("if v > 0.5 && v < 9.5", g.nodes[1].label);
-    try t.expectEqual(NodeShape.rhombus, g.nodes[1].shape);
-}
-
-test "cluster endpoints desugar to representative members" {
-    var g = try parse(t.allocator,
-        \\flowchart TD
-        \\subgraph Source
-        \\  A --> B
-        \\end
-        \\subgraph Target
-        \\  C --> D
-        \\end
-        \\Source --> Target
-        \\
-    );
-    defer g.deinit(t.allocator);
-
-    try t.expectEqual(@as(usize, 4), g.nodes.len);
-    try t.expectEqual(@as(?NodeId, null), findNode(g, "Source"));
-    try t.expectEqual(@as(?NodeId, null), findNode(g, "Target"));
-    try t.expectEqual(@as(usize, 3), g.edges.len);
-    try t.expectEqual(findNode(g, "B").?, g.edges[2].from);
-    try t.expectEqual(findNode(g, "C").?, g.edges[2].to);
-}
-
-test "ampersand both sides: cross-product with shapes and edge label" {
-    var g = try parse(t.allocator, "flowchart TD\nA[Start] & B((Hub)) -->|go| C & D{End?}\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 4), g.nodes.len);
-    try t.expectEqual(@as(usize, 4), g.edges.len);
-    for (g.edges) |e| try t.expectEqualStrings("go", e.label.?);
-    try t.expectEqualStrings("Start", g.nodes[findNode(g, "A").?].label);
-    try t.expectEqual(NodeShape.circle, g.nodes[findNode(g, "B").?].shape);
-    try t.expectEqual(NodeShape.rhombus, g.nodes[findNode(g, "D").?].shape);
-}
-
-test "ampersand chaining: targets become next hop's sources" {
-    var g = try parse(t.allocator, "flowchart TD\nA --> B & C --> D\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 4), g.nodes.len);
-    try t.expectEqual(@as(usize, 4), g.edges.len);
-    try t.expectEqual(findNode(g, "D").?, g.edges[2].to);
-    try t.expectEqual(findNode(g, "B").?, g.edges[2].from);
-    try t.expectEqual(findNode(g, "C").?, g.edges[3].from);
-}
-
-test "skippable directives are consumed without effect" {
-    var g = try parse(t.allocator,
-        \\flowchart TD
-        \\A --> B
-        \\click A "https://example.com/x" "Open docs"
-        \\style A fill:#eef
-        \\linkStyle 0 stroke:#888,stroke-width:2px
-        \\call callbackFn()
-        \\B --> C
-        \\
-    );
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 3), g.nodes.len);
-    try t.expectEqual(@as(usize, 2), g.edges.len);
-    try t.expectEqual(@as(u32, 0), g.skipped_lines);
-    try t.expectEqual(@as(?Rgb, null), outline(g, "A"));
-    try t.expectEqual(@as(usize, 2), g.edge_colours.len);
-    try t.expectEqual(rgb(0x88, 0x88, 0x88), g.edge_colours[0]);
-    try t.expectEqual(@as(?Rgb, null), g.edge_colours[1]);
-}
-
-test "style beats a class, and the last attached class with a stroke wins" {
-    var g = try parse(t.allocator,
-        \\flowchart TD
-        \\A --> B --> C
-        \\class A,B one
-        \\class B,C two
-        \\class C plain
-        \\style A stroke:#00f
-        \\classDef one stroke:#100
-        \\classDef two stroke:#200
-        \\classDef plain fill:#fff
-        \\
-    );
-    defer g.deinit(t.allocator);
-    try t.expectEqual(rgb(0, 0, 0xff), outline(g, "A"));
-    try t.expectEqual(rgb(0x22, 0, 0), outline(g, "B"));
-    try t.expectEqual(rgb(0x22, 0, 0), outline(g, "C"));
-}
-
-test "classDef default lies under every node's classes" {
-    var g = try parse(t.allocator, "flowchart TD\nA --> B:::x --> C:::y\nclassDef default stroke:#111\nclassDef x fill:#fff\nclassDef y stroke:#222\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(rgb(0x11, 0x11, 0x11), outline(g, "A"));
-    try t.expectEqual(rgb(0x11, 0x11, 0x11), outline(g, "B"));
-    try t.expectEqual(rgb(0x22, 0x22, 0x22), outline(g, "C"));
-}
-
-test "classDef node lies over classDef default and under a node's classes" {
-    var g = try parse(t.allocator, "flowchart TD\nA --> B:::y\nclassDef node stroke:#333\nclassDef default stroke:#111\nclassDef y stroke:#222\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(rgb(0x33, 0x33, 0x33), outline(g, "A"));
-    try t.expectEqual(rgb(0x22, 0x22, 0x22), outline(g, "B"));
-}
-
-test "a skipped line attaches no class" {
-    var g = try parse(t.allocator, "flowchart TD\nA --> B\nB:::red C:::red\nclassDef red stroke:#f00\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(u32, 1), g.skipped_lines);
-    try t.expectEqual(@as(?Rgb, null), outline(g, "B"));
-}
-
-test "one classDef line defines every class it lists" {
-    var g = try parse(t.allocator, "flowchart TD\nA:::a --> B:::b\nclassDef a,b stroke:#123\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(rgb(0x11, 0x22, 0x33), outline(g, "A"));
-    try t.expectEqual(rgb(0x11, 0x22, 0x33), outline(g, "B"));
-}
-
-test "style names no node of its own" {
-    var g = try parse(t.allocator, "flowchart TD\nA --> B\nstyle Z stroke:#123\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 2), g.nodes.len);
-}
-
-test "linkStyle colours edges by declaration order, over the default" {
-    var g = try parse(t.allocator,
-        \\flowchart TD
-        \\linkStyle 0,2 stroke:#f00
-        \\A --> B --> C
-        \\C --> D
-        \\linkStyle default stroke:#0f0
-        \\linkStyle 9 stroke:#00f
-        \\linkStyle 1 stroke-width:4px
-        \\
-    );
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 3), g.edge_colours.len);
-    try t.expectEqual(rgb(0xff, 0, 0), g.edge_colours[0]);
-    try t.expectEqual(rgb(0, 0xff, 0), g.edge_colours[1]);
-    try t.expectEqual(rgb(0xff, 0, 0), g.edge_colours[2]);
-}
-
-test "an ampersand group numbers its edges source-major" {
-    var g = try parse(t.allocator, "flowchart TD\nA & B --> C & D\nlinkStyle 1 stroke:#abc\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(findNode(g, "A").?, g.edges[1].from);
-    try t.expectEqual(findNode(g, "D").?, g.edges[1].to);
-    try t.expectEqual(rgb(0xaa, 0xbb, 0xcc), g.edge_colours[1]);
-    try t.expectEqual(@as(?Rgb, null), g.edge_colours[0]);
-}
-
-test "a graph with no linkStyle carries no edge colours" {
-    var g = try parse(t.allocator, "flowchart TD\nA --> B\nclassDef x stroke:#fff\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 0), g.edge_colours.len);
-}
-
-test "line recovery: bad non-edge line is dropped, rest renders" {
-    var g = try parse(t.allocator, "flowchart TD\nA --> B\nC[x] D\nE --> F\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 4), g.nodes.len);
-    try t.expectEqual(@as(usize, 2), g.edges.len);
-    try t.expectEqual(@as(?NodeId, null), findNode(g, "C"));
-    try t.expectEqual(@as(u32, 1), g.skipped_lines);
-}
-
-test "empty clusters are pruned: a node keeps its first cluster, a parent survives through a kept child, no reference dangles" {
-    var g = try parse(t.allocator,
-        \\flowchart TD
-        \\subgraph First
-        \\  L --- M
-        \\end
-        \\subgraph Second
-        \\  L --- M
-        \\end
-        \\subgraph Third
-        \\end
-        \\subgraph Outer
-        \\  subgraph Hollow
-        \\  end
-        \\  subgraph Inner
-        \\    A --> B
-        \\  end
-        \\end
-        \\
-    );
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 3), g.clusters.len);
-    try t.expectEqual(@as(usize, 3), g.edges.len);
-    const first_id = g.nodes[findNode(g, "L").?].cluster.?;
-    try t.expectEqualStrings("First", g.clusters[first_id].raw_id);
-    try t.expectEqual(@as(usize, 2), g.clusters[first_id].members.len);
-
-    const outer_id: ClusterId = for (g.clusters, 0..) |c, i| {
-        if (std.mem.eql(u8, c.raw_id, "Outer")) break @intCast(i);
-    } else return error.TestExpectedEqual;
-    const inner_id = g.nodes[findNode(g, "A").?].cluster.?;
-    try t.expectEqualStrings("Inner", g.clusters[inner_id].raw_id);
-    try t.expectEqual(@as(usize, 0), g.clusters[outer_id].members.len);
-    try t.expectEqualSlices(ClusterId, &.{inner_id}, g.clusters[outer_id].sub_clusters);
-    try t.expectEqual(@as(?ClusterId, outer_id), g.clusters[inner_id].parent);
-
-    for (g.nodes, 0..) |node, nid| {
-        const c = node.cluster orelse continue;
-        var found = false;
-        for (g.clusters[c].members) |m| {
-            if (m == @as(NodeId, @intCast(nid))) {
-                found = true;
-                break;
-            }
-        }
-        try t.expect(found);
+    for ([_][2][]const u8{ .{ "A o--o B", "solid circle circle" }, .{ "A x--x B", "solid cross cross" } }) |c| {
+        const g = try line(c[0]);
+        try t.expectEqual(2, g.nodes.len);
+        try expectRows(c[1], g.edges, "kind arrow_from arrow_to");
     }
 }
 
-test "cluster id node declarations still create ordinary nodes" {
-    var g = try parse(t.allocator,
-        \\flowchart TD
-        \\subgraph S
-        \\  A
-        \\end
-        \\S[Standalone]
-        \\
-    );
-    defer g.deinit(t.allocator);
+test "a style definition names no node and a class line declares the nodes it lists" {
+    const g = try line("classDef red fill:#f00,stroke:#000\nA --> B\nclass A,C red");
+    try expectRows("A #000000; B -; C #000000", g.nodes, "raw_id outline");
+    try t.expectEqual(1, g.edges.len);
+    try t.expectEqual(0, g.skipped_lines);
+}
 
-    const sid = findNode(g, "S") orelse return error.TestExpectedEqual;
-    try t.expectEqual(@as(usize, 2), g.nodes.len);
-    try t.expectEqualStrings("Standalone", g.nodes[sid].label);
-    try t.expectEqual(@as(?ClusterId, null), g.nodes[sid].cluster);
+test "a class line without a class name declares nothing" {
+    const g = try line("class A,B\nclass C\nA --> D");
+    try expectRows("A; D", g.nodes, "raw_id");
+    try t.expectEqual(0, g.skipped_lines);
+}
+
+test "a style definition reads to the semicolon and no further" {
+    const g = try line("classDef red stroke:#f00; A:::red --> B");
+    try expectRows("A #ff0000; B -", g.nodes, "raw_id outline");
+    try t.expectEqual(1, g.edges.len);
+}
+
+test "a class suffix attaches the class and leaves the node's shape and label" {
+    const g = try line("A:::warn --> B[Bee]:::ok\nclassDef ok stroke:#0f0");
+    try expectRows("A A -; B Bee #00ff00", g.nodes, "raw_id label outline");
+    try t.expectEqual(1, g.edges.len);
+    try t.expectEqual(0, g.skipped_lines);
+}
+
+test "multi-word and quoted label; a quoted label with brackets and operators is opaque" {
+    try expectRows("Hello world; q t", (try line("A[Hello world] --> B[\"q t\"]")).nodes, "label");
+    const g = try line("T[\"Apply Scale[0..100] & Round()\"]\nC{\"if v > 0.5 && v < 9.5\"}");
+    try expectRows("Apply Scale[0..100] & Round() rect; if v > 0.5 && v < 9.5 rhombus", g.nodes, "label shape");
+}
+
+test "cluster endpoints desugar to representative members" {
+    const g = try line("subgraph Source\n  A --> B\nend\nsubgraph Target\n  C --> D\nend\nSource --> Target");
+    try expectRows("A; B; C; D", g.nodes, "raw_id");
+    try expectRows("0 1; 2 3; 1 2", g.edges, "from to");
+}
+
+test "ampersand both sides: cross-product with shapes and edge label, numbered source-major" {
+    const g = try line("A[Start] & B((Hub)) -->|go| C & D{End?}\nlinkStyle 1 stroke:#abc");
+    try expectRows("A Start rect; B Hub circle; C C rect; D End? rhombus", g.nodes, "raw_id label shape");
+    try expectRows("0 2 go; 0 3 go; 1 2 go; 1 3 go", g.edges, "from to label");
+    try rows.expectText("[-,#aabbcc,-,-]", g.edge_colours);
+}
+
+test "ampersand chaining: targets become next hop's sources" {
+    try expectRows("0 1; 0 2; 1 3; 2 3", (try line("A --> B & C --> D")).edges, "from to");
+}
+
+test "skippable directives are consumed without effect" {
+    const g = try line("A --> B\nclick A \"https://example.com/x\" \"Open docs\"\nstyle A fill:#eef\nlinkStyle 0 stroke:#888,stroke-width:2px\ncall callbackFn()\nB --> C");
+    try expectRows("A -; B -; C -", g.nodes, "raw_id outline");
+    try rows.expectText("[#888888,-]", g.edge_colours);
+    try t.expectEqual(0, g.skipped_lines);
+}
+
+test "style beats a class, and the last attached class with a stroke wins" {
+    const g = try line("A --> B --> C\nclass A,B one\nclass B,C two\nclass C plain\nstyle A stroke:#00f\nclassDef one stroke:#100\nclassDef two stroke:#200\nclassDef plain fill:#fff");
+    try expectRows("#0000ff; #220000; #220000", g.nodes, "outline");
+}
+
+test "classDef default lies under every node's classes, and classDef node over it" {
+    const under = try line("A --> B:::x --> C:::y\nclassDef default stroke:#111\nclassDef x fill:#fff\nclassDef y stroke:#222");
+    try expectRows("#111111; #111111; #222222", under.nodes, "outline");
+    const over = try line("A --> B:::y\nclassDef node stroke:#333\nclassDef default stroke:#111\nclassDef y stroke:#222");
+    try expectRows("#333333; #222222", over.nodes, "outline");
+}
+
+test "a skipped line attaches no class" {
+    const g = try line("A --> B\nB:::red C:::red\nclassDef red stroke:#f00");
+    try t.expectEqual(1, g.skipped_lines);
+    try expectRows("-; -", g.nodes, "outline");
+}
+
+test "one classDef line defines every class it lists; a redefinition with no stroke keeps the earlier one" {
+    try expectRows("#112233; #112233", (try line("A:::a --> B:::b\nclassDef a,b stroke:#123")).nodes, "outline");
+    const g = try line("classDef red stroke:#f00\nclassDef red fill:#0f0\nclassDef blue stroke:#00f\nclassDef blue stroke:#0f0\nA:::red --> B:::blue");
+    try expectRows("#ff0000; #00ff00", g.nodes, "outline");
+}
+
+test "style names no node of its own" {
+    try expectRows("A; B", (try line("A --> B\nstyle Z stroke:#123")).nodes, "raw_id");
+}
+
+test "linkStyle colours edges by declaration order, over the default, and reads past an interpolate curve" {
+    const g = try line("linkStyle 0,2 stroke:#f00\nA --> B --> C\nC --> D\nlinkStyle default stroke:#0f0\nlinkStyle 9 stroke:#00f\nlinkStyle 1 stroke-width:4px");
+    try rows.expectText("[#ff0000,#00ff00,#ff0000]", g.edge_colours);
+    try rows.expectText("[#ff0000,-]", (try line("A --> B --> C\nlinkStyle 0 interpolate basis stroke:#f00\nlinkStyle default interpolate linear")).edge_colours);
+    try t.expectEqual(0, (try line("A --> B\nclassDef x stroke:#fff")).edge_colours.len);
+}
+
+test "line recovery: bad non-edge line is dropped, rest renders" {
+    const g = try line("A --> B\nC[x] D\nE --> F");
+    try expectRows("A; B; E; F", g.nodes, "raw_id");
+    try expectRows("0 1; 2 3", g.edges, "from to");
+    try t.expectEqual(1, g.skipped_lines);
+}
+
+test "empty clusters are pruned: a node keeps its first cluster, a parent survives through a kept child, no reference dangles" {
+    const g = try line("subgraph First\n  L --- M\nend\nsubgraph Second\n  L --- M\nend\nsubgraph Third\nend\nsubgraph Outer\n  subgraph Hollow\n  end\n  subgraph Inner\n    A --> B\n  end\nend");
+    try expectRows("First - [0,1] []; Outer - [] [2]; Inner 1 [2,3] []", g.clusters, "raw_id parent members sub_clusters");
+    try expectRows("L 0; M 0; A 2; B 2", g.nodes, "raw_id cluster");
+    try t.expectEqual(3, g.edges.len);
+}
+
+test "cluster id node declarations still create ordinary nodes" {
+    try expectRows("A A 0; S Standalone -", (try line("subgraph S\n  A\nend\nS[Standalone]")).nodes, "raw_id label cluster");
 }
 
 test "a subgraph endpoint is read against the edges of its own line" {
-    var g = try parse(t.allocator,
-        \\graph TD
-        \\subgraph S
-        \\a
-        \\b
-        \\end
-        \\b --> a --> S
-        \\
-    );
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 2), g.edges.len);
-    try t.expectEqual(findNode(g, "a").?, g.edges[1].from);
-    try t.expectEqual(findNode(g, "b").?, g.edges[1].to);
+    try expectRows("1 0; 0 1", (try line("subgraph S\na\nb\nend\nb --> a --> S")).edges, "from to");
 }
 
-test "a skipped line leaves no link behind for a later subgraph endpoint" {
-    var g = try parse(t.allocator,
-        \\graph TD
-        \\subgraph S
-        \\a
-        \\b
-        \\b[x;style] --> a c
-        \\end
-        \\z --> S
-        \\
-    );
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(u32, 1), g.skipped_lines);
-    try t.expectEqual(@as(usize, 1), g.edges.len);
-    try t.expectEqual(findNode(g, "a").?, g.edges[0].to);
+test "a skipped line leaves no link behind for a later subgraph endpoint, and drops the nodes and edges it added" {
+    const g = try line("subgraph S\na\nb\nb[x;style] --> a c\ne\nend\nz --> S");
+    try t.expectEqual(1, g.skipped_lines);
+    try expectRows("a 0; b 0; e 0; z -", g.nodes, "raw_id cluster");
+    try expectRows("3 0", g.edges, "from to");
+    try expectRows("[0,1,2]", g.clusters, "members");
 }
 
-test "a subgraph endpoint stands for a member of a subgraph nested in it" {
-    var g = try parse(t.allocator,
-        \\graph TD
-        \\subgraph Outer
-        \\subgraph Inner
-        \\x
-        \\end
-        \\end
-        \\Outer --> y
-        \\
-    );
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 1), g.edges.len);
-    try t.expectEqual(findNode(g, "x").?, g.edges[0].from);
+test "a node that existed before a skipped line keeps the shape the line gave it" {
+    const g = try line("a\na((kept)) b");
+    try t.expectEqual(1, g.skipped_lines);
+    try expectRows("a kept circle", g.nodes, "raw_id label shape");
+}
+
+test "a subgraph endpoint stands for a member of a subgraph nested in it; a repeated id is the latest subgraph" {
+    try expectRows("0 1", (try line("subgraph Outer\nsubgraph Inner\nx\nend\nend\nOuter --> y")).edges, "from to");
+    try expectRows("1 2", (try line("subgraph S\na\nend\nsubgraph S\nb\nend\nS --> x")).edges, "from to");
+}
+
+test "a source stands for the last member with no edge to another member, a target for the first" {
+    try expectRows("0 1; 1 2; 3 0", (try line("subgraph S\na --> b\nend\nS --> x\ny --> S")).edges, "from to");
+    try expectRows("2 3; 4 0", (try line("subgraph S\na\nb\nc\nend\nS --> x\ny --> S")).edges, "from to");
+}
+
+test "an edge that leaves the subgraph does not count as an edge to a member" {
+    try expectRows("1 0; 0 2; 2 1; 0 3; 4 1", (try line("subgraph S\na\nb\nend\nb --> a\na --> x\nx --> b\nS --> p\nq --> S")).edges, "from to");
+}
+
+test "an edge between members of a nested subgraph counts in every enclosing subgraph" {
+    const g = try line("subgraph outer\nsubgraph left\na\nb\nend\nsubgraph right\nc\nend\nend\na --> b\nb --> c\nouter --> p\nleft --> q\nr --> outer\ns --> right");
+    try expectRows("0 1; 1 2; 2 3; 1 4; 5 0; 6 2", g.edges, "from to");
+}
+
+test "a subgraph still open counts the members of the subgraphs opened inside it" {
+    const g = try line("subgraph outer\nsubgraph inner\na\nend\nouter --> p\nsubgraph next\nb\nouter --> q\ninner --> r\nend\nend");
+    try expectRows("0 1; 2 3; 0 4", g.edges, "from to");
 }
 
 test "a subgraph with no node yet is not an endpoint" {
-    try t.expectError(error.InvalidNode, parse(t.allocator, "graph TD\nsubgraph S\nend\nS --> a\n"));
-    var g = try parse(t.allocator, "graph TD\nsubgraph S\nend\nS & a\nb --> c\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(u32, 1), g.skipped_lines);
-    try t.expectEqual(@as(usize, 1), g.edges.len);
+    try t.expectError(error.InvalidNode, line("subgraph S\nend\nS --> a"));
+    const g = try line("subgraph S\nend\nS & a\nb --> c");
+    try t.expectEqual(1, g.skipped_lines);
+    try t.expectEqual(1, g.edges.len);
 }
 
 test "parse errors: a bad edge line, a failing line with a link operator, an unterminated subgraph, a bad direction" {
-    const Case = struct { src: []const u8, err: anyerror };
-    for ([_]Case{
-        .{ .src = "flowchart TD\nX --> Y\nA --> --> B\n", .err = error.InvalidNode },
-        .{ .src = "graph TD\nA --> B C\n", .err = error.UnexpectedToken },
-        .{ .src = "graph TD\nsubgraph S\nA --> B\n", .err = error.UnterminatedSubgraph },
-        .{ .src = "graph XY\nA --> B\n", .err = error.InvalidDirection },
-    }) |c| try t.expectError(c.err, parse(t.allocator, c.src));
+    for ([_]struct { []const u8, anyerror }{
+        .{ "flowchart TD\nX --> Y\nA --> --> B\n", error.InvalidNode },
+        .{ "graph TD\nA --> B C\n", error.UnexpectedToken },
+        .{ "graph TD\nsubgraph S\nA --> B\n", error.UnterminatedSubgraph },
+        .{ "graph XY\nA --> B\n", error.InvalidDirection },
+    }) |c| try t.expectError(c[1], parse(c[0]));
 }
 
 test "a stray end outside any subgraph is ignored" {
-    var g = try parse(t.allocator, "graph TD\nend\nA --> B\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 1), g.edges.len);
+    try t.expectEqual(1, (try line("end\nA --> B")).edges.len);
 }
 
 test "a direction line sets the direction of the open subgraph only" {
-    var g = try parse(t.allocator, "graph TD\ndirection LR\nsubgraph S\ndirection BT\nA --> B\nend\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(Direction.TD, g.direction);
-    try t.expectEqual(@as(?Direction, .BT), g.clusters[0].direction);
+    const g = try line("direction LR\nsubgraph S\ndirection BT\nA --> B\nend");
+    try t.expectEqual(.TD, g.direction);
+    try expectRows("BT", g.clusters, "direction");
 }
 
 test "line breaks in labels become label line breaks" {
-    var g = try parse(t.allocator, "graph TD\nA[one<br>two] -->|x<br/>y| B\nsubgraph S [top\\nbottom]\nC\nend\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqualStrings("one\ntwo", g.nodes[0].label);
-    try t.expectEqualStrings("x\ny", g.edges[0].label.?);
-    try t.expectEqualStrings("top\nbottom", g.clusters[0].label);
+    const g = try line("A[one<br>two] -->|x<br/>y| B\nsubgraph S [top\\nbottom]\nC\nend");
+    try expectRows("one↵two; B; C", g.nodes, "label");
+    try expectRows("x↵y", g.edges, "label");
+    try expectRows("top↵bottom", g.clusters, "label");
 }
 
 test "nesting depth is bounded only by memory" {
-    var arena = std.heap.ArenaAllocator.init(t.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
     const depth = 100_000;
     var src: std.ArrayList(u8) = .empty;
-    try src.appendSlice(a, "graph TD\n");
-    for (0..depth) |_| try src.appendSlice(a, "subgraph s\n");
-    try src.appendSlice(a, "a --> b\n");
-    for (0..depth) |_| try src.appendSlice(a, "end\n");
-    var g = try parse(t.allocator, src.items);
+    try src.appendSlice(kit.arena(), "graph TD\n");
+    for (0..depth) |_| try src.appendSlice(kit.arena(), "subgraph s\n");
+    try src.appendSlice(kit.arena(), "a --> b\n");
+    for (0..depth) |_| try src.appendSlice(kit.arena(), "end\n");
+    var g = try parser.parse(t.allocator, src.items);
     defer g.deinit(t.allocator);
-    try t.expectEqual(@as(usize, depth), g.clusters.len);
-    try t.expectEqual(@as(?ClusterId, depth - 1), g.nodes[1].cluster);
-}
-
-test "a repeated subgraph id is the endpoint of the latest subgraph" {
-    var g = try parse(t.allocator, "graph TD\nsubgraph S\na\nend\nsubgraph S\nb\nend\nS --> x\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(@as(usize, 1), g.edges.len);
-    try t.expectEqual(findNode(g, "b").?, g.edges[0].from);
-}
-
-test "a classDef redefinition adds to the class: a later line with no stroke keeps the earlier one" {
-    var g = try parse(t.allocator, "flowchart LR\nclassDef red stroke:#f00\nclassDef red fill:#0f0\nclassDef blue stroke:#00f\nclassDef blue stroke:#0f0\nA:::red --> B:::blue\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(rgb(0xff, 0, 0), outline(g, "A"));
-    try t.expectEqual(rgb(0, 0xff, 0), outline(g, "B"));
-}
-
-test "linkStyle reads the stroke past an interpolate curve" {
-    var g = try parse(t.allocator, "flowchart LR\nA --> B --> C\nlinkStyle 0 interpolate basis stroke:#f00\nlinkStyle default interpolate linear\n");
-    defer g.deinit(t.allocator);
-    try t.expectEqual(rgb(0xff, 0, 0), g.edge_colours[0]);
-    try t.expectEqual(@as(?Rgb, null), g.edge_colours[1]);
+    try t.expectEqual(depth, g.clusters.len);
+    try t.expectEqual(depth - 1, g.nodes[1].cluster);
 }
 
 test "each node keeps the place where the source first names it, though a later line names it again" {
-    var g = try parse(t.allocator,
-        \\graph TD
-        \\  subgraph S
-        \\    b
-        \\  end
-        \\  a --> b
-        \\  c --> a
-    );
-    defer g.deinit(t.allocator);
-    const want = [_]struct { []const u8, u32 }{ .{ "b", 0 }, .{ "a", 1 }, .{ "c", 2 } };
-    for (want) |w| try t.expectEqual(w[1], g.nodes[findNode(g, w[0]).?].named);
+    try expectRows("b 0; a 1; c 2", (try line("  subgraph S\n    b\n  end\n  a --> b\n  c --> a")).nodes, "raw_id named");
 }
