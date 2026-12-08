@@ -9,7 +9,6 @@ pub const Verdict = enum { faithful, lying, undecodable };
 pub const Endpoint = struct { label: []const u8, frame: bool = false };
 pub const Relation = struct { a: Endpoint, end_a: End, b: Endpoint, end_b: End, stroke: Stroke };
 pub const Declared = struct { labels: []const []const u8, edges: []const Relation };
-
 pub const Finding = struct { kind: Kind, row: usize, col: usize };
 const Kind = enum { dangling_arm, arm_into_marker, marker_off_box, ink_in_box, loose_ink, ink_cycle, unowned_ink, unknown_glyph };
 
@@ -162,8 +161,8 @@ pub fn key(arena: Allocator, text: []const u8) ![]const u8 {
 
 const Ink = struct { arms: u4, stroke: Stroke };
 const Marker = struct { end: End, dir: ?u2 };
-
 const no: u21 = std.math.maxInt(u21);
+const crossings = 6;
 const clip: u21 = '»';
 
 const inks = [_]struct { Stroke, [16]u21 }{
@@ -174,11 +173,7 @@ const inks = [_]struct { Stroke, [16]u21 }{
     .{ .dotted, .{ no, no, no, no, no, '┊', no, no, no, no, '╌', no, no, no, no, no } },
     .{ .thick, .{ no, no, no, '╚', no, '║', '╔', '╠', no, '╝', '═', '╩', '╗', '╣', '╦', '╬' } },
 };
-const arrows = [_]struct { End, [4]u21 }{
-    .{ .filled, .{ '▲', '▶', '▼', '◀' } },
-    .{ .filled, .{ no, '►', no, '◄' } },
-    .{ .open, .{ '△', '▷', '▽', '◁' } },
-};
+const arrows = [_]struct { End, [4]u21 }{ .{ .filled, .{ '▲', '▶', '▼', '◀' } }, .{ .filled, .{ no, '►', no, '◄' } }, .{ .open, .{ '△', '▷', '▽', '◁' } } };
 const blobs = [_]struct { End, u21 }{ .{ .circle, '○' }, .{ .cross, '✕' }, .{ .diamond_filled, '◆' }, .{ .diamond_hollow, '◇' } };
 
 const top_left = [_]u21{ '┌', '╭', '╱', '<', '◇', '/' };
@@ -228,8 +223,6 @@ const Reader = struct {
     terminals: std.ArrayList(Terminal) = .empty,
     links: std.AutoArrayHashMapUnmanaged([2]usize, void) = .empty,
     findings: std.ArrayList(Finding) = .empty,
-
-    const crossings = 6;
 
     fn read(arena: Allocator, text: []const u8) !Reader {
         var rows: std.ArrayList([]const Cell) = .empty;
@@ -501,27 +494,16 @@ const Reader = struct {
 
 const none = std.math.maxInt(usize);
 
-const Member = struct {
-    ends: [2]usize,
-    at: std.AutoHashMapUnmanaged(usize, usize) = .empty,
-    one_way: ?bool = null,
-    rails: std.AutoHashMapUnmanaged(usize, void) = .empty,
-};
+const Member = struct { ends: [2]usize, at: std.AutoHashMapUnmanaged(usize, usize) = .empty, one_way: ?bool = null, rails: std.AutoHashMapUnmanaged(usize, void) = .empty };
 
 const Node = struct { seen: bool = false, parent: usize = none, depth: usize = 0 };
 const Part = struct { order: []const usize, terminals: []const usize, members: std.ArrayList(Member) = .empty };
-
-fn held(p: *const Part, x: usize, y: usize) bool {
-    for (p.members.items) |m| if ((m.ends[0] == x and m.ends[1] == y) or (m.ends[0] == y and m.ends[1] == x)) return true;
-    return false;
-}
 
 fn directional(end: End) bool {
     return end != .none and end != .circle and end != .cross;
 }
 
 const Tracer = struct {
-    arena: Allocator,
     reader: *Reader,
     cells: usize,
     ends: []const Endpoint,
@@ -531,12 +513,6 @@ const Tracer = struct {
     nodes: []Node,
     rail: [2][]usize,
     relations: std.ArrayList(Relation) = .empty,
-
-    fn conduit(self: *const Tracer, u: usize, v: usize) bool {
-        if (u >= self.cells or v >= self.cells) return false;
-        for (self.rail) |r| if (r[u] != none and r[u] == r[v]) return true;
-        return false;
-    }
 
     fn owns(self: *const Tracer, m: *const Member, v: usize) bool {
         if (m.at.contains(v)) return true;
@@ -556,7 +532,7 @@ const Tracer = struct {
 
     fn walk(self: *Tracer, root: usize) ![]usize {
         var order: std.ArrayList(usize) = .empty;
-        try order.append(self.arena, root);
+        try order.append(self.reader.arena, root);
         self.nodes[root] = .{ .seen = true };
         var i: usize = 0;
         while (i < order.items.len) : (i += 1) {
@@ -564,7 +540,7 @@ const Tracer = struct {
             for (self.adjacent[v].items) |w| {
                 if (self.nodes[w].seen) continue;
                 self.nodes[w] = .{ .seen = true, .parent = v, .depth = self.nodes[v].depth + 1 };
-                try order.append(self.arena, w);
+                try order.append(self.reader.arena, w);
             }
         }
         return order.items;
@@ -577,12 +553,12 @@ const Tracer = struct {
         var b = q;
         while (a != b) {
             const deeper = if (self.nodes[a].depth >= self.nodes[b].depth) &a else &b;
-            try (if (deeper == &a) &head else &tail).append(self.arena, deeper.*);
+            try (if (deeper == &a) &head else &tail).append(self.reader.arena, deeper.*);
             deeper.* = self.nodes[deeper.*].parent;
         }
-        try head.append(self.arena, a);
+        try head.append(self.reader.arena, a);
         std.mem.reverse(usize, tail.items);
-        try head.appendSlice(self.arena, tail.items);
+        try head.appendSlice(self.reader.arena, tail.items);
         return head.items;
     }
 
@@ -604,7 +580,7 @@ const Tracer = struct {
         for ([_]bool{ true, false }) |alone| for (self.edges, self.attributed) |e, *done| {
             if (done.*) continue;
             for (parts) |*p| {
-                try p.members.append(self.arena, try self.carrier(p, e, alone, null) orelse continue);
+                try p.members.append(self.reader.arena, try self.carrier(p, e, alone, null) orelse continue);
                 done.* = true;
                 break;
             }
@@ -613,7 +589,7 @@ const Tracer = struct {
             for (p.members.items) |m| {
                 if (m.ends[0] == t or m.ends[1] == t) break;
             } else for (self.edges) |e| {
-                try p.members.append(self.arena, try self.carrier(p, e, false, t) orelse continue);
+                try p.members.append(self.reader.arena, try self.carrier(p, e, false, t) orelse continue);
                 break;
             }
         };
@@ -622,9 +598,11 @@ const Tracer = struct {
     fn carrier(self: *Tracer, p: *const Part, e: Relation, alone: bool, through: ?usize) !?Member {
         var best: ?[]usize = null;
         var best_fresh: usize = 0;
-        for (p.terminals) |x| for (p.terminals) |y| {
+        for (p.terminals) |x| pairs: for (p.terminals) |y| {
             if (x == y or !self.fits(x, e.a, e.end_a) or !self.fits(y, e.b, e.end_b)) continue;
-            if (alone and held(p, x, y)) continue;
+            if (alone) for (p.members.items) |m| {
+                if ((m.ends[0] == x and m.ends[1] == y) or (m.ends[0] == y and m.ends[1] == x)) continue :pairs;
+            };
             if (through) |t| if (x != t and y != t) continue;
             const route = try self.between(x, y);
             const drawn = self.stroke(route);
@@ -639,25 +617,28 @@ const Tracer = struct {
         const route = best orelse return null;
         var m: Member = .{ .ends = .{ route[0], route[route.len - 1] } };
         for (route, 0..) |v, pos| {
-            try m.at.put(self.arena, v, pos);
-            if (v < self.cells) for (self.rail) |r| if (r[v] != none) try m.rails.put(self.arena, r[v], {});
+            try m.at.put(self.reader.arena, v, pos);
+            if (v < self.cells) for (self.rail) |r| if (r[v] != none) try m.rails.put(self.reader.arena, r[v], {});
         }
         if (directional(e.end_a) != directional(e.end_b)) m.one_way = directional(e.end_b);
         return m;
     }
 
     fn carried(self: *const Tracer, members: []const Member, route: []const usize, sense: bool) !bool {
-        var live = try self.arena.alloc(bool, members.len);
-        var next = try self.arena.alloc(bool, members.len);
+        var live = try self.reader.arena.alloc(bool, members.len);
+        var next = try self.reader.arena.alloc(bool, members.len);
         for (members, live) |m, *l| l.* = m.at.contains(route[0]);
         for (route[0 .. route.len - 1], route[1..]) |u, v| {
             const junction = self.adjacent[u].items.len >= 3 or (u < self.cells and (self.rail[0][u] != none or self.rail[1][u] != none));
             const any_live = std.mem.indexOfScalar(bool, live, true) != null;
+            const conduit = u < self.cells and v < self.cells and for (self.rail) |r| {
+                if (r[u] != none and r[u] == r[v]) break true;
+            } else false;
             for (members, live, next) |*m, l, *n| {
                 n.* = false;
                 if (!l and !(junction and any_live and self.owns(m, u))) continue;
                 if (!self.owns(m, v)) continue;
-                if (!self.conduit(u, v)) if (m.one_way) |head_ahead| {
+                if (!conduit) if (m.one_way) |head_ahead| {
                     const pu = m.at.get(u) orelse continue;
                     const pv = m.at.get(v) orelse continue;
                     if ((pv > pu) != (head_ahead == sense)) continue;
@@ -675,7 +656,7 @@ const Tracer = struct {
         var links: usize = 0;
         for (order) |v| {
             links += self.adjacent[v].items.len;
-            if (v >= self.cells) try terminals.append(self.arena, v);
+            if (v >= self.cells) try terminals.append(self.reader.arena, v);
         }
         if (links / 2 < order.len and terminals.items.len >= 2) return .{ .order = order, .terminals = terminals.items };
         try self.note(if (links / 2 >= order.len) .ink_cycle else .loose_ink, root);
@@ -701,7 +682,7 @@ const Tracer = struct {
             };
             for (self.relations.items[first..]) |seen| {
                 if (seen.stroke == r.stroke and sameEnds(seen, r)) break;
-            } else try self.relations.append(self.arena, r);
+            } else try self.relations.append(self.reader.arena, r);
         };
     }
 };
@@ -720,7 +701,6 @@ fn trace(arena: Allocator, reader: *Reader, ends: []const Endpoint, edges: []con
         try adjacent[v].append(arena, t.cell);
     }
     var t: Tracer = .{
-        .arena = arena,
         .reader = reader,
         .cells = cells,
         .ends = ends,

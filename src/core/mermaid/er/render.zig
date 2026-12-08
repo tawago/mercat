@@ -9,7 +9,6 @@ const marks = [2][4][2][]const u8{
     .{ .{ "||", "||" }, .{ "|o", "o|" }, .{ "}|", "}|" }, .{ "}o", "}o" } },
     .{ .{ "||", "||" }, .{ "o|", "|o" }, .{ "|{", "|{" }, .{ "o{", "o{" } },
 };
-
 const Relation = struct { from: usize, to: usize, ends: [2][]const u8, label: ?[]const u8 };
 
 fn end(s: *Scanner, side: usize) ?[]const u8 {
@@ -62,7 +61,7 @@ pub fn render(allocator: Allocator, source: []const u8, max_width: u32) !Fit {
     for (relations.items) |r| {
         const start = names.values()[r.from] + width(names.keys()[r.from]);
         const stop = names.values()[r.to];
-        canvas.line(true, 2, @min(start, stop), @max(start, stop) + 1, @splat(canvas_mod.across), .edge);
+        canvas.line(true, 2, @min(start, stop), @max(start, stop) + 1, @splat('─'), .edge);
         canvas.drawText(start + 1, 2, r.ends[0], .edge_label);
         canvas.drawText(stop - 3, 2, r.ends[1], .edge_label);
         const label = r.label orelse continue;
@@ -73,9 +72,7 @@ pub fn render(allocator: Allocator, source: []const u8, max_width: u32) !Fit {
 
 test "entities are boxed in order of first mention, and each relation shows its two ends and its label" {
     const source = "erDiagram\n    CUSTOMER ||--o{ ORDER : places\n    ORDER }|..|{ LINE-ITEM : contains\n    LINE-ITEM |o--o| p\n";
-    const fit = try render(std.testing.allocator, source, 200);
-    defer std.testing.allocator.free(fit.drawn);
-    var rows = std.mem.tokenizeScalar(u8, fit.drawn, '\n');
+    var rows = std.mem.tokenizeScalar(u8, (try render(@import("../kit_test.zig").arena(), source, 200)).drawn, '\n');
     _ = rows.next();
     try std.testing.expectEqualStrings(" │ CUSTOMER │─||──o{─│  ORDER   │─}|──|{─│ LINE-ITEM │─o|──|o─│    p     │", rows.next().?);
     try std.testing.expectEqualStrings(" └──────────┘ places └──────────┘contains└───────────┘        └──────────┘", rows.next().?);

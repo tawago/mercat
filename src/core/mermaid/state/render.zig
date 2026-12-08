@@ -4,37 +4,21 @@ const prim = @import("prim");
 const Scanner = @import("../scan.zig").Scanner;
 const canvas_mod = @import("../shared/canvas.zig");
 const Fit = @import("../shared/ladder.zig").Fit;
-
 const Canvas = canvas_mod.Canvas;
-const across = canvas_mod.across;
-const upright = canvas_mod.upright;
-const down = prim.box.filled_arrow[2];
+
 const pad = 2;
 const gap = 8;
-
 const Kind = enum { start, end, regular, choice, fork, join };
-
-const State = struct {
-    id: []const u8,
-    label: ?[]const u8 = null,
-    kind: Kind = .regular,
-    parent: ?usize = null,
-    layer: ?u32 = null,
-    x: i32 = 0,
-    y: i32 = 0,
-    w: i32 = 0,
-    h: i32 = 0,
-
-    fn cx(s: State) i32 {
-        return s.x + @divTrunc(s.w, 2);
-    }
-
-    fn bottom(s: State) i32 {
-        return s.y + s.h;
-    }
-};
-
+const State = struct { id: []const u8, label: ?[]const u8 = null, kind: Kind = .regular, parent: ?usize = null, layer: ?u32 = null, x: i32 = 0, y: i32 = 0, w: i32 = 0, h: i32 = 0 };
 const Edge = struct { from: usize, to: ?usize, label: []const u8 };
+
+fn cx(s: State) i32 {
+    return s.x + @divTrunc(s.w, 2);
+}
+
+fn bottom(s: State) i32 {
+    return s.y + s.h;
+}
 
 const Diagram = struct {
     arena: Allocator,
@@ -193,9 +177,9 @@ fn layout(arena: Allocator, states: []State, edges: []const Edge) ![2]i32 {
             .end => if (e.to == i) break e.from,
             else => break null,
         } else null;
-        if (near) |n| s.x = states[n].cx() - @divTrunc(s.w, 2);
+        if (near) |n| s.x = cx(states[n]) - @divTrunc(s.w, 2);
     }
-    for (states) |s| size = .{ @max(size[0], s.x + s.w), @max(size[1], s.bottom()) };
+    for (states) |s| size = .{ @max(size[0], s.x + s.w), @max(size[1], bottom(s)) };
     return size;
 }
 
@@ -224,7 +208,7 @@ fn route(states: []const State, e: Edge) ?Route {
     const from = states[e.from];
     const to = states[e.to orelse return null];
     if (to.layer.? < from.layer.?) return .back;
-    if (from.cx() != to.cx()) return .elbow;
+    if (cx(from) != cx(to)) return .elbow;
     return if (to.layer.? > from.layer.? + 1) .skip else .straight;
 }
 
@@ -246,13 +230,13 @@ fn drawEdge(canvas: *Canvas, states: []const State, edges: []const Edge, index: 
     const nudge = s.index - @divTrunc(s.count, 2);
     const at: [2]i32 = switch (kind) {
         .back => at: {
-            const x = @max(a.cx(), b.cx()) + @divTrunc(@max(a.w, b.w), 4);
-            canvas.line(false, x, b.bottom(), a.y, .{ prim.box.open_arrow[0], upright, upright }, .edge);
-            break :at .{ x + 1, @divTrunc(b.bottom() + a.y, 2) + nudge };
+            const x = @max(cx(a), cx(b)) + @divTrunc(@max(a.w, b.w), 4);
+            canvas.line(false, x, bottom(b), a.y, .{ '△', '│', '│' }, .edge);
+            break :at .{ x + 1, @divTrunc(bottom(b) + a.y, 2) + nudge };
         },
         .straight => at: {
-            canvas.line(false, a.cx(), a.bottom(), b.y, .{ upright, upright, down }, .edge);
-            break :at .{ @max(a.cx() - len - 1, 0), @divTrunc(a.bottom() + b.y, 2) + nudge };
+            canvas.line(false, cx(a), bottom(a), b.y, .{ '│', '│', '▼' }, .edge);
+            break :at .{ @max(cx(a) - len - 1, 0), @divTrunc(bottom(a) + b.y, 2) + nudge };
         },
         .skip => at: {
             var x = a.x;
@@ -260,18 +244,18 @@ fn drawEdge(canvas: *Canvas, states: []const State, edges: []const Edge, index: 
             x -= 3;
             const exit = a.y + @divTrunc(a.h, 2);
             const enter = b.y + @divTrunc(b.h, 2);
-            canvas.line(true, exit, x, a.x, .{ '┌', across, across }, .edge);
-            canvas.line(false, x, exit + 1, enter, @splat(upright), .edge);
-            canvas.line(true, enter, x, b.x, .{ '└', across, prim.box.filled_arrow[1] }, .edge);
+            canvas.line(true, exit, x, a.x, .{ '┌', '─', '─' }, .edge);
+            canvas.line(false, x, exit + 1, enter, @splat('│'), .edge);
+            canvas.line(true, enter, x, b.x, .{ '└', '─', '▶' }, .edge);
             break :at .{ x + 1, @divTrunc(exit + enter, 2) };
         },
         .elbow => at: {
-            const bend = a.bottom() + 1;
-            const turns: [3]u21 = if (b.cx() > a.cx()) .{ '└', across, '┐' } else .{ '┌', across, '┘' };
-            canvas.setChar(a.cx(), a.bottom(), upright, .edge);
-            canvas.line(true, bend, @min(a.cx(), b.cx()), @max(a.cx(), b.cx()) + 1, turns, .edge);
-            canvas.line(false, b.cx(), bend + 1, b.y, .{ upright, upright, down }, .edge);
-            break :at .{ @divTrunc(a.cx() + b.cx(), 2) - @divTrunc(len, 2), bend };
+            const bend = bottom(a) + 1;
+            const turns: [3]u21 = if (cx(b) > cx(a)) .{ '└', '─', '┐' } else .{ '┌', '─', '┘' };
+            canvas.setChar(cx(a), bottom(a), '│', .edge);
+            canvas.line(true, bend, @min(cx(a), cx(b)), @max(cx(a), cx(b)) + 1, turns, .edge);
+            canvas.line(false, cx(b), bend + 1, b.y, .{ '│', '│', '▼' }, .edge);
+            break :at .{ @divTrunc(cx(a) + cx(b), 2) - @divTrunc(len, 2), bend };
         },
     };
     for (e.label, 0..) |byte, i| canvas.setChar(at[0] + @as(i32, @intCast(i)), at[1], byte, .edge_label);
@@ -291,8 +275,8 @@ fn drawState(canvas: *Canvas, s: State) void {
         .choice => {
             canvas.setChar(s.x, s.y + 1, '<', .node_border);
             canvas.setChar(s.x + s.w - 1, s.y + 1, '>', .node_border);
-            canvas.setChar(s.cx(), s.y, '¯', .node_border);
-            canvas.setChar(s.cx(), s.y + 2, '_', .node_border);
+            canvas.setChar(cx(s), s.y, '¯', .node_border);
+            canvas.setChar(cx(s), s.y + 2, '_', .node_border);
             var buf: [256]u8 = undefined;
             const line = oneLine(label, &buf);
             if (line.len > 0) canvas.drawText(s.x + @divFloor(s.w - @as(i32, @intCast(line.len)), 2), s.y + 1, line, .node_text);
@@ -301,34 +285,23 @@ fn drawState(canvas: *Canvas, s: State) void {
 }
 
 fn oneLine(label: []const u8, buf: *[256]u8) []const u8 {
-    var n: usize = 0;
+    var out: std.ArrayList(u8) = .initBuffer(buf);
     var i: usize = 0;
     var spaced = false;
     for (0..buf.len) |_| {
         if (i >= label.len) break;
         const br = prim.breakAt(label, i, true) orelse 0;
-        const tag = br == 5 or (br == 4 and i + 4 < label.len);
-        if (tag or label[i] == ' ') {
-            spaced = true;
-            i += if (tag) br else 1;
-            continue;
-        }
-        if (spaced and n > 0) {
-            buf[n] = ' ';
-            n += 1;
-        }
-        spaced = false;
-        buf[n] = label[i];
-        n += 1;
-        i += 1;
+        const skip: usize = if (br == 5 or (br == 4 and i + 4 < label.len)) br else @intFromBool(label[i] == ' ');
+        if (skip == 0 and spaced and out.items.len > 0) out.appendAssumeCapacity(' ');
+        if (skip == 0) out.appendAssumeCapacity(label[i]);
+        spaced = skip > 0;
+        i += @max(skip, 1);
     }
-    return buf[0..n];
+    return out.items;
 }
 
 fn count(source: []const u8, needle: []const u8) !usize {
-    const fit = try render(std.testing.allocator, source, 200);
-    defer std.testing.allocator.free(fit.drawn);
-    return std.mem.count(u8, fit.drawn, needle);
+    return std.mem.count(u8, (try render(@import("../kit_test.zig").arena(), source, 200)).drawn, needle);
 }
 
 test "a target [*] is one end per scope, a source [*] a start, and a direction line is no state" {

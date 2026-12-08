@@ -21,10 +21,14 @@ pub const Result = union(enum) {
 
 pub fn render(allocator: std.mem.Allocator, source: []const u8, options: Options) Result {
     const kind = detect.Kind.fromSource(source);
+    const pipeline: flowchart.RenderOptions = .{ .max_width = options.max_width, .subgraph_edges = options.subgraph_edges };
     const fit = switch (kind) {
-        .flowchart => return renderFlowchart(allocator, source, options),
+        .flowchart => return fromResult(flowchart.render(allocator, source, pipeline) catch return .{ .not_drawn = .{} }),
+        .class_diagram => return fromResult(class.render(allocator, source, pipeline) catch |err| {
+            std.log.warn("mermaid: class diagram not drawn: {t}", .{err});
+            return .{ .not_drawn = .{} };
+        }),
         .sequence => sequence.render(allocator, source, options.max_width),
-        .class_diagram => return renderClass(allocator, source, options),
         .er => er.render(allocator, source, options.max_width),
         .state => state.render(allocator, source, options.max_width),
         .unsupported => return .{ .not_drawn = .{} },
@@ -39,23 +43,6 @@ pub fn render(allocator: std.mem.Allocator, source: []const u8, options: Options
             break :blk .{ .not_drawn = .{} };
         },
     };
-}
-
-fn renderFlowchart(allocator: std.mem.Allocator, source: []const u8, options: Options) Result {
-    const result = flowchart.render(allocator, source, pipelineOptions(options)) catch return .{ .not_drawn = .{} };
-    return fromResult(result);
-}
-
-fn renderClass(allocator: std.mem.Allocator, source: []const u8, options: Options) Result {
-    const result = class.render(allocator, source, pipelineOptions(options)) catch |err| {
-        std.log.warn("mermaid: class diagram not drawn: {s}", .{@errorName(err)});
-        return .{ .not_drawn = .{} };
-    };
-    return fromResult(result);
-}
-
-fn pipelineOptions(options: Options) flowchart.RenderOptions {
-    return .{ .max_width = options.max_width, .subgraph_edges = options.subgraph_edges };
 }
 
 fn fromResult(result: flowchart.RenderResult) Result {

@@ -16,12 +16,8 @@ pub const Kind = enum {
 };
 
 const keywords = [_]struct { []const u8, Kind }{
-    .{ "graph", .flowchart },
-    .{ "flowchart", .flowchart },
-    .{ "sequenceDiagram", .sequence },
-    .{ "classDiagram", .class_diagram },
-    .{ "stateDiagram", .state },
-    .{ "erDiagram", .er },
+    .{ "graph", .flowchart },            .{ "flowchart", .flowchart }, .{ "sequenceDiagram", .sequence },
+    .{ "classDiagram", .class_diagram }, .{ "stateDiagram", .state },  .{ "erDiagram", .er },
 };
 
 const Head = struct { kind: Kind, indented: bool, rest: []const u8 };
@@ -29,11 +25,7 @@ const Head = struct { kind: Kind, indented: bool, rest: []const u8 };
 fn head(src: []const u8) ?Head {
     const line = firstLine(text.stripBom(src)) orelse return null;
     const body = std.mem.trimStart(u8, line, " \t");
-    for (keywords) |k| {
-        if (std.mem.startsWith(u8, body, k[0])) {
-            return .{ .kind = k[1], .indented = body.len != line.len, .rest = body[k[0].len..] };
-        }
-    }
+    for (keywords) |k| if (std.mem.startsWith(u8, body, k[0])) return .{ .kind = k[1], .indented = body.len != line.len, .rest = body[k[0].len..] };
     return null;
 }
 
@@ -60,8 +52,7 @@ fn firstLine(src: []const u8) ?[]const u8 {
     while (lines.next()) |raw| {
         const line = std.mem.trimEnd(u8, raw, " \t");
         const body = std.mem.trimStart(u8, line, " \t");
-        if (body.len == 0 or std.mem.startsWith(u8, body, "%%")) continue;
-        return line;
+        if (body.len > 0 and !std.mem.startsWith(u8, body, "%%")) return line;
     }
     return null;
 }
@@ -78,18 +69,10 @@ fn hasMermaidFence(src: []const u8) bool {
 
 test "fromSource names the kind from the first meaningful line; looksLikeBareMermaid is stricter" {
     const cases = [_]struct { []const u8, Kind }{
-        .{ "\xEF\xBB\xBF%% note\r\n\r\n  graph LR\r\nA-->B", .flowchart },
-        .{ "graphviz", .flowchart },
-        .{ "flowchart TD", .flowchart },
-        .{ "sequenceDiagram", .sequence },
-        .{ "classDiagram", .class_diagram },
-        .{ "stateDiagram", .state },
-        .{ "stateDiagram-v2\n", .state },
-        .{ "erDiagram", .er },
-        .{ "---\ntitle: x\n---\ngraph TD", .unsupported },
-        .{ "%% only\n", .unsupported },
-        .{ "pie", .unsupported },
-        .{ "gantt", .unsupported },
+        .{ "\xEF\xBB\xBF%% note\r\n\r\n  graph LR\r\nA-->B", .flowchart }, .{ "graphviz", .flowchart },         .{ "flowchart TD", .flowchart },
+        .{ "sequenceDiagram", .sequence },                                 .{ "classDiagram", .class_diagram }, .{ "stateDiagram", .state },
+        .{ "stateDiagram-v2\n", .state },                                  .{ "erDiagram", .er },               .{ "---\ntitle: x\n---\ngraph TD", .unsupported },
+        .{ "%% only\n", .unsupported },                                    .{ "pie", .unsupported },            .{ "gantt", .unsupported },
     };
     for (cases) |case| try std.testing.expectEqual(case[1], Kind.fromSource(case[0]));
     try std.testing.expect(looksLikeBareMermaid("flowchart;TD"));

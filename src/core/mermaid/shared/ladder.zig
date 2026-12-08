@@ -14,27 +14,18 @@ pub fn firstFit(rungs: anytype, painter: anytype, max_width: u32) !Fit {
     return .{ .too_wide = narrowest };
 }
 
-const TestPainter = struct {
-    calls: *u32,
-
-    fn draw(self: TestPainter, need: u32, max_width: u32) !Fit {
-        self.calls.* += 1;
-        return if (need <= max_width) .{ .drawn = "ok" } else .{ .too_wide = need };
-    }
-};
-
 test "the first rung that draws wins; when none does, the narrowest width any rung needed" {
-    const cases = [_]struct { needs: []const u32, want: Fit, calls: u32 }{
-        .{ .needs = &.{ 90, 50, 40, 30 }, .want = .{ .drawn = "ok" }, .calls = 2 },
-        .{ .needs = &.{ 90, 70, 80 }, .want = .{ .too_wide = 70 }, .calls = 3 },
-    };
-    for (cases) |case| {
-        var calls: u32 = 0;
-        const fit = try firstFit(case.needs, TestPainter{ .calls = &calls }, 60);
-        switch (case.want) {
-            .drawn => |text| try std.testing.expectEqualStrings(text, fit.drawn),
-            .too_wide => try std.testing.expectEqual(case.want, fit),
+    const Painter = struct {
+        calls: *u32,
+
+        pub fn draw(self: @This(), need: u32, max_width: u32) !Fit {
+            self.calls.* += 1;
+            return if (need <= max_width) .{ .drawn = "ok" } else .{ .too_wide = need };
         }
-        try std.testing.expectEqual(case.calls, calls);
-    }
+    };
+    var calls: u32 = 0;
+    try std.testing.expectEqualStrings("ok", (try firstFit(&[_]u32{ 90, 50, 40, 30 }, Painter{ .calls = &calls }, 60)).drawn);
+    try std.testing.expectEqual(2, calls);
+    try std.testing.expectEqual(Fit{ .too_wide = 70 }, try firstFit(&[_]u32{ 90, 70, 80 }, Painter{ .calls = &calls }, 60));
+    try std.testing.expectEqual(5, calls);
 }

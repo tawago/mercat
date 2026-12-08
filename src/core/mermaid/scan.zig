@@ -2,8 +2,6 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Direction = @import("types.zig").Direction;
 
-const blank = " \t\r";
-
 fn isIdChar(c: u8) bool {
     return std.ascii.isAlphanumeric(c) or c == '_';
 }
@@ -35,7 +33,7 @@ pub const Scanner = struct {
     }
 
     pub fn skipWhitespace(self: *Scanner) void {
-        self.pos = std.mem.indexOfNonePos(u8, self.source, self.pos, blank) orelse self.source.len;
+        self.pos = std.mem.indexOfNonePos(u8, self.source, self.pos, " \t\r") orelse self.source.len;
     }
 
     pub fn skipWhitespaceAndComments(self: *Scanner) void {
@@ -81,7 +79,7 @@ pub const Scanner = struct {
     pub fn textUntil(self: *Scanner, comptime stops: []const u8) []const u8 {
         const start = self.pos;
         self.pos = std.mem.indexOfAnyPos(u8, self.source, start, stops) orelse self.source.len;
-        return std.mem.trimEnd(u8, self.source[start..self.pos], blank);
+        return std.mem.trimEnd(u8, self.source[start..self.pos], " \t\r");
     }
 
     pub fn restOfLine(self: *Scanner) []const u8 {
@@ -95,20 +93,12 @@ pub const Scanner = struct {
     }
 };
 
-test "textUntil trims trailing blanks and leaves the stop unread" {
-    var s = Scanner.init(std.testing.allocator, "go on \t\r\nnext");
+test "text trims trailing blanks and leaves the stop unread; keywords match whole words only" {
+    var s = Scanner.init(std.testing.allocator, "go on \t\r\nlabel {endgame end");
     try std.testing.expectEqualStrings("go on", s.restOfLine());
-    try std.testing.expectEqual(@as(u8, '\n'), s.current());
-    var t = Scanner.init(std.testing.allocator, "label {body");
-    try std.testing.expectEqualStrings("label", t.textUntil("\n{"));
-    try std.testing.expectEqual(@as(u8, '{'), t.current());
-}
-
-test "keywords match whole words only" {
-    var s = Scanner.init(std.testing.allocator, "endgame end");
-    try std.testing.expect(!s.consumeKeyword("end"));
-    try std.testing.expect(s.peekKeyword("endgame"));
-    s.pos = 8;
-    try std.testing.expect(s.consumeKeyword("end"));
-    try std.testing.expect(s.isAtEnd());
+    try std.testing.expect(s.matchChar('\n'));
+    try std.testing.expectEqualStrings("label", s.textUntil("\n{"));
+    try std.testing.expect(s.matchChar('{') and !s.consumeKeyword("end") and s.consumeKeyword("endgame"));
+    s.skipWhitespace();
+    try std.testing.expect(s.consumeKeyword("end") and s.isAtEnd());
 }
