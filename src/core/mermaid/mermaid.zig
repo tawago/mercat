@@ -29,24 +29,15 @@ pub fn render(allocator: std.mem.Allocator, source: []const u8, options: Options
         .state => state.render(allocator, source, options.max_width),
         .unsupported => return .{ .not_drawn = .{} },
     } catch |err| {
-        std.log.warn("mermaid: {s} diagram not drawn: {s}", .{ kindName(kind), @errorName(err) });
+        std.log.warn("mermaid: {t} diagram not drawn: {t}", .{ kind, err });
         return .{ .not_drawn = .{} };
     };
     return switch (fit) {
         .drawn => |text| .{ .drawn = .{ .text = text } },
         .too_wide => |width| blk: {
-            std.log.warn("mermaid: {s} diagram not drawn: width {d} > budget {d}", .{ kindName(kind), width, options.max_width });
+            std.log.warn("mermaid: {t} diagram not drawn: width {d} > budget {d}", .{ kind, width, options.max_width });
             break :blk .{ .not_drawn = .{} };
         },
-    };
-}
-
-fn kindName(kind: detect.Kind) []const u8 {
-    return switch (kind) {
-        .sequence => "sequence",
-        .er => "er",
-        .state => "state",
-        .flowchart, .class_diagram, .unsupported => unreachable,
     };
 }
 

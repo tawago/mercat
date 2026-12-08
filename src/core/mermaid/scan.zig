@@ -2,19 +2,10 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Direction = @import("types.zig").Direction;
 
-pub fn isWhitespace(c: u8) bool {
-    return c == ' ' or c == '\t' or c == '\r';
-}
+const blank = " \t\r";
 
-pub fn isIdChar(c: u8) bool {
-    return (c >= 'a' and c <= 'z') or
-        (c >= 'A' and c <= 'Z') or
-        (c >= '0' and c <= '9') or
-        c == '_';
-}
-
-fn isNameChar(c: u8) bool {
-    return isIdChar(c) or c == '-';
+fn isIdChar(c: u8) bool {
+    return std.ascii.isAlphanumeric(c) or c == '_';
 }
 
 pub const Scanner = struct {
@@ -23,10 +14,7 @@ pub const Scanner = struct {
     pos: usize = 0,
 
     pub fn init(allocator: Allocator, source: []const u8) Scanner {
-        return .{
-            .allocator = allocator,
-            .source = source,
-        };
+        return .{ .allocator = allocator, .source = source };
     }
 
     pub fn parseDirection(self: *Scanner) Direction {
@@ -35,13 +23,7 @@ pub const Scanner = struct {
     }
 
     pub fn current(self: *Scanner) u8 {
-        if (self.isAtEnd()) return 0;
-        return self.source[self.pos];
-    }
-
-    pub fn peek(self: *Scanner, offset: usize) u8 {
-        if (self.pos + offset >= self.source.len) return 0;
-        return self.source[self.pos + offset];
+        return if (self.isAtEnd()) 0 else self.source[self.pos];
     }
 
     pub fn advance(self: *Scanner) void {
@@ -52,89 +34,54 @@ pub const Scanner = struct {
         return self.pos >= self.source.len;
     }
 
-    pub fn isLineEnd(self: *Scanner) bool {
-        return self.isAtEnd() or self.current() == '\n';
-    }
-
     pub fn skipWhitespace(self: *Scanner) void {
-        while (!self.isAtEnd() and isWhitespace(self.current())) {
-            self.advance();
-        }
+        self.pos = std.mem.indexOfNonePos(u8, self.source, self.pos, blank) orelse self.source.len;
     }
 
     pub fn skipWhitespaceAndComments(self: *Scanner) void {
-        while (!self.isAtEnd()) {
+        while (true) : (self.skipToNextLine()) {
             self.skipWhitespace();
-            if (self.current() == '\n') {
-                self.advance();
-                continue;
-            }
-            if (self.current() == '%' and self.peek(1) == '%') {
-                self.skipToNextLine();
-                continue;
-            }
-            break;
+            if (self.current() != '\n' and !self.matchString("%%")) return;
         }
     }
 
     pub fn skipToNextLine(self: *Scanner) void {
-        while (!self.isAtEnd() and self.current() != '\n') {
-            self.advance();
-        }
-        if (!self.isAtEnd()) {
-            self.advance();
-        }
+        self.pos = if (std.mem.indexOfScalarPos(u8, self.source, self.pos, '\n')) |at| at + 1 else self.source.len;
     }
 
     pub fn matchChar(self: *Scanner, c: u8) bool {
-        if (self.current() == c) {
-            self.advance();
-            return true;
-        }
-        return false;
+        return self.matchString(&.{c});
     }
 
     pub fn matchString(self: *Scanner, s: []const u8) bool {
-        if (self.pos + s.len > self.source.len) return false;
-        if (std.mem.eql(u8, self.source[self.pos .. self.pos + s.len], s)) {
-            self.pos += s.len;
-            return true;
-        }
-        return false;
+        if (!std.mem.startsWith(u8, self.source[self.pos..], s)) return false;
+        self.pos += s.len;
+        return true;
     }
 
     pub fn consumeKeyword(self: *Scanner, keyword: []const u8) bool {
-        if (!self.peekKeyword(keyword)) return false;
-        self.pos += keyword.len;
-        return true;
+        return self.peekKeyword(keyword) and self.matchString(keyword);
     }
 
     pub fn peekKeyword(self: *Scanner, keyword: []const u8) bool {
-        if (self.pos + keyword.len > self.source.len) return false;
-        if (!std.mem.eql(u8, self.source[self.pos .. self.pos + keyword.len], keyword)) return false;
-
-        if (self.pos + keyword.len < self.source.len) {
-            const next = self.source[self.pos + keyword.len];
-            if (isIdChar(next)) return false;
-        }
-
-        return true;
+        const rest = self.source[self.pos..];
+        return std.mem.startsWith(u8, rest, keyword) and (rest.len == keyword.len or !isIdChar(rest[keyword.len]));
     }
 
     pub fn identifier(self: *Scanner) []const u8 {
-        return self.takeWhile(isIdChar);
+        return self.name("");
     }
 
-    pub fn name(self: *Scanner) []const u8 {
-        return self.takeWhile(isNameChar);
+    pub fn name(self: *Scanner, comptime extra: []const u8) []const u8 {
+        const start = self.pos;
+        while (isIdChar(self.current()) or std.mem.indexOfScalar(u8, extra, self.current()) != null) self.pos += 1;
+        return self.source[start..self.pos];
     }
 
     pub fn textUntil(self: *Scanner, comptime stops: []const u8) []const u8 {
         const start = self.pos;
-        while (!self.isAtEnd() and std.mem.indexOfScalar(u8, stops, self.current()) == null) {
-            self.advance();
-        }
-        return std.mem.trimEnd(u8, self.source[start..self.pos], " \t\r");
+        self.pos = std.mem.indexOfAnyPos(u8, self.source, start, stops) orelse self.source.len;
+        return std.mem.trimEnd(u8, self.source[start..self.pos], blank);
     }
 
     pub fn restOfLine(self: *Scanner) []const u8 {
@@ -145,14 +92,6 @@ pub const Scanner = struct {
         if (!self.matchChar(':')) return null;
         self.skipWhitespace();
         return self.restOfLine();
-    }
-
-    fn takeWhile(self: *Scanner, comptime pred: fn (u8) bool) []const u8 {
-        const start = self.pos;
-        while (!self.isAtEnd() and pred(self.current())) {
-            self.advance();
-        }
-        return self.source[start..self.pos];
     }
 };
 
