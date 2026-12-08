@@ -1,10 +1,73 @@
 const std = @import("std");
 const prim = @import("prim");
-const model = @import("model.zig");
-const relation = @import("relation.zig");
 
-const Diagram = model.Diagram;
-const Class = model.Class;
+pub const Mark = prim.ArrowKind;
+
+pub const Class = struct {
+    id: []const u8,
+    name: []const u8,
+    stereotypes: std.ArrayList([]const u8) = .empty,
+    attributes: std.ArrayList([]const u8) = .empty,
+    operations: std.ArrayList([]const u8) = .empty,
+    namespace: ?usize = null,
+    labelled: bool = false,
+};
+
+pub const Relation = struct {
+    left: []const u8,
+    right: []const u8,
+    left_mark: Mark,
+    right_mark: Mark,
+    line: prim.EdgeKind,
+    label: ?[]const u8 = null,
+    left_multiplicity: ?[]const u8 = null,
+    right_multiplicity: ?[]const u8 = null,
+    glued_o: bool = false,
+
+    pub fn leftIsFrom(r: Relation) bool {
+        return structural(r.left_mark) or !structural(r.right_mark);
+    }
+
+    pub fn shareKey(r: Relation) ?u8 {
+        if (r.label != null or r.left_multiplicity != null or r.right_multiplicity != null) return null;
+        if (r.left_mark != .none and r.right_mark != .none) return null;
+        const mark = if (r.left_mark != .none) r.left_mark else r.right_mark;
+        if (r.line == .dotted) return if (mark == .open) 2 else null;
+        return switch (mark) {
+            .open => 1,
+            .diamond_filled => 3,
+            .diamond_hollow => 4,
+            .filled => 5,
+            .none => 7,
+            .circle, .cross => null,
+        };
+    }
+};
+
+fn structural(m: Mark) bool {
+    return m == .open or m == .diamond_filled or m == .diamond_hollow;
+}
+
+pub const Note = struct { target: ?[]const u8, text: []const u8, namespace: ?usize, after_classes: usize };
+
+pub const Namespace = struct { name: []const u8, parent: ?usize };
+
+pub const Diagram = struct {
+    direction: ?prim.Direction = null,
+    classes: std.ArrayList(Class) = .empty,
+    relations: std.ArrayList(Relation) = .empty,
+    notes: std.ArrayList(Note) = .empty,
+    namespaces: std.ArrayList(Namespace) = .empty,
+    styling_ignored: u32 = 0,
+    unclosed: ?[]const u8 = null,
+    unclosed_descr: bool = false,
+    skipped: u32 = 0,
+
+    pub fn find(self: *const Diagram, id: []const u8) ?usize {
+        for (self.classes.items, 0..) |c, i| if (eql(c.id, id)) return i;
+        return null;
+    }
+};
 
 pub fn parse(arena: std.mem.Allocator, source: []const u8) !Diagram {
     var p: Parser = .{ .arena = arena };
@@ -13,14 +76,10 @@ pub fn parse(arena: std.mem.Allocator, source: []const u8) !Diagram {
     while (lines.next()) |raw| {
         const line = std.mem.trim(u8, raw, " \t\r");
         if (line.len == 0 or std.mem.startsWith(u8, line, "%%")) continue;
-        if (!header) {
-            header = true;
-            continue;
-        }
-        try p.statement(line);
+        if (header) try p.statement(line);
+        header = true;
     }
     if (p.body) |ci| p.d.unclosed = p.d.classes.items[ci].id;
-    p.d.unclosed_descr = p.descr;
     return p.d;
 }
 
@@ -32,14 +91,13 @@ const Parser = struct {
     arena: std.mem.Allocator,
     d: Diagram = .{},
     body: ?usize = null,
-    descr: bool = false,
     namespaces: std.ArrayList(usize) = .empty,
 
     fn statement(p: *Parser, line: []const u8) Error!void {
         if (line.len == 0) return;
-        if (p.descr) {
+        if (p.d.unclosed_descr) {
             const close = std.mem.indexOfScalar(u8, line, '}') orelse return;
-            p.descr = false;
+            p.d.unclosed_descr = false;
             return p.statement(trim(line[close + 1 ..]));
         }
         if (p.body) |ci| {
@@ -67,34 +125,34 @@ const Parser = struct {
             const after = trim(line[keyword.len..]);
             if (std.mem.startsWith(u8, after, ":")) return;
             if (eql(keyword, "accDescr") and std.mem.startsWith(u8, after, "{")) {
-                p.descr = true;
+                p.d.unclosed_descr = true;
                 return p.statement(trim(after[1..]));
             }
         }
         const styling = keywordStatement(word, rest, &styling_keywords);
         if (styling or keywordStatement(word, rest, &silent_keywords)) {
-            if (try p.relationLine(line)) return;
-            if (styling) p.d.styling_ignored += 1;
+            if (!try p.relationLine(line)) p.d.styling_ignored += @intFromBool(styling);
             return;
         }
         if (stereotype(line)) |s| {
             const n = name(line[s.end..]) orelse return p.skip();
             if (s.end + n.end != line.len) return p.skip();
-            const c = try p.class(n);
-            try c.stereotypes.append(p.arena, try guillemets(p.arena, s.text));
-            return;
+            return p.stereotyped(try p.class(n), s);
         }
         if (try p.relationLine(line)) return;
         if (try p.featureLine(line)) return;
         p.skip();
     }
 
+    fn stereotyped(p: *Parser, c: *Class, s: Span) Error!void {
+        try c.stereotypes.append(p.arena, try std.fmt.allocPrint(p.arena, "«{s}»", .{s.text}));
+    }
+
     fn bodyLine(p: *Parser, ci: usize, text: []const u8) Error!void {
-        if (whole(text)) |s| {
-            try p.d.classes.items[ci].stereotypes.append(p.arena, try guillemets(p.arena, s.text));
-        } else {
-            try p.feature(ci, text);
-        }
+        const c = &p.d.classes.items[ci];
+        if (stereotype(text)) |s| if (s.end == text.len) return p.stereotyped(c, s);
+        const part = if (std.mem.indexOfScalar(u8, text, '(') != null) &c.operations else &c.attributes;
+        try part.append(p.arena, try generics(p.arena, text, true));
     }
 
     fn skip(p: *Parser) void {
@@ -109,13 +167,13 @@ const Parser = struct {
         return p.statement(tail);
     }
 
-    fn open(p: *const Parser) ?usize {
-        return if (p.namespaces.items.len == 0) null else p.namespaces.items[p.namespaces.items.len - 1];
-    }
-
     fn class(p: *Parser, n: Name) !*Class {
-        const c = try p.d.ensure(p.arena, n.id, try n.display(p.arena));
-        if (c.namespace == null) c.namespace = p.open();
+        const shown = if (n.generic) |g| try std.fmt.allocPrint(p.arena, "{s}<{s}>", .{ n.id, try generics(p.arena, g, false) }) else n.id;
+        const at = p.d.find(n.id) orelse p.d.classes.items.len;
+        if (at == p.d.classes.items.len) try p.d.classes.append(p.arena, .{ .id = n.id, .name = shown });
+        const c = &p.d.classes.items[at];
+        if (!c.labelled and eql(c.name, c.id)) c.name = shown;
+        if (c.namespace == null) c.namespace = p.namespaces.getLastOrNull();
         return c;
     }
 
@@ -134,13 +192,13 @@ const Parser = struct {
         const s = stereotype(tail);
         if (s) |x| tail = tail[x.end..];
         if (tail.len != 0 and tail[0] != '{' and tail[0] != '}') return p.skip();
-        if (styled != 0) p.d.styling_ignored += 1;
+        p.d.styling_ignored += @intFromBool(styled != 0);
         const c = try p.class(n);
         if (label) |l| {
             c.name = l;
             c.labelled = true;
         }
-        if (s) |x| try c.stereotypes.append(p.arena, try guillemets(p.arena, x.text));
+        if (s) |x| try p.stereotyped(c, x);
         if (tail.len == 0) return;
         if (tail[0] == '}') return p.statement(tail);
         p.body = p.d.find(c.id).?;
@@ -154,7 +212,7 @@ const Parser = struct {
         const at = for (p.d.namespaces.items, 0..) |ns, i| {
             if (eql(ns.name, n.id)) break i;
         } else blk: {
-            try p.d.namespaces.append(p.arena, .{ .name = n.id, .parent = p.open() });
+            try p.d.namespaces.append(p.arena, .{ .name = n.id, .parent = p.namespaces.getLastOrNull() });
             break :blk p.d.namespaces.items.len - 1;
         };
         try p.namespaces.append(p.arena, at);
@@ -173,42 +231,27 @@ const Parser = struct {
         const q = quoted(tail) orelse return p.skip();
         const after = trim(tail[q.end..]);
         if (after.len != 0 and after[0] != '}') return p.skip();
-        try p.d.notes.append(p.arena, .{
-            .target = target,
-            .text = q.text,
-            .namespace = p.open(),
-            .after_classes = p.d.classes.items.len,
-        });
+        try p.d.notes.append(p.arena, .{ .target = target, .text = q.text, .namespace = p.namespaces.getLastOrNull(), .after_classes = p.d.classes.items.len });
         return p.statement(after);
     }
 
     fn relationLine(p: *Parser, line: []const u8) !bool {
         const a = name(line) orelse return false;
-        var styled: u32 = 0;
-        var i = a.end;
-        const a_style = styleLen(line[i..]);
-        if (a_style != 0) styled += 1;
-        i = skipSpace(line, i + a_style);
+        const a_style = styleLen(line[a.end..]);
+        var i = skipSpace(line, a.end + a_style);
         const m1 = quoted(line[i..]);
         if (m1) |q| i = skipSpace(line, i + q.end);
-        const op = relation.lex(line[i..]) orelse return false;
+        const op = lex(line[i..]) orelse return false;
         const glued = i + op.len;
         i = skipSpace(line, glued);
         const m2 = quoted(line[i..]);
         if (m2) |q| i = skipSpace(line, i + q.end);
         const b = name(line[i..]) orelse return false;
-        const glued_o = op.right == .none and i == glued and b.id.len > 1 and b.id[0] == 'o';
-        i += b.end;
-        const b_style = styleLen(line[i..]);
-        if (b_style != 0) styled += 1;
-        var tail = std.mem.trimStart(u8, line[i + b_style ..], " \t");
-        var label: ?[]const u8 = null;
-        if (tail.len != 0) {
-            if (tail[0] != ':') return false;
-            tail = std.mem.trim(u8, tail[1..], " \t");
-            if (tail.len != 0) label = tail;
-        }
-        p.d.styling_ignored += styled;
+        const b_style = styleLen(line[i + b.end ..]);
+        const tail = std.mem.trimStart(u8, line[i + b.end + b_style ..], " \t");
+        if (tail.len != 0 and tail[0] != ':') return false;
+        const label = if (tail.len == 0) "" else std.mem.trim(u8, tail[1..], " \t");
+        p.d.styling_ignored += @as(u32, @intFromBool(a_style != 0)) + @intFromBool(b_style != 0);
         _ = try p.class(a);
         _ = try p.class(b);
         try p.d.relations.append(p.arena, .{
@@ -217,10 +260,10 @@ const Parser = struct {
             .left_mark = op.left,
             .right_mark = op.right,
             .line = op.line,
-            .label = label,
+            .label = if (label.len != 0) label else null,
             .left_multiplicity = if (m1) |q| q.text else null,
             .right_multiplicity = if (m2) |q| q.text else null,
-            .glued_o = glued_o,
+            .glued_o = op.right == .none and i == glued and b.id.len > 1 and b.id[0] == 'o',
         });
         return true;
     }
@@ -234,28 +277,37 @@ const Parser = struct {
         if (text.len != 0) try p.bodyLine(p.d.find(n.id).?, text);
         return true;
     }
-
-    fn feature(p: *Parser, ci: usize, text: []const u8) !void {
-        const c = &p.d.classes.items[ci];
-        const shown = try generics(p.arena, text, true);
-        if (std.mem.indexOfScalar(u8, text, '(') != null) {
-            try c.operations.append(p.arena, shown);
-        } else {
-            try c.attributes.append(p.arena, shown);
-        }
-    }
 };
 
-const Name = struct {
-    id: []const u8,
-    generic: ?[]const u8 = null,
-    end: usize,
+pub const Operator = struct { left: Mark = .none, right: Mark = .none, line: prim.EdgeKind = .solid, len: usize = 0 };
 
-    fn display(n: Name, arena: std.mem.Allocator) ![]const u8 {
-        const g = n.generic orelse return n.id;
-        return std.fmt.allocPrint(arena, "{s}<{s}>", .{ n.id, try generics(arena, g, false) });
+const End = struct { []const u8, Mark };
+const left_ends = [_]End{ .{ "<|", .open }, .{ "()", .circle }, .{ "*", .diamond_filled }, .{ "o", .diamond_hollow }, .{ "<", .filled } };
+const right_ends = [_]End{ .{ "|>", .open }, .{ "()", .circle }, .{ ">", .filled }, .{ "*", .diamond_filled } };
+
+pub fn lex(text: []const u8) ?Operator {
+    var op: Operator = .{};
+    for (left_ends) |end| if (std.mem.startsWith(u8, text, end[0])) {
+        op = .{ .left = end[1], .len = end[0].len };
+        break;
+    };
+    const line = text[op.len..];
+    op.line = if (std.mem.startsWith(u8, line, "--")) .solid else if (std.mem.startsWith(u8, line, "..")) .dotted else return null;
+    op.len += 2;
+    const rest = line[2..];
+    for (right_ends) |end| if (std.mem.startsWith(u8, rest, end[0])) {
+        op.right = end[1];
+        op.len += end[0].len;
+        return op;
+    };
+    if (rest.len != 0 and rest[0] == 'o' and (rest.len == 1 or rest[1] == ' ' or rest[1] == '\t' or rest[1] == '"')) {
+        op.right = .diamond_hollow;
+        op.len += 1;
     }
-};
+    return op;
+}
+
+const Name = struct { id: []const u8, generic: ?[]const u8 = null, end: usize };
 
 fn name(s: []const u8) ?Name {
     if (s.len == 0) return null;
@@ -324,15 +376,6 @@ fn stereotype(s: []const u8) ?Span {
     return .{ .text = std.mem.trim(u8, s[2..close], " \t"), .end = skipSpace(s, close + 2) };
 }
 
-fn whole(s: []const u8) ?Span {
-    const span = stereotype(s) orelse return null;
-    return if (span.end == s.len) span else null;
-}
-
-fn guillemets(arena: std.mem.Allocator, s: []const u8) ![]const u8 {
-    return std.fmt.allocPrint(arena, "«{s}»", .{s});
-}
-
 fn quoted(s: []const u8) ?Span {
     if (s.len == 0 or s[0] != '"') return null;
     const close = std.mem.indexOfScalarPos(u8, s, 1, '"') orelse return null;
@@ -346,8 +389,7 @@ fn keywordStatement(word: []const u8, rest: []const u8, keywords: []const []cons
 }
 
 fn firstWord(s: []const u8) []const u8 {
-    const end = std.mem.indexOfAny(u8, s, " \t{") orelse s.len;
-    return s[0..end];
+    return s[0 .. std.mem.indexOfAny(u8, s, " \t{") orelse s.len];
 }
 
 fn trim(s: []const u8) []const u8 {
@@ -355,9 +397,7 @@ fn trim(s: []const u8) []const u8 {
 }
 
 fn skipSpace(s: []const u8, from: usize) usize {
-    var i = from;
-    while (i < s.len and (s[i] == ' ' or s[i] == '\t')) i += 1;
-    return i;
+    return std.mem.indexOfNonePos(u8, s, from, " \t") orelse s.len;
 }
 
 fn eql(a: []const u8, b: []const u8) bool {

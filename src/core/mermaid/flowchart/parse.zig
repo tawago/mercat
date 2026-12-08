@@ -1,23 +1,14 @@
 const std = @import("std");
 const prim = @import("prim");
 const sg = @import("../engine/sem_graph.zig");
-const Builder = @import("parse/builder.zig").Builder;
-const scanner = @import("parse/scanner.zig");
-const shape_reader = @import("parse/shape.zig");
+const builder = @import("parse/builder.zig");
 const token = @import("parse/token.zig");
-const style = @import("parse/style.zig");
 
-const Scanner = scanner.Scanner;
+const Scanner = token.Scanner;
 const Token = token.Token;
 const NodeId = sg.NodeId;
 
-pub const ParseError = error{
-    UnexpectedToken,
-    UnterminatedSubgraph,
-    InvalidDirection,
-    InvalidNode,
-    OutOfMemory,
-};
+pub const ParseError = error{ UnexpectedToken, UnterminatedSubgraph, InvalidDirection, InvalidNode, OutOfMemory };
 
 pub fn parse(allocator: std.mem.Allocator, source: []const u8) ParseError!sg.SemGraph {
     const arena = try allocator.create(std.heap.ArenaAllocator);
@@ -26,27 +17,19 @@ pub fn parse(allocator: std.mem.Allocator, source: []const u8) ParseError!sg.Sem
         arena.deinit();
         allocator.destroy(arena);
     }
-
-    var p: Parser = .{ .sc = Scanner.init(source), .b = Builder.init(arena.allocator()) };
+    var p: Parser = .{ .sc = .{ .src = source }, .b = .{ .a = arena.allocator() } };
     try p.header();
     try p.body();
-    const built = try p.b.finish();
-    p.b.styles.resolveNodes(built.nodes);
-    return .{
-        .direction = p.direction,
-        .nodes = built.nodes,
-        .edges = built.edges,
-        .clusters = built.clusters,
-        .classes = &.{},
-        .edge_colours = try p.b.styles.resolveEdges(p.b.a, built.edges.len),
-        .skipped_lines = p.skipped,
-        .arena = arena,
-    };
+    var graph = try p.b.finish();
+    graph.direction = p.direction;
+    graph.skipped_lines = p.skipped;
+    graph.arena = arena;
+    return graph;
 }
 
 const Parser = struct {
     sc: Scanner,
-    b: Builder,
+    b: builder.Builder,
     direction: sg.Direction = .TD,
     skipped: u32 = 0,
     sources: std.ArrayList(NodeId) = .empty,
@@ -54,142 +37,107 @@ const Parser = struct {
     names: std.ArrayList([]const u8) = .empty,
 
     fn peek(p: *Parser) Token {
-        return token.peek(p.sc);
+        return p.sc.peek();
     }
 
-    fn take(p: *Parser) Token {
-        return token.next(&p.sc);
+    fn accept(p: *Parser, kind: token.Kind) ?Token {
+        return if (p.peek().kind == kind) p.sc.next() else null;
     }
 
     fn skipLine(p: *Parser) void {
-        while (true) switch (p.take().kind) {
+        while (true) switch (p.sc.next().kind) {
             .newline, .semicolon, .eof => return,
             else => {},
         };
     }
 
     fn header(p: *Parser) ParseError!void {
-        while (p.peek().kind == .newline) _ = p.take();
-        if (p.peek().kind != .header) return;
-        _ = p.take();
-        const t = p.peek();
-        switch (t.kind) {
-            .dir => {
-                p.direction = token.direction(t.text);
-                _ = p.take();
-            },
+        while (p.accept(.newline) != null) {}
+        if (p.accept(.header) == null) return;
+        if (p.accept(.dir)) |t| {
+            p.direction = direction(t);
+        } else switch (p.peek().kind) {
             .newline, .eof, .semicolon => {},
             else => return error.InvalidDirection,
         }
-        const sep = p.peek().kind;
-        if (sep == .newline or sep == .semicolon) _ = p.take();
+        if (p.accept(.newline) == null) _ = p.accept(.semicolon);
     }
 
     fn body(p: *Parser) ParseError!void {
         while (true) {
-            switch (p.peek().kind) {
-                .eof => {
-                    if (p.b.open != null) return error.UnterminatedSubgraph;
-                    return;
-                },
-                .newline, .semicolon => _ = p.take(),
-                .end => {
-                    _ = p.take();
-                    if (p.b.closeCluster()) p.skipLine();
-                },
-                .subgraph => {
-                    _ = p.take();
-                    try p.openSubgraph();
-                },
-                .class_def => {
-                    _ = p.take();
-                    try p.classDef();
-                },
-                .class => {
-                    _ = p.take();
-                    try p.classAssignment();
-                },
+            const start = p.sc;
+            const t = p.sc.next();
+            switch (t.kind) {
+                .eof => return if (p.b.open != null) error.UnterminatedSubgraph,
+                .newline, .semicolon => {},
+                .end => if (p.b.closeCluster()) p.skipLine(),
+                .subgraph => try p.openSubgraph(),
+                .class_def => try p.classDef(),
+                .class => try p.classAssignment(),
                 .direction => {
-                    _ = p.take();
-                    p.subgraphDirection();
+                    if (p.accept(.dir)) |dir| if (p.b.open) |c| {
+                        p.b.clusters.items[c].direction = direction(dir);
+                    };
+                    p.skipLine();
                 },
-                else => try p.statementOrSkip(),
+                else => try p.statementOrSkip(start, t),
             }
         }
     }
 
     fn openSubgraph(p: *Parser) ParseError!void {
-        var raw_id: []const u8 = "";
-        const t = p.peek();
-        switch (t.kind) {
-            .id, .dir, .string => {
-                _ = p.take();
-                raw_id = t.text;
-            },
-            .newline, .eof => {},
+        const raw_id = switch (p.peek().kind) {
+            .id, .dir, .string => p.sc.next().text,
+            .newline, .eof => "",
             else => return error.UnexpectedToken,
-        }
+        };
         var label = raw_id;
-        const o = p.peek();
-        if (o.kind == .open and o.bracket == '[') {
-            _ = p.take();
-            label = try prim.labelBreaks(p.b.a, p.sc.rawUntil(']'));
+        const open = p.peek();
+        if (open.kind == .open and open.text[0] == '[') {
+            _ = p.sc.next();
+            label = try prim.labelBreaks(p.b.a, p.sc.rawUntil("]", false));
         }
         p.skipLine();
         try p.b.openCluster(raw_id, label);
     }
 
-    fn subgraphDirection(p: *Parser) void {
-        const t = p.peek();
-        if (t.kind == .dir) p.b.setDirection(token.direction(t.text));
-        p.skipLine();
-    }
-
     fn classDef(p: *Parser) ParseError!void {
         if (p.peek().kind != .id) return p.skipLine();
         try p.takeNames();
-        const start = p.sc.pos;
-        p.sc.skipRest();
-        const stroke = style.strokeOf(styleText(p.sc.src[start..p.sc.pos]));
-        for (p.names.items) |name| try p.b.styles.defineClass(p.b.a, name, stroke);
+        const stroke = builder.strokeOf(styleText(p.sc.until("\n;")));
+        for (p.names.items) |name| try p.b.classes.put(p.b.a, name, stroke orelse p.b.stroke(name));
     }
 
     fn classAssignment(p: *Parser) ParseError!void {
         try p.takeNames();
         const class = p.peek();
-        if (class.kind == .id) {
-            for (p.names.items) |name| {
-                _ = try p.b.node(name);
-                try p.b.styles.attach(p.b.a, name, class.text);
-            }
-        }
+        if (class.kind == .id) for (p.names.items) |name| {
+            _ = try p.b.node(name);
+            try p.b.attached.append(p.b.a, .{ name, class.text });
+        };
         p.skipLine();
     }
 
     fn styleDirective(p: *Parser) ParseError!void {
         try p.takeNames();
-        const stroke = style.strokeOf(p.restOfLine());
-        for (p.names.items) |name| try p.b.styles.styleNode(p.b.a, name, stroke);
+        const stroke = builder.strokeOf(p.restOfLine()) orelse return;
+        for (p.names.items) |name| try p.b.node_strokes.append(p.b.a, .{ name, stroke });
     }
 
     fn linkStyle(p: *Parser) ParseError!void {
         try p.takeNames();
-        const stroke = style.strokeOf(style.linkProps(p.restOfLine()));
+        const stroke = builder.strokeOf(builder.linkProps(p.restOfLine())) orelse return;
         for (p.names.items) |name| {
-            const target: style.LinkTarget = if (std.mem.eql(u8, name, "default"))
-                .default
-            else
-                .{ .index = std.fmt.parseInt(u32, name, 10) catch continue };
-            try p.b.styles.styleLink(p.b.a, target, stroke);
+            const index: ?u32 = if (std.mem.eql(u8, name, "default")) null else std.fmt.parseInt(u32, name, 10) catch continue;
+            try p.b.link_strokes.append(p.b.a, .{ index, stroke });
         }
     }
 
     fn takeNames(p: *Parser) ParseError!void {
         p.names.clearRetainingCapacity();
-        while (p.peek().kind == .id) {
-            try p.names.append(p.b.a, p.take().text);
-            if (p.peek().kind != .comma) break;
-            _ = p.take();
+        while (p.accept(.id)) |name| {
+            try p.names.append(p.b.a, name.text);
+            if (p.accept(.comma) == null) break;
         }
     }
 
@@ -199,18 +147,13 @@ const Parser = struct {
         return styleText(p.sc.src[start..p.sc.pos]);
     }
 
-    fn statementOrSkip(p: *Parser) ParseError!void {
-        const t = p.peek();
-        if (t.kind == .id and std.mem.eql(u8, t.text, "style")) {
-            _ = p.take();
-            return p.styleDirective();
+    fn statementOrSkip(p: *Parser, start: Scanner, first: Token) ParseError!void {
+        if (first.kind == .id) {
+            if (std.mem.eql(u8, first.text, "style")) return p.styleDirective();
+            if (std.mem.eql(u8, first.text, "linkStyle")) return p.linkStyle();
+            if (std.mem.eql(u8, first.text, "click") or std.mem.eql(u8, first.text, "call")) return p.skipLine();
         }
-        if (t.kind == .id and std.mem.eql(u8, t.text, "linkStyle")) {
-            _ = p.take();
-            return p.linkStyle();
-        }
-        if (t.kind == .id and isIgnoredDirective(t.text)) return p.skipLine();
-        const start = p.sc;
+        p.sc = start;
         const mark = p.b.begin();
         p.statement() catch |err| {
             if (err == error.OutOfMemory or lineHasLink(start)) return err;
@@ -222,85 +165,65 @@ const Parser = struct {
     }
 
     fn statement(p: *Parser) ParseError!void {
-        const a = p.b.a;
-        p.sources.clearRetainingCapacity();
-        try p.sources.append(a, try p.ref(true));
-        while (p.peek().kind == .amp) {
-            _ = p.take();
-            try p.sources.append(a, try p.ref(false));
-        }
-        while (true) {
-            const link = p.peek().link orelse break;
-            _ = p.take();
+        try p.refs(&p.sources, true);
+        while (p.peek().link) |link| {
+            _ = p.sc.next();
             var label = link.label;
-            if (p.peek().kind == .pipe) {
-                _ = p.take();
-                label = p.sc.rawUntil('|');
-            }
-            if (label) |text| label = try prim.labelBreaks(a, text);
-            p.targets.clearRetainingCapacity();
-            try p.targets.append(a, try p.ref(false));
-            while (p.peek().kind == .amp) {
-                _ = p.take();
-                try p.targets.append(a, try p.ref(false));
-            }
+            if (p.accept(.pipe) != null) label = p.sc.rawUntil("|", false);
+            if (label) |text| label = try prim.labelBreaks(p.b.a, text);
+            try p.refs(&p.targets, false);
             for (p.sources.items) |from| for (p.targets.items) |to| try p.b.addEdge(from, to, link, label);
             std.mem.swap(std.ArrayList(NodeId), &p.sources, &p.targets);
         }
         switch (p.peek().kind) {
-            .newline, .semicolon => _ = p.take(),
+            .newline, .semicolon => _ = p.sc.next(),
             .eof, .end => {},
             else => return error.UnexpectedToken,
         }
     }
 
+    fn refs(p: *Parser, list: *std.ArrayList(NodeId), first: bool) ParseError!void {
+        list.clearRetainingCapacity();
+        try list.append(p.b.a, try p.ref(first));
+        while (p.accept(.amp) != null) try list.append(p.b.a, try p.ref(false));
+    }
+
     fn ref(p: *Parser, first: bool) ParseError!NodeId {
         const t = p.peek();
         if (t.kind != .id and t.kind != .dir) return error.InvalidNode;
-        _ = p.take();
+        _ = p.sc.next();
         const after = p.peek().kind;
-        const bare = after != .open and after != .colon;
-        if (bare and (!first or after == .link or after == .amp)) {
-            if (p.b.clusterNamed(t.text)) |cluster| {
+        if (after != .open and after != .colon and (!first or after == .link or after == .amp)) {
+            if (p.b.cluster_ids.get(t.text)) |cluster| {
                 return p.b.representative(cluster, if (first) .source else .target) orelse error.InvalidNode;
             }
         }
         const id = try p.b.node(t.text);
         if (after == .open) {
-            const shaped = shape_reader.read(&p.sc);
-            const label = if (shaped.label.len > 0) try prim.labelBreaks(p.b.a, shaped.label) else null;
-            p.b.declare(id, shaped.shape, label);
+            const shaped = p.sc.shape();
+            p.b.nodes.items[id].shape = shaped.shape;
+            if (shaped.label.len > 0) p.b.nodes.items[id].label = try prim.labelBreaks(p.b.a, shaped.label);
         }
-        try p.classSuffix(t.text);
+        var probe = p.sc;
+        for (0..3) |_| if (probe.next().kind != .colon) return id;
+        p.sc = probe;
+        if (p.accept(.id)) |class| try p.b.attached.append(p.b.a, .{ t.text, class.text });
         return id;
     }
-
-    fn classSuffix(p: *Parser, raw_id: []const u8) ParseError!void {
-        var probe = p.sc;
-        for (0..3) |_| if (token.next(&probe).kind != .colon) return;
-        p.sc = probe;
-        const class = p.peek();
-        if (class.kind != .id) return;
-        _ = p.take();
-        try p.b.styles.attach(p.b.a, raw_id, class.text);
-    }
 };
+
+fn direction(dir: Token) sg.Direction {
+    return prim.DirectionWord.parse(dir.text).?.direction();
+}
 
 fn styleText(raw: []const u8) []const u8 {
     const end = std.mem.indexOf(u8, raw, "%%") orelse raw.len;
     return std.mem.trimEnd(u8, raw[0..end], " \t\r\n;");
 }
 
-fn isIgnoredDirective(text: []const u8) bool {
-    for ([_][]const u8{ "click", "call" }) |d| {
-        if (std.mem.eql(u8, text, d)) return true;
-    }
-    return false;
-}
-
 fn lineHasLink(from: Scanner) bool {
     var sc = from;
-    while (true) switch (token.next(&sc).kind) {
+    while (true) switch (sc.next().kind) {
         .newline, .semicolon, .eof => return false,
         .link => return true,
         else => {},
@@ -308,9 +231,5 @@ fn lineHasLink(from: Scanner) bool {
 }
 
 test {
-    _ = @import("parse/builder_test.zig");
     _ = @import("parse/parse_test.zig");
-    _ = @import("parse/scanner_test.zig");
-    _ = @import("parse/token_test.zig");
-    _ = @import("parse/style.zig");
 }
