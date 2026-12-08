@@ -410,7 +410,7 @@ test "a head line is centred, feature lines start one column in or at the outlin
     }
 }
 
-test "a frame title overwrites the top border between two blanks and advances by display cells" {
+test "a cluster title overwrites the top of its boundary between two blanks and advances by display cells" {
     for ([2][]const u8{ "Sub", "日本" }, [2]u32{ 8, 12 }, [2][]const u8{ "┌─ Sub ┐", "┌─ 日本 ───┐" }) |title, w, want| {
         const report = try drawn(w, 4, &.{}, &.{.{ .id = 3, .rect = .{ .x = 0, .y = 0, .w = w, .h = 4 }, .parent_id = null, .label = title, .depth = 0 }});
         try kit.expectRows(report.lattice, 0, want);

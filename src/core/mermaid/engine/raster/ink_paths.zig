@@ -86,7 +86,7 @@ fn slide(lat: *const lattice.Lattice, endpoint: Point, head: Head) Head {
     return if (head.cell.step(head.dir).eql(gap)) .{ .cell = gap, .dir = head.dir } else head;
 }
 
-const Pen = struct {
+const Writer = struct {
     lat: *lattice.Lattice,
     lost: *u32,
     edge: EdgeId,
@@ -94,117 +94,117 @@ const Pen = struct {
     role: lattice.EdgeRole,
     colour: u8,
 
-    fn as(pen: Pen, edge: EdgeId, role: lattice.EdgeRole, colour: u8) Pen {
-        var out = pen;
+    fn as(writer: Writer, edge: EdgeId, role: lattice.EdgeRole, colour: u8) Writer {
+        var out = writer;
         out.edge = edge;
         out.role = role;
         out.colour = colour;
         return out;
     }
 
-    fn stroke(pen: Pen, p: Point, arms: Arms) void {
-        if (pen.lat.cell(p)) |cell| pen.ink(cell, arms);
+    fn stroke(writer: Writer, p: Point, arms: Arms) void {
+        if (writer.lat.cell(p)) |cell| writer.ink(cell, arms);
     }
 
-    fn ink(pen: Pen, cell: *lattice.Cell, arms: Arms) void {
+    fn ink(writer: Writer, cell: *lattice.Cell, arms: Arms) void {
         switch (cell.occupant) {
             .empty, .cluster_border => {
-                cell.occupant = .{ .edge_segment = .{ .edge = pen.edge, .kind = pen.kind, .role = pen.role } };
-                cell.stroke_kind = pen.kind;
-                cell.colour = pen.colour;
+                cell.occupant = .{ .edge_segment = .{ .edge = writer.edge, .kind = writer.kind, .role = writer.role } };
+                cell.stroke_kind = writer.kind;
+                cell.colour = writer.colour;
             },
             .edge_segment => |*seg| {
-                seg.role = mergeRole(seg.role, pen.role);
-                if (seg.edge != pen.edge) seg.cohabit = .joined;
-                cell.colour = colour_mod.merge(cell.colour, pen.colour);
+                seg.role = mergeRole(seg.role, writer.role);
+                if (seg.edge != writer.edge) seg.cohabit = .joined;
+                cell.colour = colour_mod.merge(cell.colour, writer.colour);
             },
             .arrowhead => |tip| {
-                if (tip.edge != pen.edge and arms.without(Arms.line(tip.dir)).toMask() != 0) {
-                    pen.lost.* += 1;
+                if (tip.edge != writer.edge and arms.without(Arms.line(tip.dir)).toMask() != 0) {
+                    writer.lost.* += 1;
                     return;
                 }
-                cell.colour = colour_mod.merge(cell.colour, pen.colour);
+                cell.colour = colour_mod.merge(cell.colour, writer.colour);
             },
             .node_interior, .node_border, .label_char, .label_cont => {
-                pen.lost.* += 1;
+                writer.lost.* += 1;
                 return;
             },
         }
         cell.neighbours = cell.neighbours.with(arms);
     }
 
-    fn head(pen: Pen, maybe: ?Head, arrow: lattice.ArrowKind, ctx: ?Ctx) bool {
+    fn head(writer: Writer, maybe: ?Head, arrow: lattice.ArrowKind, ctx: ?Ctx) bool {
         const h = maybe orelse return false;
-        const cell = pen.lat.cell(h.cell) orelse return false;
+        const cell = writer.lat.cell(h.cell) orelse return false;
         const along = Arms.line(h.dir);
         switch (cell.occupant) {
             .empty, .edge_segment, .cluster_border => {
-                const transit = if (ctx) |c| cell.occupant == .edge_segment and c.arrowheadTransit(cell.occupant.edge_segment.edge, pen.edge, h.cell) else false;
+                const transit = if (ctx) |c| cell.occupant == .edge_segment and c.arrowheadTransit(cell.occupant.edge_segment.edge, writer.edge, h.cell) else false;
                 cell.neighbours = if (transit) along else cell.neighbours.with(along);
-                cell.occupant = .{ .arrowhead = .{ .dir = h.dir, .edge = pen.edge, .arrow = arrow } };
-                cell.stroke_kind = pen.kind;
-                cell.colour = pen.colour;
+                cell.occupant = .{ .arrowhead = .{ .dir = h.dir, .edge = writer.edge, .arrow = arrow } };
+                cell.stroke_kind = writer.kind;
+                cell.colour = writer.colour;
             },
             .arrowhead => |tip| {
-                if (tip.edge != pen.edge and tip.dir != h.dir) {
-                    pen.lost.* += 1;
+                if (tip.edge != writer.edge and tip.dir != h.dir) {
+                    writer.lost.* += 1;
                     return false;
                 }
                 cell.neighbours = cell.neighbours.with(along);
-                cell.colour = colour_mod.merge(cell.colour, pen.colour);
+                cell.colour = colour_mod.merge(cell.colour, writer.colour);
             },
             .node_interior, .node_border, .label_char, .label_cont => {
-                pen.lost.* += 1;
+                writer.lost.* += 1;
                 return false;
             },
         }
         return cell.occupant.arrowhead.dir == h.dir;
     }
 
-    fn port(pen: Pen, p: Point, arm: ?Dir4, facing: ?Head) void {
+    fn port(writer: Writer, p: Point, arm: ?Dir4, facing: ?Head) void {
         const d = arm orelse return;
-        if (pen.kind == .invisible) return;
-        const at = attachment(pen.lat, p, d.reverse()) orelse return;
+        if (writer.kind == .invisible) return;
+        const at = attachment(writer.lat, p, d.reverse()) orelse return;
         if (facing) |h| if (h.cell.step(h.dir).eql(at.border)) return;
-        const wall = pen.lat.cell(at.border).?;
+        const wall = writer.lat.cell(at.border).?;
         wall.neighbours = wall.neighbours.with(Arms.arm(d));
-        if (pen.kind != .solid and wall.stroke_kind == .solid) wall.stroke_kind = pen.kind;
-        if (at.gap) |gap| pen.stroke(gap, Arms.line(d));
+        if (writer.kind != .solid and wall.stroke_kind == .solid) wall.stroke_kind = writer.kind;
+        if (at.gap) |gap| writer.stroke(gap, Arms.line(d));
     }
 };
 
-const Place = enum { through, vertex, terminal };
+const Place = enum { through, corner, terminal };
 
 const Walk = struct {
-    pen: Pen,
+    writer: Writer,
     ctx: Ctx,
     first: ?Head = null,
     last: ?Head = null,
 
     fn visit(w: *Walk, at: Point, arms: Arms, lead: Dir4, trail: Dir4, place: Place) void {
-        const cell = w.pen.lat.cell(at) orelse return;
+        const cell = w.writer.lat.cell(at) orelse return;
         if (w.first == null) w.first = .{ .cell = at, .dir = lead };
         w.last = .{ .cell = at, .dir = trail };
         if (cell.occupant == .cluster_border) {
             if (w.ctx.mode == .bridge and place != .terminal) return;
-            if (place == .vertex) cell.neighbours = .{};
+            if (place == .corner) cell.neighbours = .{};
         }
-        if (w.keepsFirstWriter(cell, arms, at, place == .vertex)) return;
-        w.pen.ink(cell, arms);
-        markShared(cell, w.pen.edge, w.pen.role);
+        if (w.keepsFirstWriter(cell, arms, at, place == .corner)) return;
+        w.writer.ink(cell, arms);
+        markShared(cell, w.writer.edge, w.writer.role);
     }
 
     // test: "a joined cell stays joined under a later legal crossing; a crossed cell a later writer joins becomes joined"
-    fn keepsFirstWriter(w: *Walk, cell: *lattice.Cell, arms: Arms, at: Point, vertex: bool) bool {
+    fn keepsFirstWriter(w: *Walk, cell: *lattice.Cell, arms: Arms, at: Point, corner: bool) bool {
         switch (cell.occupant) {
             .edge_segment => |*seg| {
-                if (!w.ctx.segmentOverlap(seg.edge, cell.neighbours, w.pen.edge, arms, at)) return false;
-                cell.colour = colour_mod.merge(cell.colour, w.pen.colour);
-                if (vertex or !isLegalCrossing(cell.neighbours, arms)) seg.cohabit = .joined else if (seg.cohabit != .joined) seg.cohabit = .crossed;
+                if (!w.ctx.segmentOverlap(seg.edge, cell.neighbours, w.writer.edge, arms, at)) return false;
+                cell.colour = colour_mod.merge(cell.colour, w.writer.colour);
+                if (corner or !isLegalCrossing(cell.neighbours, arms)) seg.cohabit = .joined else if (seg.cohabit != .joined) seg.cohabit = .crossed;
                 return true;
             },
             .arrowhead => |tip| {
-                const transit = w.ctx.arrowheadTransit(tip.edge, w.pen.edge, at);
+                const transit = w.ctx.arrowheadTransit(tip.edge, w.writer.edge, at);
                 return transit or arms.without(Arms.line(tip.dir)).toMask() != 0;
             },
             else => return false,
@@ -225,7 +225,7 @@ fn fanIn(rail: sketch.Rail) bool {
     return rail.role == .fan_in_dropper or rail.role == .fan_in_rail;
 }
 
-fn walkEdge(pen: Pen, edge: sketch.EdgePath, on_rail: [2]bool, ctx: Ctx) [2]?Head {
+fn walkEdge(writer: Writer, edge: sketch.EdgePath, on_rail: [2]bool, ctx: Ctx) [2]?Head {
     const pts = edge.polyline;
     var legs: usize = 0;
     var it = sketch.geom.runs(pts);
@@ -233,7 +233,7 @@ fn walkEdge(pen: Pen, edge: sketch.EdgePath, on_rail: [2]bool, ctx: Ctx) [2]?Hea
     var heads = [2]?Head{ null, null };
     if (legs == 0) return heads;
 
-    var w: Walk = .{ .pen = pen, .ctx = ctx };
+    var w: Walk = .{ .writer = writer, .ctx = ctx };
     var first_dir: ?Dir4 = null;
     var prev: ?Dir4 = null;
     var seen: usize = 0;
@@ -242,7 +242,7 @@ fn walkEdge(pen: Pen, edge: sketch.EdgePath, on_rail: [2]bool, ctx: Ctx) [2]?Hea
         const dir = Dir4.of(run[0], run[1]) orelse continue;
         seen += 1;
         const is_last = seen == legs;
-        if (prev) |p| w.visit(run[0], Arms.arm(p.reverse()).with(Arms.arm(dir)), dir, if (is_last) dir else p, .vertex);
+        if (prev) |p| w.visit(run[0], Arms.arm(p.reverse()).with(Arms.arm(dir)), dir, if (is_last) dir else p, .corner);
         var c = run[0].step(dir);
         while (!c.eql(run[1])) : (c = c.step(dir)) w.visit(c, Arms.line(dir), dir, dir, if (is_last and c.step(dir).eql(run[1])) .terminal else .through);
         if (first_dir == null) first_dir = dir;
@@ -251,13 +251,13 @@ fn walkEdge(pen: Pen, edge: sketch.EdgePath, on_rail: [2]bool, ctx: Ctx) [2]?Hea
 
     const far = pts[pts.len - 1];
     if (!on_rail[0] and edge.arrow_from != .none) if (w.first) |f| {
-        heads[0] = slide(pen.lat, pts[0], .{ .cell = f.cell, .dir = f.dir.reverse() });
+        heads[0] = slide(writer.lat, pts[0], .{ .cell = f.cell, .dir = f.dir.reverse() });
     };
     if (!on_rail[1] and edge.arrow_to != .none) if (w.last) |l| {
-        heads[1] = slide(pen.lat, far, l);
+        heads[1] = slide(writer.lat, far, l);
     };
-    if (!on_rail[0]) pen.port(pts[0], first_dir, heads[0]);
-    if (!on_rail[1]) pen.port(far, prev.?.reverse(), heads[1]);
+    if (!on_rail[0]) writer.port(pts[0], first_dir, heads[0]);
+    if (!on_rail[1]) writer.port(far, prev.?.reverse(), heads[1]);
     return heads;
 }
 
@@ -266,10 +266,10 @@ pub fn edges(lat: *lattice.Lattice, s: sketch.Sketch, subgraph_edges: prim.Subgr
     const ctx: Ctx = .{ .sharing = s.sharing, .counts = &out.crossings, .mode = subgraph_edges };
     for (s.edges) |edge| {
         const on_rail = railEnds(s, edge);
-        const pen: Pen = .{ .lat = lat, .lost = &out.cells_lost, .edge = edge.id, .kind = edge.kind, .role = edge.role, .colour = colour_mod.ofOrigin(lat, edge.origin) };
-        const heads = walkEdge(pen, edge, on_rail, ctx);
+        const writer: Writer = .{ .lat = lat, .lost = &out.cells_lost, .edge = edge.id, .kind = edge.kind, .role = edge.role, .colour = colour_mod.ofOrigin(lat, edge.origin) };
+        const heads = walkEdge(writer, edge, on_rail, ctx);
         for ([2]usize{ 1, 0 }, [2]lattice.ArrowKind{ edge.arrow_to, edge.arrow_from }) |end, arrow| {
-            if (!pen.head(heads[end], arrow, ctx) and arrow != .none and !on_rail[end]) out.heads_lost += 1;
+            if (!writer.head(heads[end], arrow, ctx) and arrow != .none and !on_rail[end]) out.heads_lost += 1;
         }
     }
     resolveMasks(lat, s);
@@ -282,7 +282,7 @@ pub fn rails(lat: *lattice.Lattice, s: sketch.Sketch) u32 {
         const fan_in = fanIn(rail);
         const bar_role: lattice.EdgeRole = if (fan_in) .fan_in_rail else .fan_out_rail;
         const drop_role: lattice.EdgeRole = if (fan_in) .fan_in_dropper else .fan_out_dropper;
-        const bar: Pen = .{ .lat = lat, .lost = &lost, .edge = rail.taps[0].edge, .kind = rail.kind, .role = bar_role, .colour = colour_mod.ofRail(lat, rail) };
+        const bar: Writer = .{ .lat = lat, .lost = &lost, .edge = rail.taps[0].edge, .kind = rail.kind, .role = bar_role, .colour = colour_mod.ofRail(lat, rail) };
 
         const x0 = rail.crossbar[0].x;
         const x1 = rail.crossbar[1].x;
@@ -436,5 +436,5 @@ pub fn reconcile(lat: *lattice.Lattice) void {
 }
 
 test {
-    _ = @import("strokes_test.zig");
+    _ = @import("ink_paths_test.zig");
 }

@@ -3,7 +3,7 @@ const kit = @import("../../kit_test.zig");
 const rail_star = @import("../base/rail_star.zig");
 const sketch = @import("../sketch.zig");
 const lattice = @import("../lattice.zig");
-const strokes = @import("strokes.zig");
+const ink_paths = @import("ink_paths.zig");
 
 const testing = std.testing;
 const seg = kit.seg;
@@ -26,7 +26,7 @@ fn expectTrims(cases: []const Trim) !void {
     for (cases) |c| {
         var buf: [20]lattice.Cell = undefined;
         var lat = staged(&buf, c.w, c.h, c.puts);
-        strokes.reconcile(&lat);
+        ink_paths.reconcile(&lat);
         try testing.expectEqual(c.want, lat.atConst(c.at[0], c.at[1]).neighbours.toMask());
     }
 }
@@ -45,7 +45,7 @@ test "an arm into nothing is cleared and an arm into any held cell is kept; a he
     });
 }
 
-test "an arm across one blank cell is kept only before a wall or frame that answers it, or a head" {
+test "an arm across one blank cell is kept only before a node border or cluster boundary that answers it, or a head" {
     const bridge = [_]Put{ .{ 0, 1, rim("e") }, .{ 1, 1, rim("ew") }, .{ 2, 1, rim("w") }, .{ 1, 0, seg(0, "s", .{}) } };
     try expectTrims(&.{
         .{ .h = 4, .puts = &.{ .{ 1, 1, seg(0, "s", .{}) }, .{ 1, 3, kit.wall(5, .edge_n, "n") } }, .want = 0b0100 },
@@ -67,12 +67,12 @@ test "a second rider of the same fan stamps the rail role on a shared cell; a lo
         .{ .rider = 8, .role = .forward, .want = .fan_out_dropper },
     }) |r| {
         var cell = seg(7, "nesw", .{ .role = .fan_out_dropper });
-        strokes.markShared(&cell, r.rider, r.role);
+        ink_paths.markShared(&cell, r.rider, r.role);
         try testing.expectEqual(r.want, cell.occupant.edge_segment.role);
         try testing.expectEqual(@as(u32, 7), cell.occupant.edge_segment.edge);
     }
     var tip = kit.head(7, .south, "");
-    strokes.markShared(&tip, 8, .fan_out_dropper);
+    ink_paths.markShared(&tip, 8, .fan_out_dropper);
     try testing.expect(tip.occupant == .arrowhead);
 }
 
@@ -105,7 +105,7 @@ fn expectStrips(cases: []const Strip) !void {
         if (c.pivot != null) s.nodes = &nodes;
         if (c.claimed) s.sharing.claims = &claims;
         if (c.rail) s.rails = &own_rail;
-        strokes.resolveMasks(&lat, s);
+        ink_paths.resolveMasks(&lat, s);
         try testing.expectEqual(c.want, lat.atConst(c.at[0], c.at[1]).neighbours.toMask());
     }
 }

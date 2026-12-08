@@ -3,7 +3,7 @@ const prim = @import("prim");
 const sketch = @import("sketch.zig");
 const lattice = @import("lattice.zig");
 const boxes = @import("raster/boxes.zig");
-const strokes = @import("raster/strokes.zig");
+const ink_paths = @import("raster/ink_paths.zig");
 const labels_r = @import("raster/labels.zig");
 const ink_faults = @import("raster/ink_faults.zig");
 const colour_r = @import("raster/colour.zig");
@@ -24,17 +24,17 @@ pub const RasterReport = struct {
     labels_dropped: u32 = 0,
     labels_displaced: u32 = 0,
     label_plan: labels_r.LabelPlan = .{},
-    crossings: strokes.CrossingCounts = .{},
+    crossings: ink_paths.CrossingCounts = .{},
     arrow_base: ink_faults.ArrowBaseCounts = .{},
 };
 
-pub const Inked = strokes.Report;
+pub const Inked = ink_paths.Report;
 
 pub fn ink(allocator: std.mem.Allocator, lat: *lattice.Lattice, s: sketch.Sketch, subgraph_edges: prim.SubgraphEdges) error{OutOfMemory}!Inked {
-    try boxes.frames(allocator, lat, s);
+    try boxes.clusters(allocator, lat, s);
     boxes.nodes(lat, s);
-    const rail_cells_lost = strokes.rails(lat, s);
-    var out = strokes.edges(lat, s, subgraph_edges);
+    const rail_cells_lost = ink_paths.rails(lat, s);
+    var out = ink_paths.edges(lat, s, subgraph_edges);
     out.cells_lost += rail_cells_lost;
     return out;
 }
@@ -66,7 +66,7 @@ pub fn rasterize(
     };
 
     const inked = try ink(allocator, &lat, s, subgraph_edges);
-    strokes.reconcile(&lat);
+    ink_paths.reconcile(&lat);
     const label_plan = try labels_r.rasterizeLabels(allocator, &lat, s);
 
     return .{

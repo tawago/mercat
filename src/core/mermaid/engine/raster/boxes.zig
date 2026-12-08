@@ -5,7 +5,7 @@ const colour_mod = @import("colour.zig");
 
 const log = std.log.scoped(.mermaid_raster_clusters);
 
-const Rim = struct { role: lattice.BorderRole, arms: lattice.Neighbours };
+const Border = struct { role: lattice.BorderRole, arms: lattice.Neighbours };
 
 const Span = struct {
     x0: u32,
@@ -18,7 +18,7 @@ const Span = struct {
         return .{ .x0 = @intCast(r.x), .y0 = @intCast(r.y), .x1 = @intCast(r.right() - 1), .y1 = @intCast(r.bottom() - 1) };
     }
 
-    fn rim(b: Span, x: u32, y: u32) ?Rim {
+    fn border(b: Span, x: u32, y: u32) ?Border {
         const top = y == b.y0;
         const bottom = y == b.y1;
         const left = x == b.x0;
@@ -33,19 +33,19 @@ const Span = struct {
     }
 };
 
-pub fn frames(allocator: std.mem.Allocator, lat: *lattice.Lattice, s: sketch.Sketch) error{OutOfMemory}!void {
+pub fn clusters(allocator: std.mem.Allocator, lat: *lattice.Lattice, s: sketch.Sketch) error{OutOfMemory}!void {
     const order = try allocator.alloc(u32, s.clusters.len);
     defer allocator.free(order);
     for (order, 0..) |*slot, i| slot.* = @intCast(i);
     std.mem.sort(u32, order, s.clusters, shallower);
-    for (order) |i| if (!s.clusters[i].synthetic) frame(lat, s.clusters[i]);
+    for (order) |i| if (!s.clusters[i].synthetic) boundary(lat, s.clusters[i]);
 }
 
 fn shallower(all: []const sketch.ClusterFrame, a: u32, b: u32) bool {
     return all[a].depth < all[b].depth;
 }
 
-fn frame(lat: *lattice.Lattice, f: sketch.ClusterFrame) void {
+fn boundary(lat: *lattice.Lattice, f: sketch.ClusterFrame) void {
     const r = f.rect;
     if (r.w < 2 or r.h < 2) return log.warn("cluster {d}: degenerate rect w={d} h={d}, skipped", .{ f.id, r.w, r.h });
     if (r.x < 0 or r.y < 0) return log.warn("cluster {d}: negative origin ({d},{d}), skipped", .{ f.id, r.x, r.y });
@@ -54,7 +54,7 @@ fn frame(lat: *lattice.Lattice, f: sketch.ClusterFrame) void {
     while (y <= span.y1) : (y += 1) {
         var x = span.x0;
         while (x <= span.x1) : (x += 1) {
-            const edge = span.rim(x, y) orelse continue;
+            const edge = span.border(x, y) orelse continue;
             const cell = lat.at(x, y);
             if (cell.occupant != .empty and cell.occupant != .cluster_border) continue;
             cell.* = .{ .occupant = .{ .cluster_border = .{ .cluster = f.id, .role = edge.role } }, .neighbours = edge.arms };
@@ -73,7 +73,7 @@ pub fn nodes(lat: *lattice.Lattice, s: sketch.Sketch) void {
                 const cell = lat.at(x, y);
                 if (cell.occupant != .empty) continue;
                 cell.* = .{ .occupant = .{ .node_interior = np.id }, .neighbours = .{}, .shape = np.shape, .colour = colour };
-                if (span.rim(x, y)) |edge| wall(lat, x, y, np.id, edge.role, edge.arms);
+                if (span.border(x, y)) |edge| wall(lat, x, y, np.id, edge.role, edge.arms);
             }
         }
         if (np.shape == .subroutine and np.rect.w >= 5 and np.rect.h >= 3) {

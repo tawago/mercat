@@ -35,8 +35,8 @@ test "every ink glyph is one column wide and none is a tofu cross; an invisible 
     };
 }
 
-test "a thick or dotted border stroke replaces the shape glyph, an invisible one keeps it; frames and segments follow their own kind; a rule meets the outline with tees" {
-    const frame: lattice.Occupant = .{ .cluster_border = .{ .cluster = 0, .role = .edge_n } };
+test "a thick or dotted border stroke replaces the shape glyph, an invisible one keeps it; cluster boundaries and segments follow their own kind; a rule meets the outline with tees" {
+    const boundary: lattice.Occupant = .{ .cluster_border = .{ .cluster = 0, .role = .edge_n } };
     try testing.expectEqual(@as(?u21, '┌'), inkOf(border(.corner_nw), "es", .thick, .round));
     try testing.expectEqual(@as(?u21, '┌'), inkOf(border(.corner_nw), "es", .dotted, .rhombus));
     try testing.expectEqual(@as(?u21, '┬'), inkOf(border(.edge_n), "esw", .dotted, .cylinder));
@@ -45,8 +45,8 @@ test "a thick or dotted border stroke replaces the shape glyph, an invisible one
     try testing.expectEqual(@as(?u21, '╞'), inkOf(border(.edge_w), "e", .thick, .rect));
     try testing.expectEqual(@as(?u21, '│'), inkOf(border(.edge_w), "ns", .dotted, .round));
     try testing.expectEqual(@as(?u21, '╭'), inkOf(border(.corner_nw), "es", .invisible, .round));
-    for ([_]lattice.EdgeKind{ .solid, .dotted, .invisible }) |stroke| try testing.expectEqual(@as(?u21, '┬'), inkOf(frame, "esw", stroke, .circle));
-    try testing.expectEqual(@as(?u21, '╥'), inkOf(frame, "esw", .thick, .circle));
+    for ([_]lattice.EdgeKind{ .solid, .dotted, .invisible }) |stroke| try testing.expectEqual(@as(?u21, '┬'), inkOf(boundary, "esw", stroke, .circle));
+    try testing.expectEqual(@as(?u21, '╥'), inkOf(boundary, "esw", .thick, .circle));
     try testing.expectEqual(@as(?u21, '│'), inkOf(.{ .edge_segment = .{ .edge = 0, .kind = .solid } }, "ns", .thick, .rect));
     try testing.expectEqual(@as(?u21, '─'), inkOf(border(.rule), "ew", .solid, .rect));
     try testing.expectEqual(@as(?u21, '├'), inkOf(border(.edge_w), "nes", .solid, .rect));

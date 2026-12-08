@@ -6,7 +6,7 @@ const lattice = @import("lattice.zig");
 const raster = @import("raster.zig");
 const ledger = @import("base/ledger.zig");
 const bundle_mod = @import("base/bundle.zig");
-const strokes = @import("raster/strokes.zig");
+const ink_paths = @import("raster/ink_paths.zig");
 
 const testing = std.testing;
 const pts = kit.pts;
@@ -102,7 +102,7 @@ test "an edge cell that meets a box is lost and leaves the box as it was" {
     try got.rows(2, "      ──");
 }
 
-test "a subgraph frame: bridge mode keeps it under a through run and refuses a corner arm, cross mode welds both; an edge that ends on it welds or stamps its head in either mode" {
+test "a cluster boundary: bridge mode keeps it under a through run and refuses a corner arm, cross mode welds both; an edge that ends on it welds or stamps its head in either mode" {
     const border: lattice.Cell = .{ .occupant = .{ .cluster_border = .{ .cluster = 0, .role = .edge_s } }, .neighbours = .{} };
     const through = pts(&.{ 5, 2, 5, 8 });
     const corner = pts(&.{ 2, 5, 6, 5, 6, 9 });
@@ -454,30 +454,30 @@ test "a subroutine gets its inner walls from width five up; a rule row becomes a
     }
 }
 
-fn frames(w: u32, h: u32, clusters: []const sketch.ClusterFrame) sketch.Sketch {
+fn clustered(w: u32, h: u32, clusters: []const sketch.ClusterFrame) sketch.Sketch {
     var s = kit.emptySketch(w, h, .TD);
     s.clusters = clusters;
     return s;
 }
 
-fn frame(id: u32, x: i32, y: i32, w: u32, h: u32, depth: u8) sketch.ClusterFrame {
+fn cluster(id: u32, x: i32, y: i32, w: u32, h: u32, depth: u8) sketch.ClusterFrame {
     return .{ .id = id, .rect = .{ .x = x, .y = y, .w = w, .h = h }, .parent_id = null, .label = "", .depth = depth };
 }
 
-test "a frame is a border; a deeper frame overwrites a shallower one where they coincide; a synthetic, oversize or degenerate frame paints nothing" {
-    const got = try ink(frames(8, 5, &.{ frame(20, 0, 0, 4, 3, 1), frame(10, 0, 0, 8, 5, 0) }));
+test "a cluster boundary is a border; a deeper cluster's overwrites a shallower one's where they coincide; a synthetic, oversize or degenerate one paints nothing" {
+    const got = try ink(clustered(8, 5, &.{ cluster(20, 0, 0, 4, 3, 1), cluster(10, 0, 0, 8, 5, 0) }));
     try got.rows(0, "┌──┐───┐\n│  │   │\n└──┘   │\n│      │\n└──────┘");
     try testing.expectEqual(@as(u32, 20), got.at(1, 0).occupant.cluster_border.cluster);
     try testing.expectEqual(@as(u32, 10), got.at(5, 0).occupant.cluster_border.cluster);
 
-    var ghost = frame(99, 1, 1, 3, 3, 0);
+    var ghost = cluster(99, 1, 1, 3, 3, 0);
     ghost.synthetic = true;
-    for ([_]sketch.ClusterFrame{ ghost, frame(99, 0, 0, 100, 100, 0), frame(99, 1, 1, 1, 3, 0) }) |f| {
-        for ((try ink(frames(5, 5, &.{f}))).lat.cells) |c| try testing.expect(c.occupant == .empty);
+    for ([_]sketch.ClusterFrame{ ghost, cluster(99, 0, 0, 100, 100, 0), cluster(99, 1, 1, 1, 3, 0) }) |f| {
+        for ((try ink(clustered(5, 5, &.{f}))).lat.cells) |c| try testing.expect(c.occupant == .empty);
     }
 }
 
-test "a frame takes an empty cell or another frame's, and leaves any other holder as it was" {
+test "a cluster boundary takes an empty cell or another cluster's, and leaves any other holder as it was" {
     const lat = try kit.makeLattice(kit.arena(), 5, 3);
     lat.at(0, 0).* = kit.wall(1, .corner_nw, "");
     lat.at(4, 0).* = kit.seg(1, "", .{});
@@ -486,7 +486,7 @@ test "a frame takes an empty cell or another frame's, and leaves any other holde
     lat.at(2, 0).* = .{ .occupant = .{ .node_interior = 3 }, .neighbours = .{} };
     lat.at(1, 0).* = .{ .occupant = .label_cont, .neighbours = .{} };
     lat.at(3, 2).* = .{ .occupant = .{ .cluster_border = .{ .cluster = 9, .role = .edge_s } }, .neighbours = .{} };
-    const got = try inkOn(lat, frames(5, 3, &.{frame(7, 0, 0, 5, 3, 0)}), .bridge);
+    const got = try inkOn(lat, clustered(5, 3, &.{cluster(7, 0, 0, 5, 3, 0)}), .bridge);
     const kept = [_]std.meta.Tag(lattice.Occupant){ .node_border, .edge_segment, .label_char, .arrowhead, .node_interior, .label_cont };
     for ([_][2]u32{ .{ 0, 0 }, .{ 4, 0 }, .{ 4, 2 }, .{ 0, 2 }, .{ 2, 0 }, .{ 1, 0 } }, kept) |p, tag| try testing.expectEqual(tag, std.meta.activeTag(got.at(p[0], p[1]).occupant));
     try testing.expectEqual(@as(u32, 7), got.at(3, 2).occupant.cluster_border.cluster);
@@ -504,7 +504,7 @@ test "where two writers share a cell the rail role beats the dropper role and bo
         .{ .fan_out_rail, .fan_in_rail, .fan_out_rail },
         .{ .back_edge, .self_loop, .back_edge },
     };
-    for (rows) |r| try testing.expectEqual(r[2], strokes.mergeRole(r[0], r[1]));
+    for (rows) |r| try testing.expectEqual(r[2], ink_paths.mergeRole(r[0], r[1]));
 }
 
 const Rgb = prim.Rgb;

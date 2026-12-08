@@ -241,7 +241,7 @@ test "the engine never imports the flowchart parser; the parser reaches the engi
 
 test "the width authority is open to every zone but sealed off base/ except types.zig" {
     try std.testing.expectEqual(@as(?[]const u8, null), checkImport("base/types.zig", "unicode"));
-    try std.testing.expectEqual(@as(?[]const u8, null), checkImport("raster/labels_write.zig", "unicode"));
+    try std.testing.expectEqual(@as(?[]const u8, null), checkImport("raster/text.zig", "unicode"));
     try std.testing.expectEqual(@as(?[]const u8, null), checkImport("grapheme_width_test.zig", "unicode"));
     try std.testing.expectEqualStrings(base_reason, checkImport("base/lanes.zig", "unicode").?);
     try std.testing.expectEqualStrings(base_reason, checkImport("base/types_test.zig", "unicode").?);

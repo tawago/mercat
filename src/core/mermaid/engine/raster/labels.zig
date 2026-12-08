@@ -70,7 +70,7 @@ pub fn rasterizeLabels(allocator: std.mem.Allocator, lat: *lattice.Lattice, s: s
         try edges.append(allocator, try midLabel(allocator, lat, tap.edge, tap.origin, .{ rail.pivot, tap.node }, &dropper, run, false, kept));
     };
     for (s.clusters) |cf| {
-        if (cf.label.len != 0 and !try frameLabel(lat, cf, &glyphs)) plan.cluster_dropped += 1;
+        if (cf.label.len != 0 and !try clusterTitle(lat, cf, &glyphs)) plan.cluster_dropped += 1;
     }
     try placeEnds(allocator, lat, s, &glyphs, &ends);
 
@@ -91,7 +91,7 @@ fn nodeLabel(lat: *lattice.Lattice, np: sketch.NodePlacement, glyphs: *text.Glyp
     return wrote > 0;
 }
 
-fn frameLabel(lat: *lattice.Lattice, cf: sketch.ClusterFrame, glyphs: *text.GlyphTable) error{OutOfMemory}!bool {
+fn clusterTitle(lat: *lattice.Lattice, cf: sketch.ClusterFrame, glyphs: *text.GlyphTable) error{OutOfMemory}!bool {
     if (cf.rect.w < 6 or cf.rect.h < 2 or cf.rect.y < 0 or cf.rect.y >= lat.height or cf.rect.x + 2 < 0) return false;
     const row: u32 = @intCast(cf.rect.y);
     const lead: u32 = @intCast(cf.rect.x + 2);
@@ -461,13 +461,13 @@ fn placeEnds(a: std.mem.Allocator, lat: *lattice.Lattice, s: sketch.Sketch, glyp
     };
 }
 
-const Halo = struct {
+const Clearing = struct {
     lx: i32,
     ly: i32,
     cc: i32,
     i: i32 = 0,
 
-    fn next(h: *Halo) ?Point {
+    fn next(h: *Clearing) ?Point {
         if (h.i >= 3 * (h.cc + 2)) return null;
         defer h.i += 1;
         return .{ .x = h.lx - 1 + @mod(h.i, h.cc + 2), .y = h.ly - 1 + @divTrunc(h.i, h.cc + 2) };
@@ -514,7 +514,7 @@ fn checkBorder(lat: *const lattice.Lattice, s: sketch.Sketch, slot: sketch.Slot,
 }
 
 fn ownPastStretch(lat: *const lattice.Lattice, s: sketch.Sketch, slot: sketch.Slot) bool {
-    var it: Halo = .{ .lx = slot.first, .ly = slot.row, .cc = slot.last - slot.first + 1 };
+    var it: Clearing = .{ .lx = slot.first, .ly = slot.row, .cc = slot.last - slot.first + 1 };
     while (it.next()) |p| if (!slot.onStretch(p) and ownInk(lat, s, slot.edge, p)) return true;
     return false;
 }
@@ -606,7 +606,7 @@ fn isLabel(lat: *const lattice.Lattice, p: Point) bool {
 }
 
 fn labelNear(lat: *const lattice.Lattice, s: sketch.Sketch, lx: i32, ly: i32, cc: i32) bool {
-    var it: Halo = .{ .lx = lx, .ly = ly, .cc = cc };
+    var it: Clearing = .{ .lx = lx, .ly = ly, .cc = cc };
     while (it.next()) |p| {
         if (p.y == ly and p.x >= lx and p.x < lx + cc) continue;
         if (!isLabel(lat, p)) continue;
@@ -632,7 +632,7 @@ fn ownInk(lat: *const lattice.Lattice, s: sketch.Sketch, origin: sketch.EdgeId, 
 }
 
 fn foreignNear(lat: *const lattice.Lattice, s: sketch.Sketch, origin: sketch.EdgeId, lx: i32, ly: i32, cc: i32) bool {
-    var it: Halo = .{ .lx = lx, .ly = ly, .cc = cc };
+    var it: Clearing = .{ .lx = lx, .ly = ly, .cc = cc };
     while (it.next()) |p| {
         const cell = lat.cell(p) orelse continue;
         const foreign = switch (cell.occupant) {
@@ -657,7 +657,7 @@ fn ownBox(lat: *const lattice.Lattice, node: sketch.NodeId, p: Point) bool {
 fn verdict(lat: *const lattice.Lattice, h: Host, run: text.Run, lx: i32, ly: i32) ?Omission {
     const cc: i32 = @intCast(run.cell_count);
     if (!free(lat, lx, ly, cc)) return .no_room;
-    var it: Halo = .{ .lx = lx, .ly = ly, .cc = cc };
+    var it: Clearing = .{ .lx = lx, .ly = ly, .cc = cc };
     while (it.next()) |p| switch (relationAt(lat, h, p.x, p.y)) {
         .label => return .no_room,
         .frame, .foreign_box => return .no_faithful_place,
