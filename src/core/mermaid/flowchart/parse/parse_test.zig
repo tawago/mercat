@@ -3,13 +3,12 @@ const kit = @import("../../kit_test.zig");
 const rows = @import("../../rows_test.zig");
 const sg = @import("../../engine/sem_graph.zig");
 const parser = @import("../parse.zig");
-const scanner = @import("scanner.zig");
 const token = @import("token.zig");
-const style = @import("style.zig");
+const builder = @import("builder.zig");
 
 const t = std.testing;
 const expectRows = rows.expectRows;
-const Scanner = scanner.Scanner;
+const Scanner = token.Scanner;
 
 fn parse(src: []const u8) !sg.SemGraph {
     return parser.parse(kit.arena(), src);
@@ -22,9 +21,9 @@ fn line(text: []const u8) !sg.SemGraph {
 fn tokens(src: []const u8) ![]const u8 {
     const a = kit.arena();
     var out: std.ArrayList([]const u8) = .empty;
-    var sc = Scanner.init(src);
+    var sc: Scanner = .{ .src = src };
     while (true) {
-        const tok = token.next(&sc);
+        const tok = sc.next();
         try out.append(a, switch (tok.kind) {
             .eof => return std.mem.join(a, " ", out.items),
             .newline => "newline",
@@ -125,7 +124,9 @@ test "both ends of a link read from its text; double-ended markers lex as one li
         .{ "o-.-o", "link:o-.-o:dotted circle circle -" },
         .{ "graph TB", "header:graph dir:TB" },
     });
-    for ([_]struct { []const u8, sg.Direction }{ .{ "LR", .LR }, .{ "BT", .BT }, .{ "RL", .RL }, .{ "TB", .TD }, .{ "TD", .TD } }) |c| try t.expectEqual(c[1], token.direction(c[0]));
+    for ([_]struct { []const u8, sg.Direction }{ .{ "LR", .LR }, .{ "BT", .BT }, .{ "RL", .RL }, .{ "TB", .TD }, .{ "TD", .TD } }) |c| {
+        try t.expectEqual(c[1], (try parse(try std.fmt.allocPrint(kit.arena(), "graph {s}\n", .{c[0]}))).direction);
+    }
 }
 
 test "keywords are words that are not followed by more word bytes" {
@@ -136,31 +137,31 @@ test "keywords are words that are not followed by more word bytes" {
 }
 
 test "a raw span stops at the end of the line and leaves it" {
-    var sc = Scanner.init("abc\nd]");
-    try t.expectEqualStrings("abc", sc.rawUntil(']'));
+    var sc: Scanner = .{ .src = "abc\nd]" };
+    try t.expectEqualStrings("abc", sc.rawUntil("]", false));
     try t.expectEqual('\n', sc.at(0));
 }
 
 test "a raw span with a string terminator skips the terminator; unterminated, it skips past the line end" {
-    var sc = Scanner.init("a]b]]c");
-    try t.expectEqualStrings("a]b", sc.rawUntilStr("]]"));
+    var sc: Scanner = .{ .src = "a]b]]c" };
+    try t.expectEqualStrings("a]b", sc.rawUntil("]]", true));
     try t.expectEqualStrings("c", sc.src[sc.pos..]);
-    sc = Scanner.init("ab\ncd");
-    try t.expectEqualStrings("ab", sc.rawUntilStr("))"));
+    sc = .{ .src = "ab\ncd" };
+    try t.expectEqualStrings("ab", sc.rawUntil("))", true));
     try t.expectEqual(4, sc.pos);
 }
 
 test "skipping the rest of a line stops at a semicolon, quoted or not, and at a newline" {
-    var sc = Scanner.init("fill:#f \"a;b\"; next\nmore");
+    var sc: Scanner = .{ .src = "fill:#f \"a;b\"; next\nmore" };
     for ([_]usize{ 10, 13, 19, 24 }) |stop| {
-        sc.skipRest();
+        _ = sc.until("\n;");
         try t.expectEqual(stop, sc.pos);
         sc.skip(1);
     }
 }
 
 test "unquote trims blanks and one matching pair of quotes" {
-    for ([_][2][]const u8{ .{ "  \"a b\" \r", "a b" }, .{ "'a b'", "a b" }, .{ "\"a'", "\"a'" }, .{ "\"", "\"" } }) |c| try t.expectEqualStrings(c[1], scanner.unquote(c[0]));
+    for ([_][2][]const u8{ .{ "  \"a b\" \r", "a b" }, .{ "'a b'", "a b" }, .{ "\"a'", "\"a'" }, .{ "\"", "\"" } }) |c| try t.expectEqualStrings(c[1], token.unquote(c[0]));
 }
 
 test "the stroke is found among the other properties, three hex digits expand, blanks, upper case and !important are read; widths, dashes, malformed and named colours give none" {
@@ -176,7 +177,7 @@ test "the stroke is found among the other properties, three hex digits expand, b
         .{ "stroke:red", "-" },
         .{ "stroke:", "-" },
         .{ "stroke:#1234567", "-" },
-    }) |c| try rows.expectText(c[1], style.strokeOf(c[0]));
+    }) |c| try rows.expectText(c[1], builder.strokeOf(c[0]));
 }
 
 test "linkProps drops a leading interpolate curve and nothing else" {
@@ -185,7 +186,7 @@ test "linkProps drops a leading interpolate curve and nothing else" {
         .{ " interpolate linear", "" },
         .{ " interpolated:#f00", " interpolated:#f00" },
         .{ " stroke:#f00", " stroke:#f00" },
-    }) |c| try t.expectEqualStrings(c[1], style.linkProps(c[0]));
+    }) |c| try t.expectEqualStrings(c[1], builder.linkProps(c[0]));
 }
 
 test "empty graph" {
