@@ -9,252 +9,150 @@ const permits_mod = @import("ledger/permits.zig");
 const raster = @import("raster.zig");
 const score_mod = @import("score.zig");
 
-const test_bundle_permits: ledger.BundlePermits = .{ .policy = .joined };
+const expect = std.testing.expect;
+const expectEqual = std.testing.expectEqual;
+const Point = sketch_mod.Point;
+const no_permits: ledger.BundlePermits = .{ .policy = .joined };
 
-fn testBundlePermits() *const ledger.BundlePermits {
-    return &test_bundle_permits;
+fn counts(s: sketch_mod.Sketch, mode: @import("prim").SubgraphEdges) !score_mod.RasterCounts {
+    return (try select.evaluate(kit.arena(), s, .TD, 0, mode)).counts;
 }
 
 test "truncate cannot win while natural fits cleanly" {
     const a = kit.arena();
     const g = try kit.graph("flowchart TD\n  A --> B\n  B --> C\n");
-    const candidates = try ladder.enumerate(a, g, testBundlePermits(), 80);
-    const natural = candidates[@backingInt(ladder.Rung.natural)];
-    const truncate = candidates[@backingInt(ladder.Rung.truncate)];
-    const ns = try score_mod.eval(a, natural.sketch, g.direction, 0, try select.audit(a, natural.sketch, .bridge));
-    const ts = try score_mod.eval(a, truncate.sketch, g.direction, 4, try select.audit(a, truncate.sketch, .bridge));
-    try std.testing.expectEqual(@as(u32, 0), ns.t0_fit);
-    try std.testing.expectEqual(@as(u32, 0), ns.t1_integrity);
-    try std.testing.expect(ts.lessThan(ns));
-    const winner = candidates[try select.argmin(a, candidates, g.direction, .bridge)];
-    try std.testing.expect(winner.rung != .truncate);
+    const candidates = try ladder.enumerate(a, g, &no_permits, 80);
+    const ns = (try select.evaluate(a, candidates[@backingInt(ladder.Rung.natural)].sketch, g.direction, 0, .bridge)).score;
+    const ts = (try select.evaluate(a, candidates[@backingInt(ladder.Rung.truncate)].sketch, g.direction, 4, .bridge)).score;
+    try expectEqual(@as(u32, 0), ns.t0_fit);
+    try expectEqual(@as(u32, 0), ns.t1_integrity);
+    try expect(ts.lessThan(ns));
+    try expect(candidates[try select.argmin(a, candidates, g.direction, .bridge)].rung != .truncate);
 }
 
 test "packed candidates: a TD parallel graph yields clustered motif_pack candidates; LR yields none" {
     const a = kit.arena();
-    const g = try kit.graph(
-        \\flowchart TD
-        \\  A --> B1 --> C1
-        \\  A --> B2 --> C2
-        \\
-    );
-    const packed_cands = try select.packedCandidates(a, g, testBundlePermits(), 80);
-    try std.testing.expect(packed_cands.len != 0);
-    for (packed_cands) |cand| {
-        try std.testing.expectEqual(ladder.Transform.motif_pack, cand.transform);
-        try std.testing.expect(cand.sketch.clusters.len != 0);
-    }
-    const g_lr = try kit.graph("flowchart LR\n  A --> B1 --> C1\n  A --> B2 --> C2\n");
-    try std.testing.expectEqual(@as(usize, 0), (try select.packedCandidates(a, g_lr, testBundlePermits(), 80)).len);
+    const packed_cands = try select.packedCandidates(a, try kit.graph("flowchart TD\n  A --> B1 --> C1\n  A --> B2 --> C2\n"), &no_permits, 80);
+    try expect(packed_cands.len != 0);
+    for (packed_cands) |cand| try expect(cand.transform == .motif_pack and cand.sketch.clusters.len != 0);
+    try expectEqual(@as(usize, 0), (try select.packedCandidates(a, try kit.graph("flowchart LR\n  A --> B1 --> C1\n  A --> B2 --> C2\n"), &no_permits, 80)).len);
 }
 
 test "a clustered render's rail bundles come from its piece plan and survive the stitch" {
     const a = kit.arena();
-    const g = try kit.graph(
-        \\flowchart TD
-        \\  subgraph S
-        \\    A --> B
-        \\    A --> C
-        \\    A --> D
-        \\  end
-        \\  B --> Z
-        \\
-    );
+    const g = try kit.graph("flowchart TD\n  subgraph S\n    A --> B\n    A --> C\n    A --> D\n  end\n  B --> Z\n");
     const permits = (try permits_mod.build(a, g, .joined)).plan;
-    const winner = try select.choose(a, g, &permits, 120, .bridge);
-    try std.testing.expectEqual(@as(usize, 1), winner.cand.sketch.sharing.realized.selected_bundles.len);
-    const rail = winner.cand.sketch.sharing.realized.selected_bundles[0];
-    try std.testing.expectEqual(@as(usize, 3), rail.members.len);
-    try std.testing.expect(winner.cand.sketch.sharing.bundles.len > 0);
-    for (winner.cand.sketch.sharing.bundles) |set| {
-        try std.testing.expect(set.origin == .selected_bundle or set.origin == .port_share);
-        try std.testing.expect(set.members.len >= 2);
-    }
+    const sharing = (try select.choose(a, g, &permits, 120, .bridge)).cand.sketch.sharing;
+    try expectEqual(@as(usize, 1), sharing.realized.selected_bundles.len);
+    const rail = sharing.realized.selected_bundles[0];
+    try expectEqual(@as(usize, 3), rail.members.len);
     var plan_sets: usize = 0;
-    for (winner.cand.sketch.sharing.bundles) |set| {
+    for (sharing.bundles) |set| {
+        try expect((set.origin == .selected_bundle or set.origin == .port_share) and set.members.len >= 2);
         if (set.origin != .selected_bundle) continue;
         plan_sets += 1;
         try std.testing.expectEqualSlices(ledger.EdgeId, rail.members, set.members);
     }
-    try std.testing.expectEqual(@as(usize, 1), plan_sets);
+    try expectEqual(@as(usize, 1), plan_sets);
 }
 
-fn permitsFor(a: std.mem.Allocator, g: sem_graph.SemGraph) !ledger.BundlePermits {
-    var plan = (try permits_mod.build(a, g, .joined)).plan;
+fn permitsFor(g: sem_graph.SemGraph) !ledger.BundlePermits {
+    var plan = (try permits_mod.build(kit.arena(), g, .joined)).plan;
     plan.scope = .skipped_clustered;
     return plan;
 }
 
 test "the audit prices the raster that ships: the subgraph-edge mode changes the counts" {
     const a = kit.arena();
-    const g = try kit.graph(
-        \\flowchart TD
-        \\  subgraph S1
-        \\    A --> B
-        \\  end
-        \\  subgraph S2
-        \\    C --> D
-        \\  end
-        \\  A --> D
-        \\  C --> B
-        \\
-    );
-    const permits = try permitsFor(a, g);
+    const g = try kit.graph("flowchart TD\n  subgraph S1\n    A --> B\n  end\n  subgraph S2\n    C --> D\n  end\n  A --> D\n  C --> B\n");
+    const permits = try permitsFor(g);
     const winner = try select.choose(a, g, &permits, 90, .cross);
     const shipped = winner.report;
-    const priced = try select.audit(a, winner.cand.sketch, .cross);
-    const redrawn = try raster.rasterize(a, winner.cand.sketch, .cross);
-    try std.testing.expectEqualDeep(redrawn.lattice.cells, shipped.lattice.cells);
-    try std.testing.expectEqual(shipped.arrow_base.violations, priced.arrow_base);
-    try std.testing.expectEqual(shipped.crossings.foreign_junction_violation, priced.foreign_junction);
-    try std.testing.expectEqual(shipped.crossings.arrowhead_transit_violation, priced.arrowhead_transit);
-    try std.testing.expectEqual(shipped.edge_cells_lost, priced.edge_cells_lost);
-    const counterfactual = try select.audit(a, winner.cand.sketch, .bridge);
-    try std.testing.expect(counterfactual.arrow_base != priced.arrow_base);
+    const priced = try counts(winner.cand.sketch, .cross);
+    try std.testing.expectEqualDeep((try raster.rasterize(a, winner.cand.sketch, .cross)).lattice.cells, shipped.lattice.cells);
+    try expectEqual(shipped.arrow_base.violations, priced.arrow_base);
+    try expectEqual(shipped.crossings.foreign_junction_violation, priced.foreign_junction);
+    try expectEqual(shipped.crossings.arrowhead_transit_violation, priced.arrowhead_transit);
+    try expectEqual(shipped.edge_cells_lost, priced.edge_cells_lost);
+    try expect((try counts(winner.cand.sketch, .bridge)).arrow_base != priced.arrow_base);
 }
 
-fn bridgePinSketch(cross_x: i32, polys: *[2][2]sketch_mod.Point, nodes: *[2]sketch_mod.NodePlacement, edges: *[2]sketch_mod.EdgePath) sketch_mod.Sketch {
-    nodes.* = .{
-        .{ .id = 1, .rect = .{ .x = 0, .y = 0, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
-        .{ .id = 2, .rect = .{ .x = 8, .y = 0, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
-    };
-    polys.* = .{ .{ .{ .x = 4, .y = 1 }, .{ .x = 8, .y = 1 } }, .{ .{ .x = cross_x, .y = 5 }, .{ .x = cross_x, .y = 0 } } };
-    edges.* = .{
-        .{
-            .id = 0,
-            .from = 1,
-            .to = 2,
-            .polyline = polys[0][0..],
-            .port_from = .{ .node = 1, .side = .east, .offset = 1 },
-            .port_to = .{ .node = 2, .side = .west, .offset = 1 },
-            .arrow_from = .none,
-            .arrow_to = .filled,
-            .label = null,
-            .kind = .solid,
-        },
-        .{
-            .id = 1,
-            .from = 3,
-            .to = 4,
-            .polyline = polys[1][0..],
-            .port_from = .{ .node = 3, .side = .north, .offset = 0 },
-            .port_to = .{ .node = 4, .side = .south, .offset = 0 },
-            .arrow_from = .none,
-            .arrow_to = .none,
-            .label = null,
-            .kind = .solid,
-        },
-    };
-    return .{
-        .bbox = .{ .x = 0, .y = 0, .w = 13, .h = 6 },
-        .direction = .TD,
-        .nodes = nodes[0..],
-        .clusters = &.{},
-        .edges = edges[0..],
-        .diagnostics = &.{},
-        .budget = .{ .max_width = 80, .rung = 0 },
-    };
+fn bridgePin(cross_x: i32) !sketch_mod.Sketch {
+    const a = kit.arena();
+    var s = kit.emptySketch(13, 6, .TD);
+    s.nodes = try a.dupe(sketch_mod.NodePlacement, &.{ kit.mkPlacement(1, .{ .x = 0, .y = 0, .w = 5, .h = 3 }), kit.mkPlacement(2, .{ .x = 8, .y = 0, .w = 5, .h = 3 }) });
+    s.edges = try a.dupe(sketch_mod.EdgePath, &.{
+        kit.makeEdge(0, try a.dupe(Point, &.{ .{ .x = 4, .y = 1 }, .{ .x = 8, .y = 1 } }), .{ .from = 1, .to = 2, .offsets = .{ 1, 1 } }),
+        kit.makeEdge(1, try a.dupe(Point, &.{ .{ .x = cross_x, .y = 5 }, .{ .x = cross_x, .y = 0 } }), .{ .from = 3, .to = 4, .sides = .{ .north, .south }, .arrow_to = .none }),
+    });
+    return s;
+}
+
+fn winnerOf(raw: sketch_mod.Sketch, dodged: sketch_mod.Sketch) !usize {
+    return select.argmin(kit.arena(), &.{ .{ .rung = .natural, .sketch = raw, .transform = .raw }, .{ .rung = .natural, .sketch = dodged, .transform = .bridge_dodged } }, .TD, .bridge);
 }
 
 test "bridge variants: the real-raster score decides, and flips when the counts flip" {
-    const a = kit.arena();
-    var polys_clean: [2][2]sketch_mod.Point = undefined;
-    var nodes_clean: [2]sketch_mod.NodePlacement = undefined;
-    var edges_clean: [2]sketch_mod.EdgePath = undefined;
-    const clean = bridgePinSketch(5, &polys_clean, &nodes_clean, &edges_clean);
-    var polys_bad: [2][2]sketch_mod.Point = undefined;
-    var nodes_bad: [2]sketch_mod.NodePlacement = undefined;
-    var edges_bad: [2]sketch_mod.EdgePath = undefined;
-    const bad = bridgePinSketch(7, &polys_bad, &nodes_bad, &edges_bad);
-    const c_clean = try select.audit(a, clean, .bridge);
-    const c_bad = try select.audit(a, bad, .bridge);
-    try std.testing.expectEqual(@as(u32, 0), c_clean.arrowhead_transit);
-    try std.testing.expect(c_bad.arrowhead_transit > 0);
-    const cands_a = [_]ladder.Candidate{ .{ .rung = .natural, .sketch = clean, .transform = .raw }, .{ .rung = .natural, .sketch = bad, .transform = .bridge_dodged } };
-    try std.testing.expectEqual(@as(usize, 0), try select.argmin(a, &cands_a, .TD, .bridge));
-    const cands_b = [_]ladder.Candidate{ .{ .rung = .natural, .sketch = bad, .transform = .raw }, .{ .rung = .natural, .sketch = clean, .transform = .bridge_dodged } };
-    try std.testing.expectEqual(@as(usize, 1), try select.argmin(a, &cands_b, .TD, .bridge));
-    _ = score_mod.W_ARROWHEAD_TRANSIT;
+    const clean = try bridgePin(5);
+    const bad = try bridgePin(7);
+    try expectEqual(@as(u32, 0), (try counts(clean, .bridge)).arrowhead_transit);
+    try expect((try counts(bad, .bridge)).arrowhead_transit > 0);
+    try expectEqual(@as(usize, 0), try winnerOf(clean, bad));
+    try expectEqual(@as(usize, 1), try winnerOf(bad, clean));
+}
+
+test "a crossing on the cell behind an arrowhead is priced; one cell further back is not" {
+    const far = try bridgePin(5);
+    const base = try bridgePin(6);
+    try expectEqual(@as(u32, 0), (try counts(far, .bridge)).crossed_base);
+    try expectEqual(@as(u32, 1), (try counts(base, .bridge)).crossed_base);
+    try expectEqual(@as(usize, 1), try winnerOf(base, far));
+}
+
+fn sameInk(x: sketch_mod.Sketch, y: sketch_mod.Sketch) bool {
+    if (x.edges.len != y.edges.len) return false;
+    for (x.edges, y.edges) |ex, ey| {
+        if (ex.polyline.len != ey.polyline.len) return false;
+        for (ex.polyline, ey.polyline) |px, py| if (!px.eql(py)) return false;
+    }
+    return true;
 }
 
 test "bridge variants: a clustered graph enumerates dodged/railed twins behind the raw set" {
     const a = kit.arena();
     const flat = try kit.graph("flowchart TD\n  A --> B\n  A --> C\n");
-    const flat_permits = try permitsFor(a, flat);
-    const flat_set = try select.enumerateAll(a, flat, &flat_permits, 120);
-    for (flat_set) |c| try std.testing.expect(c.transform != .bridge_dodged and c.transform != .bridge_railed);
-    const clustered = try kit.graph(
-        \\flowchart TD
-        \\  subgraph S1
-        \\    A --> B
-        \\  end
-        \\  subgraph S2
-        \\    C --> D
-        \\  end
-        \\  A --> C
-        \\  A --> D
-        \\  B --> D
-    );
-    const permits = try permitsFor(a, clustered);
+    const flat_permits = try permitsFor(flat);
+    for (try select.enumerateAll(a, flat, &flat_permits, 120)) |c| try expect(c.transform != .bridge_dodged and c.transform != .bridge_railed);
+    const clustered = try kit.graph("flowchart TD\n  subgraph S1\n    A --> B\n  end\n  subgraph S2\n    C --> D\n  end\n  A --> C\n  A --> D\n  B --> D");
+    const permits = try permitsFor(clustered);
     const set = try select.enumerateAll(a, clustered, &permits, 120);
     var last_raw: usize = 0;
     var first_bridge: usize = set.len;
-    for (set, 0..) |c, i| {
-        switch (c.transform) {
-            .raw => last_raw = i,
-            .bridge_dodged, .bridge_railed => {
-                first_bridge = @min(first_bridge, i);
-                for (set) |base| {
-                    if (base.transform != .raw or base.rung != c.rung) continue;
-                    var same = base.sketch.edges.len == c.sketch.edges.len;
-                    if (same) for (base.sketch.edges, c.sketch.edges) |ea, eb| {
-                        if (ea.polyline.len != eb.polyline.len) same = false;
-                    };
-                    try std.testing.expect(!same or blk: {
-                        var differs = false;
-                        for (base.sketch.edges, c.sketch.edges) |ea, eb| {
-                            for (ea.polyline, eb.polyline) |pa, pb| {
-                                if (pa.x != pb.x or pa.y != pb.y) differs = true;
-                            }
-                        }
-                        break :blk differs;
-                    });
-                }
-            },
-            else => {},
-        }
-    }
-    try std.testing.expect(first_bridge > last_raw);
-}
-
-fn unroute(a: std.mem.Allocator, s: sketch_mod.Sketch, edge: usize) !sketch_mod.Sketch {
-    var out = s;
-    const edges = try a.dupe(sketch_mod.EdgePath, s.edges);
-    edges[edge].polyline = &.{};
-    out.edges = edges;
-    return out;
-}
-
-fn clip(s: sketch_mod.Sketch) sketch_mod.Sketch {
-    var out = s;
-    out.budget.max_width = s.bbox.w - 1;
-    return out;
+    for (set, 0..) |c, i| switch (c.transform) {
+        .raw => last_raw = i,
+        .bridge_dodged, .bridge_railed => {
+            first_bridge = @min(first_bridge, i);
+            for (set) |base| try expect(base.transform != .raw or base.rung != c.rung or !sameInk(base.sketch, c.sketch));
+        },
+        else => {},
+    };
+    try expect(first_bridge > last_raw);
 }
 
 test "a clipped candidate that routes everything beats a fitting one with an unrouted edge" {
     const a = kit.arena();
     const g = try kit.graph("flowchart TD\n  A --> B\n  B --> C\n");
-    const set = try select.enumerateAll(a, g, testBundlePermits(), 120);
-    const natural = set[@backingInt(ladder.Rung.natural)];
-    const cands = [_]ladder.Candidate{
-        .{ .rung = .natural, .sketch = clip(natural.sketch), .transform = .raw },
-        .{ .rung = .tight, .sketch = try unroute(a, natural.sketch, 0), .transform = .raw },
-    };
-    const clipped = (try select.evaluate(a, cands[0].sketch, .TD, 0, .bridge)).score;
-    const omitting = (try select.evaluate(a, cands[1].sketch, .TD, 1, .bridge)).score;
-    try std.testing.expect(clipped.t0_fit > 0);
-    try std.testing.expectEqual(@as(u32, 1), omitting.t_omit.relations);
-    try std.testing.expectEqual(@as(usize, 0), try select.chooseIndex(a, g, &cands, .bridge));
+    const natural = (try select.enumerateAll(a, g, &no_permits, 120))[@backingInt(ladder.Rung.natural)].sketch;
+    var clipped = natural;
+    clipped.budget.max_width = natural.bbox.w - 1;
+    var unrouted = natural;
+    const edges = try a.dupe(sketch_mod.EdgePath, natural.edges);
+    edges[0].polyline = &.{};
+    unrouted.edges = edges;
+    const cands = [_]ladder.Candidate{ .{ .rung = .natural, .sketch = clipped, .transform = .raw }, .{ .rung = .tight, .sketch = unrouted, .transform = .raw } };
+    try expect((try select.evaluate(a, clipped, .TD, 0, .bridge)).score.t0_fit > 0);
+    try expectEqual(@as(u32, 1), (try select.evaluate(a, unrouted, .TD, 1, .bridge)).score.t_omit.relations);
+    try expectEqual(@as(usize, 0), try select.chooseIndex(a, g, &cands, .bridge));
 }
 
 test "fewer omitted labels beat a lower composite, and an unrouted relation outranks labels" {
@@ -263,17 +161,17 @@ test "fewer omitted labels beat a lower composite, and an unrouted relation outr
     dropping.t4_index = 0;
     dropping.t12_composite = 0;
     dropping.t_omit.labels = 1;
-    try std.testing.expect(keeping.lessThan(dropping));
-    try std.testing.expect(score_mod.displacesNatural(keeping, dropping));
+    try expect(keeping.lessThan(dropping));
+    try expect(score_mod.displacesNatural(keeping, dropping));
     var unrouting = keeping;
     unrouting.t_omit.relations = 1;
     var labelless = keeping;
     labelless.t_omit.labels = 5;
-    try std.testing.expect(labelless.lessThan(unrouting));
+    try expect(labelless.lessThan(unrouting));
     var clipped = keeping;
     clipped.t0_fit = 1;
-    try std.testing.expect(clipped.lessThan(unrouting));
-    try std.testing.expect(labelless.lessThan(clipped));
+    try expect(clipped.lessThan(unrouting));
+    try expect(labelless.lessThan(clipped));
 }
 
 test "the natural margin never keeps natural over a candidate with fewer omissions" {
@@ -282,61 +180,16 @@ test "the natural margin never keeps natural over a candidate with fewer omissio
     close.t4_index = 1;
     close.t_omit = .{};
     close.t12_composite = natural.t12_composite + score_mod.NATURAL_PREFERENCE_MARGIN * 4;
-    try std.testing.expect(score_mod.displacesNatural(close, natural));
+    try expect(score_mod.displacesNatural(close, natural));
     close.t12_composite = natural.t12_composite - 1;
-    try std.testing.expect(score_mod.displacesNatural(close, natural));
-}
-
-test "a crossing on the cell behind an arrowhead is priced; one cell further back is not" {
-    const a = kit.arena();
-    var polys_far: [2][2]sketch_mod.Point = undefined;
-    var nodes_far: [2]sketch_mod.NodePlacement = undefined;
-    var edges_far: [2]sketch_mod.EdgePath = undefined;
-    const far = bridgePinSketch(5, &polys_far, &nodes_far, &edges_far);
-    var polys_base: [2][2]sketch_mod.Point = undefined;
-    var nodes_base: [2]sketch_mod.NodePlacement = undefined;
-    var edges_base: [2]sketch_mod.EdgePath = undefined;
-    const base = bridgePinSketch(6, &polys_base, &nodes_base, &edges_base);
-    try std.testing.expectEqual(@as(u32, 0), (try select.audit(a, far, .bridge)).crossed_base);
-    try std.testing.expectEqual(@as(u32, 1), (try select.audit(a, base, .bridge)).crossed_base);
-    const cands = [_]ladder.Candidate{ .{ .rung = .natural, .sketch = base, .transform = .raw }, .{ .rung = .natural, .sketch = far, .transform = .bridge_dodged } };
-    try std.testing.expectEqual(@as(usize, 1), try select.argmin(a, &cands, .TD, .bridge));
+    try expect(score_mod.displacesNatural(close, natural));
 }
 
 test "a stray is named by the edge its ink bears, never by the number it was drawn under" {
-    const a = kit.arena();
-    const poly = [_]sketch_mod.Point{ .{ .x = 0, .y = 0 }, .{ .x = 0, .y = 4 } };
-    const path = struct {
-        fn at(id: ledger.EdgeId, origin: ledger.EdgeId, pts: []const sketch_mod.Point) sketch_mod.EdgePath {
-            return .{
-                .id = id,
-                .from = 0,
-                .to = 1,
-                .polyline = pts,
-                .port_from = .{ .node = 0, .side = .south, .offset = 0 },
-                .port_to = .{ .node = 1, .side = .north, .offset = 0 },
-                .arrow_from = .none,
-                .arrow_to = .filled,
-                .label = null,
-                .kind = .solid,
-                .origin = origin,
-            };
-        }
-    };
-    const edges = [_]sketch_mod.EdgePath{ path.at(9, 3, &poly), path.at(5, std.math.maxInt(ledger.EdgeId), &poly) };
+    const poly = [_]Point{ .{ .x = 0, .y = 0 }, .{ .x = 0, .y = 4 } };
+    var s = kit.emptySketch(3, 5, .TD);
+    s.edges = &.{ kit.makeEdge(9, &poly, .{ .origin = 3 }), kit.makeEdge(5, &poly, .{}) };
     const taps = [_]sketch_mod.Tap{.{ .edge = 8, .node = 2, .at = .{ .x = 2, .y = 2 }, .landing = .{ .x = 2, .y = 4 }, .origin = 4 }};
-    const stem = [_]sketch_mod.Point{ .{ .x = 0, .y = 0 }, .{ .x = 0, .y = 2 } };
-    const rails = [_]sketch_mod.Rail{.{ .pivot = 0, .stem = &stem, .crossbar = .{ .{ .x = 0, .y = 2 }, .{ .x = 2, .y = 2 } }, .taps = &taps, .kind = .solid }};
-    const s: sketch_mod.Sketch = .{
-        .bbox = .{ .x = 0, .y = 0, .w = 3, .h = 5 },
-        .direction = .TD,
-        .nodes = &.{},
-        .clusters = &.{},
-        .edges = &edges,
-        .rails = &rails,
-        .diagnostics = &.{},
-        .budget = .{ .max_width = 80, .rung = 0 },
-    };
-    const names = try select.namesOf(a, s, &.{ 9, 8, 5, 9 });
-    try std.testing.expectEqualSlices(ledger.EdgeId, &.{ 3, 4, 5 }, names);
+    s.rails = &.{.{ .pivot = 0, .stem = poly[0..1] ++ [_]Point{.{ .x = 0, .y = 2 }}, .crossbar = .{ .{ .x = 0, .y = 2 }, .{ .x = 2, .y = 2 } }, .taps = &taps, .kind = .solid }};
+    try std.testing.expectEqualSlices(ledger.EdgeId, &.{ 3, 4, 5 }, try select.namesOf(kit.arena(), s, &.{ 9, 8, 5, 9 }));
 }

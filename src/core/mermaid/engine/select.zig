@@ -162,10 +162,6 @@ pub fn chooseIndex(aa: std.mem.Allocator, graph: sem_graph.SemGraph, candidates:
     return pickInOrder(aa, graph, candidates, try evaluateAll(aa, candidates, graph.direction, subgraph_edges));
 }
 
-pub fn audit(aa: std.mem.Allocator, s: sketch_mod.Sketch, subgraph_edges: prim.SubgraphEdges) !score_mod.RasterCounts {
-    return countsOf(aa, try raster.rasterize(aa, s, subgraph_edges));
-}
-
 fn countsOf(aa: std.mem.Allocator, report: raster.RasterReport) !score_mod.RasterCounts {
     return .{
         .labels_dropped = report.labels_dropped,
