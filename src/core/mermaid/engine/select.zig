@@ -9,46 +9,24 @@ const score_mod = @import("score.zig");
 const raster = @import("raster.zig");
 const motif_mod = @import("motif.zig");
 const ink_faults = @import("raster/ink_faults.zig");
-
 const Candidate = ladder.Candidate;
 
 pub fn resolvePermits(aa: std.mem.Allocator, graph: sem_graph.SemGraph) !permits_mod.BuildResult {
-    const result = try permits_mod.build(aa, graph, .joined);
-    if (result.report.bundle_permits_skipped_clustered) return result;
-    const validation = try permits_mod.validate(aa, graph, result.plan);
-    if (!validation.valid()) return error.InvalidBundlePermits;
-    return result;
+    return permits_mod.build(aa, graph, .joined);
 }
 
-pub const Chosen = struct {
-    cand: Candidate,
-    report: raster.RasterReport,
-};
+pub const Chosen = struct { cand: Candidate, report: raster.RasterReport };
 
-pub fn choose(
-    aa: std.mem.Allocator,
-    graph: sem_graph.SemGraph,
-    bundle_permits: *const ledger.BundlePermits,
-    max_width: u32,
-    subgraph_edges: prim.SubgraphEdges,
-) !Chosen {
+pub fn choose(aa: std.mem.Allocator, graph: sem_graph.SemGraph, bundle_permits: *const ledger.BundlePermits, max_width: u32, subgraph_edges: prim.SubgraphEdges) !Chosen {
     const candidates = try enumerateAll(aa, graph, bundle_permits, max_width);
     const evals = try evaluateAll(aa, candidates, graph.direction, subgraph_edges);
     const i = if (graph.degradation.walk == .in_order) try pickInOrder(aa, graph, candidates, evals) else pick(candidates, evals);
     return .{ .cand = candidates[i], .report = evals[i].report };
 }
 
-pub const Settled = struct {
-    graph: sem_graph.SemGraph,
-    chosen: Chosen,
-};
+pub const Settled = struct { graph: sem_graph.SemGraph, chosen: Chosen };
 
-pub fn settle(
-    aa: std.mem.Allocator,
-    graph: sem_graph.SemGraph,
-    max_width: u32,
-    subgraph_edges: prim.SubgraphEdges,
-) !Settled {
+pub fn settle(aa: std.mem.Allocator, graph: sem_graph.SemGraph, max_width: u32, subgraph_edges: prim.SubgraphEdges) !Settled {
     const framed = try settleKeys(aa, graph, max_width, subgraph_edges);
     if (graph.clusters.len == 0 or !graph.degradation.omit_cluster_boundaries) return framed;
     const bad = try untraceableChosen(aa, framed);
@@ -69,12 +47,7 @@ fn untraceableChosen(aa: std.mem.Allocator, s: Settled) !u32 {
         looped + ink_faults.strayHeads(r.lattice) + try ink_faults.meets(aa, s.chosen.cand.sketch, try shareKeys(aa, s.graph));
 }
 
-fn settleKeys(
-    aa: std.mem.Allocator,
-    graph: sem_graph.SemGraph,
-    max_width: u32,
-    subgraph_edges: prim.SubgraphEdges,
-) !Settled {
+fn settleKeys(aa: std.mem.Allocator, graph: sem_graph.SemGraph, max_width: u32, subgraph_edges: prim.SubgraphEdges) !Settled {
     const shared = try settleShared(aa, graph, max_width, subgraph_edges);
     const edges = try aa.dupe(sem_graph.Edge, shared.graph.edges);
     var keyed = false;
@@ -106,12 +79,7 @@ fn faults(aa: std.mem.Allocator, c: Chosen) !u64 {
         r.crossings.arrowhead_transit_violation + r.arrow_base.violations + r.arrow_base.lateral_arms + r.arrow_base.crossed_base;
 }
 
-fn settleShared(
-    aa: std.mem.Allocator,
-    graph: sem_graph.SemGraph,
-    max_width: u32,
-    subgraph_edges: prim.SubgraphEdges,
-) !Settled {
+fn settleShared(aa: std.mem.Allocator, graph: sem_graph.SemGraph, max_width: u32, subgraph_edges: prim.SubgraphEdges) !Settled {
     var g = graph;
     var rounds: usize = 0;
     while (true) : (rounds += 1) {
@@ -178,18 +146,9 @@ fn metRail(aa: std.mem.Allocator, s: sketch_mod.Sketch) !?[]const ledger.EdgeId 
     return null;
 }
 
-pub fn chooseIndex(
-    aa: std.mem.Allocator,
-    graph: sem_graph.SemGraph,
-    candidates: []const Candidate,
-    subgraph_edges: prim.SubgraphEdges,
-) !usize {
+pub fn chooseIndex(aa: std.mem.Allocator, graph: sem_graph.SemGraph, candidates: []const Candidate, subgraph_edges: prim.SubgraphEdges) !usize {
     if (graph.degradation.walk == .scored) return argmin(aa, candidates, graph.direction, subgraph_edges);
     return pickInOrder(aa, graph, candidates, try evaluateAll(aa, candidates, graph.direction, subgraph_edges));
-}
-
-pub fn audit(aa: std.mem.Allocator, s: sketch_mod.Sketch, subgraph_edges: prim.SubgraphEdges) !score_mod.RasterCounts {
-    return countsOf(aa, try raster.rasterize(aa, s, subgraph_edges));
 }
 
 fn countsOf(aa: std.mem.Allocator, report: raster.RasterReport) !score_mod.RasterCounts {
@@ -217,91 +176,41 @@ fn labelCells(aa: std.mem.Allocator, lat: @FieldType(raster.RasterReport, "latti
     return out.items;
 }
 
-pub const Evaluation = struct {
-    counts: score_mod.RasterCounts,
-    score: score_mod.Score,
-    report: raster.RasterReport,
-};
+pub const Evaluation = struct { counts: score_mod.RasterCounts, score: score_mod.Score, report: raster.RasterReport };
 
-pub fn evaluate(
-    aa: std.mem.Allocator,
-    s: sketch_mod.Sketch,
-    source_direction: sem_graph.Direction,
-    index: u32,
-    subgraph_edges: prim.SubgraphEdges,
-) !Evaluation {
+pub fn evaluate(aa: std.mem.Allocator, s: sketch_mod.Sketch, source_direction: sem_graph.Direction, index: u32, subgraph_edges: prim.SubgraphEdges) !Evaluation {
     const report = try raster.rasterize(aa, s, subgraph_edges);
     const counts = try countsOf(aa, report);
     return .{ .counts = counts, .score = try score_mod.eval(aa, s, source_direction, index, counts), .report = report };
 }
 
-fn evaluateAll(
-    aa: std.mem.Allocator,
-    candidates: []const Candidate,
-    source_direction: sem_graph.Direction,
-    subgraph_edges: prim.SubgraphEdges,
-) ![]const Evaluation {
+fn evaluateAll(aa: std.mem.Allocator, candidates: []const Candidate, source_direction: sem_graph.Direction, subgraph_edges: prim.SubgraphEdges) ![]const Evaluation {
     const evals = try aa.alloc(Evaluation, candidates.len);
     for (candidates, evals, 0..) |cand, *e, i| e.* = try evaluate(aa, cand.sketch, source_direction, @intCast(i), subgraph_edges);
     return evals;
 }
 
-pub fn enumerateAll(
-    aa: std.mem.Allocator,
-    graph: sem_graph.SemGraph,
-    bundle_permits: *const ledger.BundlePermits,
-    max_width: u32,
-) ![]const Candidate {
+const bridge_variants = [_]ladder.Transform{ .{ .bridge = .dodged }, .{ .bridge = .railed } };
+const track_variants = [_]ladder.Transform{ .{ .tracks = .split }, .{ .tight_column = true }, .{ .tracks = .split, .tight_column = true }, .{ .tracks = .zigzag }, .{ .tracks = .zigzag, .tight_column = true } };
+
+pub fn enumerateAll(aa: std.mem.Allocator, graph: sem_graph.SemGraph, bundle_permits: *const ledger.BundlePermits, max_width: u32) ![]const Candidate {
     var list: std.ArrayListUnmanaged(Candidate) = .empty;
     try list.appendSlice(aa, try ladder.enumerate(aa, graph, bundle_permits, max_width));
     try list.appendSlice(aa, try packedCandidates(aa, graph, bundle_permits, max_width));
-    try appendBridgeVariants(aa, &list, graph, bundle_permits, max_width);
-    try appendBackEdgeVariants(aa, &list, graph, bundle_permits, max_width);
-    return list.toOwnedSlice(aa);
-}
-
-fn appendBridgeVariants(
-    aa: std.mem.Allocator,
-    list: *std.ArrayListUnmanaged(Candidate),
-    graph: sem_graph.SemGraph,
-    bundle_permits: *const ledger.BundlePermits,
-    max_width: u32,
-) !void {
-    if (graph.clusters.len == 0) return;
     const fit = ladder.firstFit(list.items).rung;
     const rungs: []const ladder.Rung = if (fit == .natural) &.{.natural} else &.{ .natural, fit };
-    for (rungs) |rung| {
-        const base = rawAt(list.items, rung);
-        for ([2]ladder.Transform{ .bridge_dodged, .bridge_railed }) |transform| {
-            if (transform == .bridge_railed and !graph.sharing_by_place) continue;
-            const variant = try ladder.run(aa, graph, bundle_permits, max_width, rung, transform);
-            if (sameEdgeGeometry(base, variant.sketch)) continue;
-            try list.append(aa, variant);
-        }
-    }
-}
-
-fn appendBackEdgeVariants(
-    aa: std.mem.Allocator,
-    list: *std.ArrayListUnmanaged(Candidate),
-    graph: sem_graph.SemGraph,
-    bundle_permits: *const ledger.BundlePermits,
-    max_width: u32,
-) !void {
-    const fit = ladder.firstFit(list.items).rung;
-    const rungs: []const ladder.Rung = if (fit == .natural) &.{.natural} else &.{ .natural, fit };
-    for (rungs) |rung| {
-        for ([5]ladder.Transform{ .back_edge_split, .tight_column, .back_edge_split_tight_column, .back_edge_zigzag, .back_edge_zigzag_tight_column }) |transform| {
-            if (!transform.appliesTo(graph.direction)) continue;
-            const variant = try ladder.run(aa, graph, bundle_permits, max_width, rung, transform);
-            if (sameEdgeGeometry(rawAt(list.items, rung), variant.sketch)) continue;
-            try list.append(aa, variant);
-        }
-    }
+    const columns = graph.direction == .LR or graph.direction == .RL;
+    for ([2][]const ladder.Transform{ &bridge_variants, &track_variants }) |variants| for (rungs) |rung| for (variants) |transform| {
+        if (transform.bridge != .plain and (graph.clusters.len == 0 or (transform.bridge == .railed and !graph.sharing_by_place))) continue;
+        if (transform.tight_column and !columns) continue;
+        const variant = try ladder.run(aa, graph, bundle_permits, max_width, rung, transform);
+        if (!sameEdgeGeometry(rawAt(list.items, rung), variant.sketch)) try list.append(aa, variant);
+    };
+    return list.items;
 }
 
 fn rawAt(candidates: []const Candidate, rung: ladder.Rung) sketch_mod.Sketch {
-    for (candidates) |c| if (c.transform == .raw and c.rung == rung) return c.sketch;
+    for (candidates) |c| if (c.transform.isRaw() and c.rung == rung) return c.sketch;
     unreachable;
 }
 
@@ -309,44 +218,28 @@ fn sameEdgeGeometry(a: sketch_mod.Sketch, b: sketch_mod.Sketch) bool {
     if (a.edges.len != b.edges.len) return false;
     for (a.edges, b.edges) |ea, eb| {
         if (ea.id != eb.id or ea.polyline.len != eb.polyline.len) return false;
-        for (ea.polyline, eb.polyline) |pa, pb| {
-            if (pa.x != pb.x or pa.y != pb.y) return false;
-        }
+        for (ea.polyline, eb.polyline) |pa, pb| if (pa.x != pb.x or pa.y != pb.y) return false;
     }
     return true;
 }
 
-pub fn packedCandidates(
-    aa: std.mem.Allocator,
-    graph: sem_graph.SemGraph,
-    bundle_permits: *const ledger.BundlePermits,
-    max_width: u32,
-) ![]const Candidate {
-    if (!graph.sharing_by_place or !ladder.Transform.motif_pack.appliesTo(graph.direction)) return &.{};
-    const tree = try motif_mod.decompose(aa, graph);
-    const packed_graph = (try motif_mod.pack.transform(aa, graph, tree)) orelse return &.{};
-
-    const rungs = ladder.Transform.motif_pack.rungs();
-    const out = try aa.alloc(Candidate, rungs.len);
-    for (rungs, out) |rung, *c| c.* = try ladder.run(aa, packed_graph, bundle_permits, max_width, rung, .motif_pack);
+pub fn packedCandidates(aa: std.mem.Allocator, graph: sem_graph.SemGraph, bundle_permits: *const ledger.BundlePermits, max_width: u32) ![]const Candidate {
+    if (!graph.sharing_by_place) return &.{};
+    const packed_graph = (try motif_mod.pack(aa, graph)) orelse return &.{};
+    const out = try aa.alloc(Candidate, 3);
+    for ([_]ladder.Rung{ .natural, .tight, .truncate }, out) |rung, *c| c.* = try ladder.run(aa, packed_graph, bundle_permits, max_width, rung, .{ .pack = true });
     return out;
 }
 
-pub fn argmin(
-    aa: std.mem.Allocator,
-    candidates: []const Candidate,
-    source_direction: sem_graph.Direction,
-    subgraph_edges: prim.SubgraphEdges,
-) !usize {
+pub fn argmin(aa: std.mem.Allocator, candidates: []const Candidate, source_direction: sem_graph.Direction, subgraph_edges: prim.SubgraphEdges) !usize {
     return pick(candidates, try evaluateAll(aa, candidates, source_direction, subgraph_edges));
 }
 
 fn pick(candidates: []const Candidate, evals: []const Evaluation) usize {
     const natural: ?usize = for (candidates, 0..) |c, i| {
-        if (c.rung == .natural and c.transform == .raw) break i;
+        if (c.rung == .natural and c.transform.isRaw()) break i;
     } else null;
     const truncate_allowed = if (natural) |n| evals[n].score.t_omit.relations > 0 or evals[n].score.t0_fit > 0 or evals[n].score.t1_integrity > 0 else true;
-
     var best: ?usize = null;
     for (candidates, evals, 0..) |c, e, i| {
         if (c.rung == .truncate and !truncate_allowed) continue;
@@ -400,7 +293,7 @@ fn inOrderBefore(a: Candidate, ea: Evaluation, b: Candidate, eb: Evaluation, dec
     const oa = endsOmitted(ea);
     const ob = endsOmitted(eb);
     if (oa != ob) return oa < ob;
-    const last_kept = @intFromEnum(ladder.Rung.wrap_labels);
+    const last_kept = @backingInt(ladder.Rung.wrap_labels);
     if (sa <= last_kept and sb <= last_kept) {
         const ra = endsReported(ea);
         const rb = endsReported(eb);

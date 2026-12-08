@@ -5,9 +5,7 @@ const raster = @import("raster.zig");
 const sketch = @import("sketch.zig");
 const paint = @import("paint.zig");
 const BundlePermits = @import("base/ledger.zig").BundlePermits;
-
 pub const sem_graph = @import("sem_graph.zig");
-
 const EdgeId = sem_graph.EdgeId;
 
 pub const RenderResult = struct {
@@ -20,10 +18,7 @@ pub const RenderResult = struct {
     clipped: bool = false,
 };
 
-pub const RenderOptions = struct {
-    max_width: u32 = 120,
-    subgraph_edges: prim.SubgraphEdges = .bridge,
-};
+pub const RenderOptions = struct { max_width: u32 = 120, subgraph_edges: prim.SubgraphEdges = .bridge };
 
 fn axisName(d: sem_graph.Direction) []const u8 {
     return if (d == .TD) "TB" else @tagName(d);
@@ -37,20 +32,17 @@ pub fn renderGraph(allocator: std.mem.Allocator, graph: sem_graph.SemGraph, opti
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     const aa = arena.allocator();
-
     const branch_result = select.resolvePermits(aa, graph) catch |err| {
         std.log.warn("mermaid branch plan failed: {s}", .{@errorName(err)});
         return fallback("", "v2 pipeline error: branch plan");
     };
     const bundle_permits = branch_result.plan;
-
     const chosen = chooseFor(aa, graph, &bundle_permits, options) catch |err| {
         std.log.warn("mermaid/entry: ladder failed: {s}", .{@errorName(err)});
         return fallback("", "v2 ladder error");
     };
     const sketch_val = chosen.cand.sketch;
     const raster_report = chosen.report;
-
     var warnings: std.Io.Writer.Allocating = .init(aa);
     writeOmissions(&warnings.writer, graph, sketch_val, raster_report.label_plan) catch {};
     if (graph.degradation.omit_cluster_boundaries and graph.clusters.len != 0 and sketch_val.clusters.len == 0)
@@ -59,26 +51,15 @@ pub fn renderGraph(allocator: std.mem.Allocator, graph: sem_graph.SemGraph, opti
         warnings.writer.print("mermaid: direction {s} is drawn as {s}: the declared direction does not draw cleanly at this width\n", .{ axisName(graph.direction), axisName(sketch_val.direction) }) catch {};
     var lines = std.mem.tokenizeScalar(u8, warnings.written(), '\n');
     while (lines.next()) |line| std.log.warn("{s}", .{line});
-
     const budget = sketch_val.budget.max_width;
     const true_width = raster_report.lattice.width;
     const painted = paint.paintColoured(allocator, raster_report.lattice, budget) catch |err| {
         std.log.warn("mermaid paint failed: {s}", .{@errorName(err)});
         return fallback("", "v2 paint error");
     };
-
     const clipped = true_width > budget;
     if (clipped) std.log.warn("mermaid: diagram clipped: true width {d} > budget {d}", .{ true_width, budget });
-
-    return .{
-        .output = painted.text,
-        .runs = painted.runs,
-        .width = @min(true_width, budget),
-        .height = raster_report.lattice.height,
-        .is_fallback = false,
-        .fallback_reason = null,
-        .clipped = clipped,
-    };
+    return .{ .output = painted.text, .runs = painted.runs, .width = @min(true_width, budget), .height = raster_report.lattice.height, .is_fallback = false, .fallback_reason = null, .clipped = clipped };
 }
 
 fn chooseFor(aa: std.mem.Allocator, graph: sem_graph.SemGraph, bundle_permits: *const BundlePermits, options: RenderOptions) !select.Chosen {
@@ -145,46 +126,26 @@ fn nodeRawId(graph: sem_graph.SemGraph, id: sem_graph.NodeId) []const u8 {
 }
 
 fn fallback(source: []const u8, reason: []const u8) RenderResult {
-    return .{
-        .output = source,
-        .width = 0,
-        .height = 0,
-        .is_fallback = true,
-        .fallback_reason = reason,
-    };
+    return .{ .output = source, .width = 0, .height = 0, .is_fallback = true, .fallback_reason = reason };
 }
 
 test {
     _ = @import("base/geom_test.zig");
-    _ = @import("layout/sugiyama.zig");
-    _ = @import("layout/crossing.zig");
-    _ = @import("layout/validate.zig");
-    _ = @import("layout/mirror.zig");
-    _ = @import("layout.zig");
-    _ = @import("raster.zig");
-    _ = @import("paint.zig");
-    _ = @import("budget.zig");
-    _ = @import("score.zig");
-    _ = @import("select.zig");
-    _ = @import("motif.zig");
-    _ = @import("recurse.zig");
-    _ = @import("cluster/split.zig");
+    _ = @import("base/types_test.zig");
+    _ = @import("base/rail_star_test.zig");
+    _ = @import("budget_test.zig");
+    _ = @import("score_test.zig");
+    _ = @import("recurse_test.zig");
+    _ = @import("motif/motif_test.zig");
     _ = @import("cluster/split_test.zig");
     _ = @import("cluster/stitch_test.zig");
-    _ = @import("cluster/bridges.zig");
     _ = @import("cluster/entry_inset_test.zig");
-    _ = @import("base/ledger.zig");
     _ = @import("base/ledger_test.zig");
-    _ = @import("base/bundle.zig");
     _ = @import("base/sharing_test.zig");
-    _ = @import("base/rail_closure.zig");
     _ = @import("base/rail_closure_test.zig");
-    _ = @import("layout/fan_rail_licence.zig");
-    _ = @import("ledger/permits.zig");
     _ = @import("ledger/permits_test.zig");
     _ = @import("realized_production_test.zig");
     _ = @import("render_evidence_test.zig");
-    _ = @import("layout/ports.zig");
     _ = @import("layout/ports_test.zig");
     _ = @import("layout/port_plan_test.zig");
     _ = @import("layout/bundle_commit_test.zig");
@@ -194,7 +155,6 @@ test {
     _ = @import("sketch_clearance_test.zig");
     _ = @import("junction_licence_test.zig");
     _ = @import("grapheme_width_test.zig");
-    _ = @import("candidates.zig");
     _ = @import("candidates_test.zig");
     _ = @import("unshared_test.zig");
     _ = @import("graph_facts_test.zig");

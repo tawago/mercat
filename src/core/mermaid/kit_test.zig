@@ -212,3 +212,13 @@ pub fn textCells(lat: lattice.Lattice) u32 {
     for (lat.cells) |c| n += @intFromBool(c.occupant == .label_char or c.occupant == .label_cont);
     return n;
 }
+
+pub fn placed(s: sketch.Sketch, first_line: []const u8) sketch.NodePlacement {
+    for (s.nodes) |p| if (p.lines.len != 0 and std.mem.eql(u8, p.lines[0], first_line)) return p;
+    unreachable;
+}
+
+pub fn frame(s: sketch.Sketch, label: []const u8) sketch.ClusterFrame {
+    for (s.clusters) |c| if (std.mem.eql(u8, c.label, label)) return c;
+    unreachable;
+}

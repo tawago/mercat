@@ -1,61 +1,18 @@
 const std = @import("std");
-
 pub const NodeId = u32;
 pub const EdgeId = u32;
-
-pub const Member = struct {
-    edge: EdgeId,
-    leaf: NodeId,
-    kind: u8,
-    arrow_free: bool,
-    undecorated: bool,
-};
-
-pub const Backer = struct {
-    edge: EdgeId,
-    a: NodeId,
-    b: NodeId,
-    kind: u8,
-    undecorated: bool,
-    unlabeled: bool,
-};
-
-pub const Discharge = struct {
-    pair: [2]NodeId,
-    backer: EdgeId,
-};
-
-pub const Outcome = enum {
-    untouched,
-    keep,
-    salvage,
-    refuse,
-};
-
-pub const Verdict = struct {
-    outcome: Outcome,
-    members: []const EdgeId = &.{},
-    discharges: []const Discharge = &.{},
-};
-
+pub const Member = struct { edge: EdgeId, leaf: NodeId, kind: u8, arrow_free: bool, undecorated: bool };
+pub const Backer = struct { edge: EdgeId, a: NodeId, b: NodeId, kind: u8, undecorated: bool, unlabeled: bool };
+pub const Discharge = struct { pair: [2]NodeId, backer: EdgeId };
+pub const Outcome = enum { untouched, keep, salvage, refuse };
+pub const Verdict = struct { outcome: Outcome, members: []const EdgeId = &.{}, discharges: []const Discharge = &.{} };
 pub const max_salvage_members: usize = 16;
 
-pub fn decide(
-    allocator: std.mem.Allocator,
-    members: []const Member,
-    backers: []const Backer,
-) error{OutOfMemory}!Verdict {
+pub fn decide(allocator: std.mem.Allocator, members: []const Member, backers: []const Backer) error{OutOfMemory}!Verdict {
     if (members.len < 2 or !allArrowFree(members)) return .{ .outcome = .untouched, .members = try edgeIds(allocator, members) };
-
     const full = try attempt(allocator, members, backers);
-    if (full) |d| return .{
-        .outcome = .keep,
-        .members = try edgeIds(allocator, members),
-        .discharges = d,
-    };
-
+    if (full) |d| return .{ .outcome = .keep, .members = try edgeIds(allocator, members), .discharges = d };
     if (members.len > max_salvage_members) return .{ .outcome = .refuse };
-
     const compatible = pairMatrix(members, backers);
     var widest: usize = 0;
     for (0..members.len) |i| widest = @max(widest, @popCount(compatible[i]));
@@ -69,11 +26,7 @@ pub fn decide(
             const subset = try subsetOf(allocator, members, mask);
             defer allocator.free(subset);
             const d = try attempt(allocator, subset, backers) orelse continue;
-            return .{
-                .outcome = .salvage,
-                .members = try edgeIds(allocator, subset),
-                .discharges = d,
-            };
+            return .{ .outcome = .salvage, .members = try edgeIds(allocator, subset), .discharges = d };
         }
     }
     return .{ .outcome = .refuse };
@@ -85,18 +38,11 @@ pub fn backs(discharges: []const Discharge, edge: EdgeId) bool {
 }
 
 pub fn sharesPair(xs: []const Discharge, ys: []const Discharge) bool {
-    for (xs) |x| for (ys) |y| {
-        if (x.pair[0] == y.pair[0] and x.pair[1] == y.pair[1]) return true;
-    };
+    for (xs) |x| for (ys) |y| if (x.pair[0] == y.pair[0] and x.pair[1] == y.pair[1]) return true;
     return false;
 }
 
-pub fn nodesClosed(
-    allocator: std.mem.Allocator,
-    nodes: []const NodeId,
-    kind: u8,
-    backers: []const Backer,
-) error{OutOfMemory}!?[]const Discharge {
+pub fn nodesClosed(allocator: std.mem.Allocator, nodes: []const NodeId, kind: u8, backers: []const Backer) error{OutOfMemory}!?[]const Discharge {
     var used: std.ArrayListUnmanaged(EdgeId) = .empty;
     defer used.deinit(allocator);
     var out: std.ArrayListUnmanaged(Discharge) = .empty;
@@ -115,17 +61,9 @@ pub fn nodesClosed(
     return try out.toOwnedSlice(allocator);
 }
 
-fn attempt(
-    allocator: std.mem.Allocator,
-    members: []const Member,
-    backers: []const Backer,
-) error{OutOfMemory}!?[]const Discharge {
-    for (members) |m| {
-        if (!m.undecorated) return null;
-    }
-    for (members[1..]) |m| {
-        if (m.kind != members[0].kind) return null;
-    }
+fn attempt(allocator: std.mem.Allocator, members: []const Member, backers: []const Backer) error{OutOfMemory}!?[]const Discharge {
+    for (members) |m| if (!m.undecorated) return null;
+    for (members[1..]) |m| if (m.kind != members[0].kind) return null;
     const leaves = try allocator.alloc(NodeId, members.len);
     defer allocator.free(leaves);
     for (members, leaves) |m, *slot| slot.* = m.leaf;
@@ -156,13 +94,7 @@ fn maskCompatible(rows: [max_salvage_members]u32, mask: u32) bool {
     return true;
 }
 
-fn findBacker(
-    backers: []const Backer,
-    kind: u8,
-    x: NodeId,
-    y: NodeId,
-    used: []const EdgeId,
-) ?Backer {
+fn findBacker(backers: []const Backer, kind: u8, x: NodeId, y: NodeId, used: []const EdgeId) ?Backer {
     for (backers) |b| {
         if (!samePair(b, x, y)) continue;
         if (b.kind != kind or !b.undecorated or !b.unlabeled) continue;
@@ -177,9 +109,7 @@ fn samePair(b: Backer, x: NodeId, y: NodeId) bool {
 }
 
 fn allArrowFree(members: []const Member) bool {
-    for (members) |m| {
-        if (!m.arrow_free) return false;
-    }
+    for (members) |m| if (!m.arrow_free) return false;
     return true;
 }
 
@@ -205,8 +135,6 @@ fn edgeIds(allocator: std.mem.Allocator, members: []const Member) error{OutOfMem
 }
 
 pub fn contains(edges: []const EdgeId, edge: EdgeId) bool {
-    for (edges) |e| {
-        if (e == edge) return true;
-    }
+    for (edges) |e| if (e == edge) return true;
     return false;
 }

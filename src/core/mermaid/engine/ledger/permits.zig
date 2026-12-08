@@ -3,17 +3,8 @@ const prim = @import("prim");
 const pb = @import("../base/ledger.zig");
 const tie_break = @import("../base/tie_break.zig");
 const sg = @import("../sem_graph.zig");
-
 pub const BuildError = error{ OutOfMemory, InvalidSemGraph };
-
-pub const BuildReport = struct {
-    bundle_permits_skipped_clustered: bool = false,
-};
-
-pub const BuildResult = struct {
-    plan: pb.BundlePermits,
-    report: BuildReport = .{},
-};
+pub const BuildResult = struct { plan: pb.BundlePermits };
 
 pub fn prepareRailMembers(a: std.mem.Allocator, graph: sg.SemGraph, direction: pb.BundleDirection, pivot: sg.NodeId, source: []const pb.EdgeId) error{OutOfMemory}![]const pb.EdgeId {
     var pool: std.ArrayListUnmanaged(pb.EdgeId) = .empty;
@@ -23,7 +14,6 @@ pub fn prepareRailMembers(a: std.mem.Allocator, graph: sg.SemGraph, direction: p
         if (!pb.containsEdge(pool.items, id)) try pool.append(a, id);
     }
     std.mem.sort(pb.EdgeId, pool.items, EdgeSort{ .graph = graph }, EdgeSort.idLessThan);
-
     var deco: ?sg.ArrowEnd = null;
     var key: ?u8 = null;
     var widest: usize = 0;
@@ -88,65 +78,42 @@ fn pivotArrow(direction: pb.BundleDirection, edge: sg.Edge) sg.ArrowEnd {
     return if (direction == .out) edge.arrow_from else edge.arrow_to;
 }
 
-pub fn build(
-    allocator: std.mem.Allocator,
-    graph: sg.SemGraph,
-    policy: pb.BundlePolicy,
-) BuildError!BuildResult {
-    if (graph.clusters.len != 0) return .{
-        .plan = .{ .policy = policy, .scope = .skipped_clustered },
-        .report = .{ .bundle_permits_skipped_clustered = true },
-    };
-
-    try verifyNodes(graph);
-
-    const Incidence = struct {
-        pivot: sg.NodeId,
-        outgoing: std.ArrayListUnmanaged(pb.EdgeId) = .empty,
-        incoming: std.ArrayListUnmanaged(pb.EdgeId) = .empty,
-    };
-    const incidence = try allocator.alloc(Incidence, graph.nodes.len);
-    for (graph.nodes, incidence) |node, *item| item.* = .{ .pivot = node.id };
-
+pub fn build(allocator: std.mem.Allocator, graph: sg.SemGraph, policy: pb.BundlePolicy) BuildError!BuildResult {
+    if (graph.clusters.len != 0) return .{ .plan = .{ .policy = policy, .scope = .skipped_clustered } };
+    for (graph.nodes, 0..) |node, i| for (graph.nodes[0..i]) |prior| if (prior.id == node.id or std.mem.eql(u8, prior.raw_id, node.raw_id)) return error.InvalidSemGraph;
     for (graph.edges, 0..) |edge, i| {
-        const from = nodeIndex(graph, edge.from) orelse return error.InvalidSemGraph;
-        const to = nodeIndex(graph, edge.to) orelse return error.InvalidSemGraph;
+        if (graph.nodeById(edge.from) == null or graph.nodeById(edge.to) == null) return error.InvalidSemGraph;
         for (graph.edges[0..i]) |prior| if (prior.id == edge.id) return error.InvalidSemGraph;
-        if (edge.from == edge.to or edge.share_key == null) continue;
-        try incidence[from].outgoing.append(allocator, edge.id);
-        try incidence[to].incoming.append(allocator, edge.id);
     }
-
+    const by: EdgeSort = .{ .graph = graph };
     var groups: std.ArrayListUnmanaged(pb.CandidateBundle) = .empty;
-    for (incidence) |*item| {
-        try appendGroup(allocator, graph, &groups, .out, item.pivot, &item.outgoing);
-        try appendGroup(allocator, graph, &groups, .in, item.pivot, &item.incoming);
-    }
-    std.mem.sort(pb.CandidateBundle, groups.items, GroupSort{ .graph = graph }, GroupSort.lessThan);
-    for (groups.items, 0..) |*group, i| group.id = @intCast(i);
-
-    const memberships = try allocator.alloc(pb.BundleMembership, graph.edges.len);
-    for (graph.edges, memberships) |edge, *membership| membership.* = .{
-        .edge = edge.id,
-        .source_group = membershipGroup(groups.items, edge.id, .out),
-        .target_group = membershipGroup(groups.items, edge.id, .in),
+    for (graph.nodes) |node| for ([_]pb.BundleDirection{ .out, .in }) |direction| {
+        var members: std.ArrayListUnmanaged(pb.EdgeId) = .empty;
+        var keys: std.ArrayListUnmanaged(?u8) = .empty;
+        for (graph.edges) |edge| if (edge.from != edge.to and edge.share_key != null and pivotOf(direction, edge) == node.id) try members.append(allocator, edge.id);
+        if (members.items.len < 2) continue;
+        std.mem.sort(pb.EdgeId, members.items, by, EdgeSort.idLessThan);
+        for (members.items) |id| {
+            const key = graph.edgeById(id).?.share_key;
+            if (std.mem.indexOfScalar(?u8, keys.items, key) != null) continue;
+            try keys.append(allocator, key);
+            var keyed: std.ArrayListUnmanaged(pb.EdgeId) = .empty;
+            for (members.items) |m| if (graph.edgeById(m).?.share_key == key) try keyed.append(allocator, m);
+            if (keyed.items.len >= 2) try groups.append(allocator, .{ .id = 0, .direction = direction, .pivot = node.id, .members = keyed.items });
+        }
     };
-    std.mem.sort(pb.BundleMembership, memberships, EdgeSort{ .graph = graph }, EdgeSort.membershipLessThan);
-
-    return .{ .plan = .{
-        .policy = policy,
-        .groups = try groups.toOwnedSlice(allocator),
-        .memberships = memberships,
-    } };
+    std.mem.sort(pb.CandidateBundle, groups.items, graph, groupLessThan);
+    for (groups.items, 0..) |*group, i| group.id = @intCast(i);
+    const memberships = try allocator.alloc(pb.BundleMembership, graph.edges.len);
+    for (graph.edges, memberships) |edge, *m| m.* = .{ .edge = edge.id, .source_group = groupOf(groups.items, edge.id, .out), .target_group = groupOf(groups.items, edge.id, .in) };
+    std.mem.sort(pb.BundleMembership, memberships, by, EdgeSort.membershipLessThan);
+    return .{ .plan = .{ .policy = policy, .groups = groups.items, .memberships = memberships } };
 }
 
 pub fn buildPiece(allocator: std.mem.Allocator, graph: sg.SemGraph) BuildError!BuildResult {
     std.debug.assert(graph.clusters.len == 0);
     var edges: std.ArrayListUnmanaged(sg.Edge) = .empty;
-    for (graph.edges) |e| {
-        if (e.isStandIn()) continue;
-        try edges.append(allocator, e);
-    }
+    for (graph.edges) |e| if (!e.isStandIn()) try edges.append(allocator, e);
     var shadow = graph;
     shadow.edges = edges.items;
     var result = try build(allocator, shadow, .joined);
@@ -154,232 +121,34 @@ pub fn buildPiece(allocator: std.mem.Allocator, graph: sg.SemGraph) BuildError!B
     return result;
 }
 
-fn verifyNodes(graph: sg.SemGraph) BuildError!void {
-    for (graph.nodes, 0..) |node, i| {
-        for (graph.nodes[0..i]) |prior| {
-            if (prior.id == node.id or std.mem.eql(u8, prior.raw_id, node.raw_id))
-                return error.InvalidSemGraph;
-        }
-    }
+fn groupOf(groups: []const pb.CandidateBundle, edge: pb.EdgeId, direction: pb.BundleDirection) ?pb.CandidateBundleId {
+    for (groups) |group| if (group.direction == direction and pb.containsEdge(group.members, edge)) return group.id;
+    return null;
 }
 
-fn appendGroup(
-    allocator: std.mem.Allocator,
-    graph: sg.SemGraph,
-    groups: *std.ArrayListUnmanaged(pb.CandidateBundle),
-    direction: pb.BundleDirection,
-    pivot: sg.NodeId,
-    members: *std.ArrayListUnmanaged(pb.EdgeId),
-) BuildError!void {
-    if (members.items.len < 2) return;
-    std.mem.sort(pb.EdgeId, members.items, EdgeSort{ .graph = graph }, EdgeSort.idLessThan);
-    var keys: std.ArrayListUnmanaged(?u8) = .empty;
-    defer keys.deinit(allocator);
-    for (members.items) |id| {
-        const key = graph.edgeById(id).?.share_key;
-        if (std.mem.indexOfScalar(?u8, keys.items, key) == null) try keys.append(allocator, key);
-    }
-    for (keys.items) |key| {
-        var keyed: std.ArrayListUnmanaged(pb.EdgeId) = .empty;
-        for (members.items) |id| if (graph.edgeById(id).?.share_key == key) try keyed.append(allocator, id);
-        if (keyed.items.len < 2) continue;
-        try groups.append(allocator, .{
-            .id = 0,
-            .direction = direction,
-            .pivot = pivot,
-            .members = try keyed.toOwnedSlice(allocator),
-        });
-    }
+fn groupLessThan(graph: sg.SemGraph, a: pb.CandidateBundle, b: pb.CandidateBundle) bool {
+    if (a.direction != b.direction) return a.direction == .out;
+    const order = tie_break.nodeKeyOrder(graph.nodeById(a.pivot).?.raw_id, graph.nodeById(b.pivot).?.raw_id);
+    if (order != .eq) return order == .lt;
+    return (graph.edgeById(a.members[0]).?.share_key orelse 0) < (graph.edgeById(b.members[0]).?.share_key orelse 0);
 }
-
-fn groupKey(graph: sg.SemGraph, group: pb.CandidateBundle) u8 {
-    return graph.edgeById(group.members[0]).?.share_key orelse 0;
-}
-
-const GroupSort = struct {
-    graph: sg.SemGraph,
-
-    fn lessThan(self: @This(), a: pb.CandidateBundle, b: pb.CandidateBundle) bool {
-        const ad: u1 = if (a.direction == .out) 0 else 1;
-        const bd: u1 = if (b.direction == .out) 0 else 1;
-        if (ad != bd) return ad < bd;
-        const ak = self.graph.nodeById(a.pivot).?.raw_id;
-        const bk = self.graph.nodeById(b.pivot).?.raw_id;
-        const order = tie_break.nodeKeyOrder(ak, bk);
-        if (order != .eq) return order == .lt;
-        return groupKey(self.graph, a) < groupKey(self.graph, b);
-    }
-};
 
 const EdgeSort = struct {
     graph: sg.SemGraph,
 
-    fn idLessThan(self: @This(), a: pb.EdgeId, b: pb.EdgeId) bool {
-        return self.orderIds(a, b) == .lt;
+    fn idLessThan(self: EdgeSort, a: pb.EdgeId, b: pb.EdgeId) bool {
+        const order = tie_break.edgeKeyOrder(self.key(a) orelse return a < b, self.key(b) orelse return a < b);
+        return if (order == .eq) a < b else order == .lt;
     }
 
-    fn membershipLessThan(self: @This(), a: pb.BundleMembership, b: pb.BundleMembership) bool {
-        return self.orderIds(a.edge, b.edge) == .lt;
+    fn membershipLessThan(self: EdgeSort, a: pb.BundleMembership, b: pb.BundleMembership) bool {
+        return self.idLessThan(a.edge, b.edge);
     }
 
-    fn orderIds(self: @This(), a: pb.EdgeId, b: pb.EdgeId) std.math.Order {
-        const a_edge = self.graph.edgeById(a) orelse return std.math.order(a, b);
-        const b_edge = self.graph.edgeById(b) orelse return std.math.order(a, b);
-        if (self.graph.nodeById(a_edge.from) == null or self.graph.nodeById(a_edge.to) == null or
-            self.graph.nodeById(b_edge.from) == null or self.graph.nodeById(b_edge.to) == null)
-            return std.math.order(a, b);
-        const order = tie_break.edgeKeyOrder(
-            edgeKey(self.graph, a_edge),
-            edgeKey(self.graph, b_edge),
-        );
-        if (order != .eq) return order;
-        return std.math.order(a, b);
+    fn key(self: EdgeSort, id: pb.EdgeId) ?tie_break.EdgeKey {
+        const edge = self.graph.edgeById(id) orelse return null;
+        const from = self.graph.nodeById(edge.from) orelse return null;
+        const to = self.graph.nodeById(edge.to) orelse return null;
+        return .{ .from = from.raw_id, .to = to.raw_id, .kind = @backingInt(edge.kind), .arrow_from = @backingInt(edge.arrow_from), .arrow_to = @backingInt(edge.arrow_to), .label = edge.label };
     }
 };
-
-fn edgeKey(graph: sg.SemGraph, edge: sg.Edge) tie_break.EdgeKey {
-    return .{
-        .from = graph.nodeById(edge.from).?.raw_id,
-        .to = graph.nodeById(edge.to).?.raw_id,
-        .kind = tie_break.edgeKindOrdinal(edge.kind),
-        .arrow_from = tie_break.arrowEndOrdinal(edge.arrow_from),
-        .arrow_to = tie_break.arrowEndOrdinal(edge.arrow_to),
-        .label = edge.label,
-    };
-}
-
-fn nodeIndex(graph: sg.SemGraph, id: sg.NodeId) ?usize {
-    for (graph.nodes, 0..) |node, i| if (node.id == id) return i;
-    return null;
-}
-
-fn membershipGroup(groups: []const pb.CandidateBundle, edge: pb.EdgeId, direction: pb.BundleDirection) ?pb.CandidateBundleId {
-    for (groups) |group| {
-        if (group.direction == direction and pb.containsEdge(group.members, edge)) return group.id;
-    }
-    return null;
-}
-
-pub const ValidationTag = enum {
-    policy_not_joined,
-    group_id_not_canonical,
-    groups_not_canonical,
-    group_too_small,
-    group_duplicate_member,
-    pivot_missing,
-    member_edge_missing,
-    member_pivot_mismatch,
-    members_not_canonical,
-    membership_edge_missing,
-    membership_duplicate_edge,
-    membership_missing_edge,
-    memberships_not_canonical,
-    membership_group_missing,
-    membership_wrong_direction,
-    membership_group_lacks_edge,
-    group_membership_missing,
-};
-
-pub const Finding = struct {
-    tag: ValidationTag,
-    group: ?pb.CandidateBundleId = null,
-    edge: ?pb.EdgeId = null,
-};
-
-pub const ValidationReport = struct {
-    findings: []const Finding,
-
-    pub fn valid(self: ValidationReport) bool {
-        return self.findings.len == 0;
-    }
-};
-
-pub fn validate(allocator: std.mem.Allocator, graph: sg.SemGraph, plan: pb.BundlePermits) error{OutOfMemory}!ValidationReport {
-    var out: std.ArrayListUnmanaged(Finding) = .empty;
-
-    if (plan.policy != .joined) try add(&out, allocator, .policy_not_joined, null, null);
-
-    for (plan.groups, 0..) |group, i| {
-        if (group.id != i) try add(&out, allocator, .group_id_not_canonical, group.id, null);
-        if (i > 0 and !GroupSort.lessThan(.{ .graph = graph }, plan.groups[i - 1], group))
-            try add(&out, allocator, .groups_not_canonical, group.id, null);
-        if (group.members.len < 2) try add(&out, allocator, .group_too_small, group.id, null);
-        if (graph.nodeById(group.pivot) == null) try add(&out, allocator, .pivot_missing, group.id, null);
-        for (group.members, 0..) |edge_id, j| {
-            const edge = graph.edgeById(edge_id) orelse {
-                try add(&out, allocator, .member_edge_missing, group.id, edge_id);
-                continue;
-            };
-            const pivot_matches = if (group.direction == .out) edge.from == group.pivot else edge.to == group.pivot;
-            if (!pivot_matches) try add(&out, allocator, .member_pivot_mismatch, group.id, edge_id);
-            for (group.members[0..j]) |prior| if (prior == edge_id)
-                try add(&out, allocator, .group_duplicate_member, group.id, edge_id);
-            if (j > 0 and EdgeSort.idLessThan(.{ .graph = graph }, edge_id, group.members[j - 1]))
-                try add(&out, allocator, .members_not_canonical, group.id, edge_id);
-            const membership = membershipByEdge(plan.memberships, edge_id);
-            const linked = if (group.direction == .out)
-                membership != null and membership.?.source_group == group.id
-            else
-                membership != null and membership.?.target_group == group.id;
-            if (!linked) try add(&out, allocator, .group_membership_missing, group.id, edge_id);
-        }
-    }
-
-    for (plan.memberships, 0..) |membership, i| {
-        if (graph.edgeById(membership.edge) == null)
-            try add(&out, allocator, .membership_edge_missing, null, membership.edge);
-        for (plan.memberships[0..i]) |prior| if (prior.edge == membership.edge)
-            try add(&out, allocator, .membership_duplicate_edge, null, membership.edge);
-        if (i > 0 and graph.edgeById(membership.edge) != null and graph.edgeById(plan.memberships[i - 1].edge) != null and
-            EdgeSort.membershipLessThan(.{ .graph = graph }, membership, plan.memberships[i - 1]))
-            try add(&out, allocator, .memberships_not_canonical, null, membership.edge);
-        try validateLink(&out, allocator, graph, plan.groups, membership, .out, membership.source_group);
-        try validateLink(&out, allocator, graph, plan.groups, membership, .in, membership.target_group);
-    }
-    for (graph.edges) |edge| if (membershipByEdge(plan.memberships, edge.id) == null)
-        try add(&out, allocator, .membership_missing_edge, null, edge.id);
-
-    return .{ .findings = try out.toOwnedSlice(allocator) };
-}
-
-fn validateLink(
-    out: *std.ArrayListUnmanaged(Finding),
-    allocator: std.mem.Allocator,
-    graph: sg.SemGraph,
-    groups: []const pb.CandidateBundle,
-    membership: pb.BundleMembership,
-    direction: pb.BundleDirection,
-    group_id: ?pb.CandidateBundleId,
-) error{OutOfMemory}!void {
-    const id = group_id orelse return;
-    const group = groupById(groups, id) orelse {
-        try add(out, allocator, .membership_group_missing, id, membership.edge);
-        return;
-    };
-    if (group.direction != direction) try add(out, allocator, .membership_wrong_direction, id, membership.edge);
-    if (!pb.containsEdge(group.members, membership.edge))
-        try add(out, allocator, .membership_group_lacks_edge, id, membership.edge);
-    const edge = graph.edgeById(membership.edge) orelse return;
-    const pivot_matches = if (direction == .out) edge.from == group.pivot else edge.to == group.pivot;
-    if (!pivot_matches) try add(out, allocator, .member_pivot_mismatch, id, membership.edge);
-}
-
-fn groupById(groups: []const pb.CandidateBundle, id: pb.CandidateBundleId) ?pb.CandidateBundle {
-    for (groups) |group| if (group.id == id) return group;
-    return null;
-}
-
-fn membershipByEdge(memberships: []const pb.BundleMembership, edge: pb.EdgeId) ?pb.BundleMembership {
-    for (memberships) |membership| if (membership.edge == edge) return membership;
-    return null;
-}
-
-fn add(
-    out: *std.ArrayListUnmanaged(Finding),
-    allocator: std.mem.Allocator,
-    tag: ValidationTag,
-    group: ?pb.CandidateBundleId,
-    edge: ?pb.EdgeId,
-) error{OutOfMemory}!void {
-    try out.append(allocator, .{ .tag = tag, .group = group, .edge = edge });
-}

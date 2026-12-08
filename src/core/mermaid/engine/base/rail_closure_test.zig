@@ -1,180 +1,103 @@
 const std = @import("std");
 const testing = std.testing;
+const kit = @import("../../kit_test.zig");
 const rc = @import("rail_closure.zig");
 
-const solid: u8 = 0;
-const dotted: u8 = 1;
-
 fn member(edge: u32, leaf: u32) rc.Member {
-    return .{ .edge = edge, .leaf = leaf, .kind = solid, .arrow_free = true, .undecorated = true };
+    return .{ .edge = edge, .leaf = leaf, .kind = 0, .arrow_free = true, .undecorated = true };
 }
 
 fn directedMember(edge: u32, leaf: u32) rc.Member {
-    return .{ .edge = edge, .leaf = leaf, .kind = solid, .arrow_free = false, .undecorated = false };
+    return .{ .edge = edge, .leaf = leaf, .kind = 0, .arrow_free = false, .undecorated = false };
 }
 
 fn decoratedMember(edge: u32, leaf: u32) rc.Member {
-    return .{ .edge = edge, .leaf = leaf, .kind = solid, .arrow_free = true, .undecorated = false };
+    return .{ .edge = edge, .leaf = leaf, .kind = 0, .arrow_free = true, .undecorated = false };
 }
 
 fn backer(edge: u32, a: u32, b: u32) rc.Backer {
-    return .{ .edge = edge, .a = a, .b = b, .kind = solid, .undecorated = true, .unlabeled = true };
+    return .{ .edge = edge, .a = a, .b = b, .kind = 0, .undecorated = true, .unlabeled = true };
 }
 
-fn decide(members: []const rc.Member, backers: []const rc.Backer) !rc.Verdict {
-    return rc.decide(testing.allocator, members, backers);
+fn expectVerdict(members: []const rc.Member, backers: []const rc.Backer, outcome: rc.Outcome, kept: ?[]const u32, discharges: ?usize) !rc.Verdict {
+    const v = try rc.decide(kit.arena(), members, backers);
+    try testing.expectEqual(outcome, v.outcome);
+    if (kept) |k| try testing.expectEqualSlices(u32, k, v.members);
+    if (discharges) |n| try testing.expectEqual(n, v.discharges.len);
+    return v;
 }
 
-fn free(v: rc.Verdict) void {
-    if (v.members.len != 0) testing.allocator.free(v.members);
-    if (v.discharges.len != 0) testing.allocator.free(v.discharges);
-}
+const three = [_]rc.Member{ member(0, 1), member(1, 2), member(2, 3) };
+const clique = [_]rc.Backer{ backer(10, 1, 2), backer(11, 1, 3), backer(12, 2, 3) };
 
 test "an undeclared leaf pair refuses the rail" {
-    const members = [_]rc.Member{ member(0, 1), member(1, 2), member(2, 3) };
-    const v = try decide(&members, &.{});
-    defer free(v);
-    try testing.expectEqual(rc.Outcome.refuse, v.outcome);
-    try testing.expectEqual(@as(usize, 0), v.members.len);
+    _ = try expectVerdict(&three, &.{}, .refuse, &.{}, null);
 }
 
 test "a fully declared clique keeps the rail and discharges every pair edge" {
-    const members = [_]rc.Member{ member(0, 1), member(1, 2), member(2, 3) };
-    const backers = [_]rc.Backer{ backer(10, 1, 2), backer(11, 1, 3), backer(12, 2, 3) };
-    const v = try decide(&members, &backers);
-    defer free(v);
-    try testing.expectEqual(rc.Outcome.keep, v.outcome);
-    try testing.expectEqualSlices(u32, &.{ 0, 1, 2 }, v.members);
-    try testing.expectEqual(@as(usize, 3), v.discharges.len);
-    var seen = [_]bool{ false, false, false };
-    for (v.discharges) |d| seen[d.backer - 10] = true;
-    for (seen) |s| try testing.expect(s);
+    const v = try expectVerdict(&three, &clique, .keep, &.{ 0, 1, 2 }, 3);
+    for (clique) |b| try testing.expect(rc.backs(v.discharges, b.edge));
 }
 
 test "a backing edge is matched on unordered endpoints" {
-    const members = [_]rc.Member{ member(0, 1), member(1, 2) };
-    const backers = [_]rc.Backer{backer(10, 2, 1)};
-    const v = try decide(&members, &backers);
-    defer free(v);
-    try testing.expectEqual(rc.Outcome.keep, v.outcome);
+    const v = try expectVerdict(three[0..2], &.{backer(10, 2, 1)}, .keep, null, 1);
     try testing.expectEqual(@as(u32, 10), v.discharges[0].backer);
     try testing.expectEqualSlices(u32, &.{ 1, 2 }, &v.discharges[0].pair);
 }
 
 test "a decorated, labeled or wrong-stroke declaration backs nothing" {
-    const members = [_]rc.Member{ member(0, 1), member(1, 2) };
-    var arrowed = backer(10, 1, 2);
-    arrowed.undecorated = false;
-    var labeled = backer(11, 1, 2);
-    labeled.unlabeled = false;
-    var mismatched = backer(12, 1, 2);
-    mismatched.kind = dotted;
-    inline for ([3]rc.Backer{ arrowed, labeled, mismatched }) |b| {
-        const v = try decide(&members, &[_]rc.Backer{b});
-        defer free(v);
-        try testing.expectEqual(rc.Outcome.refuse, v.outcome);
-    }
+    var bad: [3]rc.Backer = @splat(backer(10, 1, 2));
+    bad[0].undecorated = false;
+    bad[1].unlabeled = false;
+    bad[2].kind = 1;
+    for (bad) |b| _ = try expectVerdict(three[0..2], &.{b}, .refuse, null, null);
 }
 
 test "one declaration cannot back two pairs of the same rail" {
-    const members = [_]rc.Member{ member(0, 1), member(1, 2), member(2, 3) };
-    const backers = [_]rc.Backer{backer(10, 1, 2)};
-    const v = try decide(&members, &backers);
-    defer free(v);
-    try testing.expectEqual(rc.Outcome.salvage, v.outcome);
-    try testing.expectEqualSlices(u32, &.{ 0, 1 }, v.members);
-    try testing.expectEqual(@as(usize, 1), v.discharges.len);
+    _ = try expectVerdict(&three, clique[0..1], .salvage, &.{ 0, 1 }, 1);
 }
 
 test "a wide rail with nothing declared refuses without searching every subset" {
     var members: [rc.max_salvage_members]rc.Member = undefined;
     for (&members, 0..) |*m, i| m.* = member(@intCast(i), @intCast(i + 1));
-    const v = try decide(&members, &.{});
-    defer free(v);
-    try testing.expectEqual(rc.Outcome.refuse, v.outcome);
+    _ = try expectVerdict(&members, &.{}, .refuse, null, null);
 }
 
 test "a run whose welded pairs are undeclared is not closed" {
     const nodes = [_]u32{ 1, 2, 3, 4 };
     const members = [_]rc.Backer{ backer(10, 1, 3), backer(11, 1, 4), backer(12, 2, 3), backer(13, 2, 4) };
-    try testing.expectEqual(@as(?[]const rc.Discharge, null), try rc.nodesClosed(testing.allocator, &nodes, solid, &members));
+    try testing.expectEqual(@as(?[]const rc.Discharge, null), try rc.nodesClosed(kit.arena(), &nodes, 0, &members));
     const declared = members ++ [_]rc.Backer{ backer(20, 1, 2), backer(21, 3, 4) };
-    const closed = (try rc.nodesClosed(testing.allocator, &nodes, solid, &declared)).?;
-    defer testing.allocator.free(closed);
-    try testing.expectEqual(@as(usize, 6), closed.len);
+    try testing.expectEqual(@as(usize, 6), (try rc.nodesClosed(kit.arena(), &nodes, 0, &declared)).?.len);
 }
 
 test "salvage keeps the largest fully declared subset, earliest members first" {
-    const members = [_]rc.Member{ member(0, 1), member(1, 2), member(2, 3), member(3, 4) };
-    const backers = [_]rc.Backer{ backer(10, 1, 2), backer(11, 1, 3), backer(12, 2, 3) };
-    const v = try decide(&members, &backers);
-    defer free(v);
-    try testing.expectEqual(rc.Outcome.salvage, v.outcome);
-    try testing.expectEqualSlices(u32, &.{ 0, 1, 2 }, v.members);
-    try testing.expectEqual(@as(usize, 3), v.discharges.len);
+    _ = try expectVerdict(&(three ++ [_]rc.Member{member(3, 4)}), &clique, .salvage, &.{ 0, 1, 2 }, 3);
 }
 
 test "a directed or mixed rail is untouched by this licence" {
-    const directed = [_]rc.Member{ directedMember(0, 1), directedMember(1, 2) };
-    const v = try decide(&directed, &.{});
-    defer free(v);
-    try testing.expectEqual(rc.Outcome.untouched, v.outcome);
-    try testing.expectEqualSlices(u32, &.{ 0, 1 }, v.members);
-
-    const mixed = [_]rc.Member{ member(0, 1), directedMember(1, 2) };
-    const w = try decide(&mixed, &.{});
-    defer free(w);
-    try testing.expectEqual(rc.Outcome.untouched, w.outcome);
+    _ = try expectVerdict(&.{ directedMember(0, 1), directedMember(1, 2) }, &.{}, .untouched, &.{ 0, 1 }, null);
+    _ = try expectVerdict(&.{ member(0, 1), directedMember(1, 2) }, &.{}, .untouched, null, null);
 }
 
 test "a rail with fewer than two members has no pairs to declare" {
-    const one = [_]rc.Member{member(0, 1)};
-    const v = try decide(&one, &.{});
-    defer free(v);
-    try testing.expectEqual(rc.Outcome.untouched, v.outcome);
+    _ = try expectVerdict(three[0..1], &.{}, .untouched, null, null);
 }
 
 test "two members landing on one leaf state no leaf-to-leaf pair" {
-    const members = [_]rc.Member{ member(0, 1), member(1, 1) };
-    const v = try decide(&members, &.{});
-    defer free(v);
-    try testing.expectEqual(rc.Outcome.keep, v.outcome);
-    try testing.expectEqual(@as(usize, 0), v.discharges.len);
+    _ = try expectVerdict(&.{ member(0, 1), member(1, 1) }, &.{}, .keep, null, 0);
 }
 
 test "the verdict does not depend on the order declarations were listed" {
-    const members = [_]rc.Member{ member(0, 1), member(1, 2), member(2, 3) };
-    const forward = [_]rc.Backer{ backer(10, 1, 2), backer(11, 1, 3), backer(12, 2, 3) };
-    const reverse = [_]rc.Backer{ backer(12, 2, 3), backer(11, 1, 3), backer(10, 1, 2) };
-    const x = try decide(&members, &forward);
-    defer free(x);
-    const y = try decide(&members, &reverse);
-    defer free(y);
-    try testing.expectEqual(x.outcome, y.outcome);
-    try testing.expectEqualSlices(u32, x.members, y.members);
-    try testing.expectEqual(x.discharges.len, y.discharges.len);
+    _ = try expectVerdict(&three, &.{ clique[2], clique[1], clique[0] }, .keep, &.{ 0, 1, 2 }, 3);
 }
 
 test "a decorated star refuses, with or without every pair declared" {
-    const bare = [_]rc.Member{ decoratedMember(0, 1), decoratedMember(1, 2), decoratedMember(2, 3) };
-    const v = try decide(&bare, &.{});
-    defer free(v);
-    try testing.expectEqual(rc.Outcome.refuse, v.outcome);
-    try testing.expectEqual(@as(usize, 0), v.members.len);
-
-    const members = [_]rc.Member{ decoratedMember(0, 1), decoratedMember(1, 2) };
-    const backed = try decide(&members, &[_]rc.Backer{backer(10, 1, 2)});
-    defer free(backed);
-    try testing.expectEqual(rc.Outcome.refuse, backed.outcome);
-    try testing.expectEqual(@as(usize, 0), backed.discharges.len);
+    const star = [_]rc.Member{ decoratedMember(0, 1), decoratedMember(1, 2), decoratedMember(2, 3) };
+    _ = try expectVerdict(&star, &.{}, .refuse, &.{}, null);
+    _ = try expectVerdict(star[0..2], clique[0..1], .refuse, null, 0);
 }
 
 test "a mixed decorated and bare star salvages only the bare declared subset" {
-    const members = [_]rc.Member{ decoratedMember(0, 1), member(1, 2), member(2, 3) };
-    const backers = [_]rc.Backer{backer(10, 2, 3)};
-    const v = try decide(&members, &backers);
-    defer free(v);
-    try testing.expectEqual(rc.Outcome.salvage, v.outcome);
-    try testing.expectEqualSlices(u32, &.{ 1, 2 }, v.members);
-    try testing.expectEqual(@as(usize, 1), v.discharges.len);
+    _ = try expectVerdict(&.{ decoratedMember(0, 1), member(1, 2), member(2, 3) }, &.{backer(10, 2, 3)}, .salvage, &.{ 1, 2 }, 1);
 }

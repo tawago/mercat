@@ -1,6 +1,5 @@
 const std = @import("std");
 const geom = @import("prim").geom;
-
 const Dir4 = geom.Dir4;
 const Point = geom.Point;
 const Rect = geom.Rect;

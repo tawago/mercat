@@ -1,10 +1,7 @@
 const std = @import("std");
 const unicode = @import("unicode");
-
 pub const NodeId = u32;
-
 pub const EdgeId = u32;
-
 pub const ClusterId = u32;
 
 pub const Rgb = struct {
@@ -38,13 +35,7 @@ pub const Rgb = struct {
 };
 
 pub const ColourRun = struct { start: u32, len: u32, rgb: Rgb };
-
-pub const Direction = enum {
-    TD,
-    BT,
-    LR,
-    RL,
-};
+pub const Direction = enum { TD, BT, LR, RL };
 
 pub const DirectionWord = enum {
     LR,
@@ -91,16 +82,7 @@ pub const box = @import("box.zig");
 pub const Dir4 = geom.Dir4;
 pub const Point = geom.Point;
 pub const Rect = geom.Rect;
-
-pub const ArrowKind = enum {
-    none,
-    open,
-    filled,
-    circle,
-    cross,
-    diamond_filled,
-    diamond_hollow,
-};
+pub const ArrowKind = enum { none, open, filled, circle, cross, diamond_filled, diamond_hollow };
 
 pub fn directional(end: ArrowKind) bool {
     return switch (end) {
@@ -113,12 +95,7 @@ pub fn blocks(arrow_from: ArrowKind, arrow_to: ArrowKind) bool {
     return directional(arrow_from) != directional(arrow_to);
 }
 
-pub const StandsFor = enum {
-    arrow_free,
-    forward_one_way,
-    backward_one_way,
-    directed,
-};
+pub const StandsFor = enum { arrow_free, forward_one_way, backward_one_way, directed };
 
 pub fn memberBlocks(arrow_from: ArrowKind, arrow_to: ArrowKind, stands_for: StandsFor) bool {
     return switch (stands_for) {
@@ -132,55 +109,16 @@ pub fn memberArrowFree(arrow_from: ArrowKind, arrow_to: ArrowKind, stands_for: S
     return !directional(arrow_from) and !directional(arrow_to) and stands_for == .arrow_free;
 }
 
-pub const EdgeKind = enum {
-    solid,
-    dotted,
-    thick,
-    invisible,
-};
-
+pub const EdgeKind = enum { solid, dotted, thick, invisible };
 pub const BridgeBuild = enum { plain, dodged, railed };
-
 pub const Walk = enum { scored, in_order };
-
-pub const Degradation = struct {
-    walk: Walk = .scored,
-    unshare_strays: bool = false,
-    omit_cluster_boundaries: bool = false,
-};
-
+pub const Degradation = struct { walk: Walk = .scored, unshare_strays: bool = false, omit_cluster_boundaries: bool = false };
 pub const EndLabel = struct { node: NodeId, text: []const u8, at_source: bool = false };
-
 pub const EndLabels = [2]?EndLabel;
-
-pub const EdgeRole = enum {
-    forward,
-    back_edge,
-    fan_out_rail,
-    fan_out_dropper,
-    fan_in_rail,
-    fan_in_dropper,
-    member_stroke,
-    self_loop,
-};
-
-pub const Shape = enum {
-    rect,
-    round,
-    stadium,
-    subroutine,
-    cylinder,
-    circle,
-    asymmetric_right,
-    rhombus,
-    hexagon,
-    parallelogram,
-    trapezoid,
-};
-
+pub const EdgeRole = enum { forward, back_edge, fan_out_rail, fan_out_dropper, fan_in_rail, fan_in_dropper, member_stroke, self_loop };
+pub const Shape = enum { rect, round, stadium, subroutine, cylinder, circle, asymmetric_right, rhombus, hexagon, parallelogram, trapezoid };
 pub const frame_inset_x: u32 = 3;
 pub const frame_inset_y: u32 = 1;
-
 pub const label_run_margin: u32 = 1;
 pub const label_side_clearance: u32 = 2;
 pub const label_box_clearance: u32 = 3;
@@ -212,21 +150,9 @@ pub fn rotatedDirection(d: Direction) Direction {
 }
 
 pub const LabelAnchor = struct { x: i32, y: i32 };
+pub const BackRailCtx = struct { active: bool = false, max_width: u32 = 0, others_right: i32 = 0 };
 
-pub const BackRailCtx = struct {
-    active: bool = false,
-    max_width: u32 = 0,
-    others_right: i32 = 0,
-};
-
-pub fn edgeLabelAnchor(
-    ax: i32,
-    ay: i32,
-    bx: i32,
-    by: i32,
-    label_w: u32,
-    ctx: BackRailCtx,
-) LabelAnchor {
+pub fn edgeLabelAnchor(ax: i32, ay: i32, bx: i32, by: i32, label_w: u32, ctx: BackRailCtx) LabelAnchor {
     const mid_x: i32 = @divTrunc(ax + bx, 2);
     const mid_y: i32 = @divTrunc(ay + by, 2);
     if (ay == by) return .{ .x = mid_x, .y = mid_y - 1 };
@@ -302,113 +228,44 @@ fn looseBreak(text: []const u8, i: usize) ?usize {
     return null;
 }
 
-pub fn wrapToWidth(
-    allocator: std.mem.Allocator,
-    text: []const u8,
-    width: u32,
-) error{OutOfMemory}![]const []const u8 {
+pub fn wrapToWidth(allocator: std.mem.Allocator, text: []const u8, width: u32) error{OutOfMemory}![]const []const u8 {
     if (width == 0) {
         const out = try allocator.alloc([]const u8, 1);
         out[0] = text;
         return out;
     }
-
     var lines: std.ArrayListUnmanaged([]const u8) = .empty;
     defer lines.deinit(allocator);
-
     var seg_it = std.mem.splitScalar(u8, text, LINE_BREAK);
-    while (seg_it.next()) |segment| {
-        try wrapSegment(allocator, &lines, segment, width, true);
-    }
+    while (seg_it.next()) |segment| try wrapSegment(allocator, &lines, segment, width, true);
     return try lines.toOwnedSlice(allocator);
 }
 
-pub fn wrapAtSpaces(
-    allocator: std.mem.Allocator,
-    lines: *std.ArrayListUnmanaged([]const u8),
-    segment: []const u8,
-    width: u32,
-) error{OutOfMemory}!void {
+pub fn wrapAtSpaces(allocator: std.mem.Allocator, lines: *std.ArrayListUnmanaged([]const u8), segment: []const u8, width: u32) error{OutOfMemory}!void {
     if (width == 0) return lines.append(allocator, segment);
     try wrapSegment(allocator, lines, segment, width, false);
 }
 
-fn wrapSegment(
-    allocator: std.mem.Allocator,
-    lines: *std.ArrayListUnmanaged([]const u8),
-    segment: []const u8,
-    width: u32,
-    split_long: bool,
-) error{OutOfMemory}!void {
-    var line_start: usize = 0;
-    var line_end: usize = 0;
-    var emitted_any = false;
-    var cursor: usize = 0;
-
-    while (cursor < segment.len) {
-        if (segment[cursor] == ' ') {
-            cursor += 1;
+fn wrapSegment(allocator: std.mem.Allocator, lines: *std.ArrayListUnmanaged([]const u8), segment: []const u8, width: u32, split_long: bool) error{OutOfMemory}!void {
+    var start: usize = 0;
+    var end: usize = 0;
+    var emitted = false;
+    var words = std.mem.tokenizeScalar(u8, segment, ' ');
+    while (words.next()) |word| {
+        if (end > start and displayWidth(segment[start..words.index]) <= width) {
+            end = words.index;
             continue;
         }
-        const word_start = cursor;
-        while (cursor < segment.len and segment[cursor] != ' ') cursor += 1;
-        const word = segment[word_start..cursor];
-        const word_w = displayWidth(word);
-
-        if (line_end == line_start) {
-            if (word_w > width) {
-                try longWord(allocator, lines, word, width, split_long);
-                emitted_any = true;
-                line_start = cursor;
-                line_end = cursor;
-            } else {
-                line_start = word_start;
-                line_end = cursor;
-            }
-            continue;
-        }
-
-        if (displayWidth(segment[line_start..cursor]) <= width) {
-            line_end = cursor;
-            continue;
-        }
-
-        try lines.append(allocator, segment[line_start..line_end]);
-        emitted_any = true;
-        if (word_w > width) {
-            try longWord(allocator, lines, word, width, split_long);
-            line_start = cursor;
-            line_end = cursor;
-        } else {
-            line_start = word_start;
-            line_end = cursor;
-        }
+        if (end > start) try lines.append(allocator, segment[start..end]);
+        emitted = emitted or end > start or displayWidth(word) > width;
+        start = if (displayWidth(word) > width) words.index else words.index - word.len;
+        end = words.index;
+        if (start == end) try if (split_long) splitLongWord(allocator, lines, word, width) else lines.append(allocator, word);
     }
-
-    if (line_end > line_start) {
-        try lines.append(allocator, segment[line_start..line_end]);
-    } else if (!emitted_any) {
-        try lines.append(allocator, segment[0..0]);
-    }
+    if (end > start) try lines.append(allocator, segment[start..end]) else if (!emitted) try lines.append(allocator, segment[0..0]);
 }
 
-fn longWord(
-    allocator: std.mem.Allocator,
-    lines: *std.ArrayListUnmanaged([]const u8),
-    word: []const u8,
-    width: u32,
-    split_long: bool,
-) error{OutOfMemory}!void {
-    if (split_long) return splitLongWord(allocator, lines, word, width);
-    try lines.append(allocator, word);
-}
-
-fn splitLongWord(
-    allocator: std.mem.Allocator,
-    lines: *std.ArrayListUnmanaged([]const u8),
-    word: []const u8,
-    width: u32,
-) error{OutOfMemory}!void {
+fn splitLongWord(allocator: std.mem.Allocator, lines: *std.ArrayListUnmanaged([]const u8), word: []const u8, width: u32) error{OutOfMemory}!void {
     var rest = word;
     while (displayWidth(rest) > width) {
         const chunk = truncateToWidth(rest, width);
@@ -420,9 +277,4 @@ fn splitLongWord(
         rest = rest[advance..];
     }
     if (rest.len > 0) try lines.append(allocator, rest);
-}
-
-test {
-    _ = @import("types_test.zig");
-    _ = geom;
 }

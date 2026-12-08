@@ -3,23 +3,15 @@ const prim = @import("prim");
 const sharing_mod = @import("base/sharing.zig");
 const bundle_mod = @import("base/bundle.zig");
 const rail_star = @import("base/rail_star.zig");
-
 pub const NodeId = prim.NodeId;
-
 pub const EdgeId = prim.EdgeId;
-
 pub const ClusterId = prim.ClusterId;
-
 pub const geom = prim.geom;
 pub const Point = prim.Point;
 pub const Rect = prim.Rect;
-
 pub const Dir4 = prim.Dir4;
-
 pub const Direction = prim.Direction;
-
 pub const Shape = prim.Shape;
-
 pub const Port = geom.Port;
 pub const Motion = geom.Motion;
 
@@ -83,7 +75,6 @@ pub const NodePlacement = struct {
 };
 
 pub const Fitted = struct { text: []const u8, width: u32, truncated: bool };
-
 pub const TextLine = struct { off: u32, first: i32, fit: Fitted };
 
 pub fn fitToWidth(text: []const u8, max: u32) Fitted {
@@ -104,9 +95,7 @@ pub const ClusterFrame = struct {
 };
 
 pub const ArrowKind = prim.ArrowKind;
-
 pub const EdgeKind = prim.EdgeKind;
-
 pub const EdgeRole = prim.EdgeRole;
 
 pub const EdgePath = struct {
@@ -162,9 +151,7 @@ pub const Rail = struct {
     }
 
     pub fn tapLabelSeg(self: Rail, tap: Tap) [2]Point {
-        if (tap.at.x != self.junction().x) {
-            return .{ .{ .x = self.junction().x, .y = tap.at.y }, tap.at };
-        }
+        if (tap.at.x != self.junction().x) return .{ .{ .x = self.junction().x, .y = tap.at.y }, tap.at };
         return .{ tap.at, tap.landing };
     }
 
@@ -200,10 +187,7 @@ pub fn length(points: []const Point) i32 {
     return total;
 }
 
-pub const WidthBudget = struct {
-    max_width: u32,
-    rung: u8,
-};
+pub const WidthBudget = struct { max_width: u32, rung: u8 };
 
 pub const Diagnostic = union(enum) {
     width_overflow,
@@ -435,51 +419,21 @@ pub fn pathById(paths: []const EdgePath, id: EdgeId) ?EdgePath {
 
 test "Rect overlaps and contains" {
     const a: Rect = .{ .x = 0, .y = 0, .w = 10, .h = 5 };
-    const b: Rect = .{ .x = 5, .y = 2, .w = 10, .h = 5 };
-    const c: Rect = .{ .x = 10, .y = 0, .w = 4, .h = 5 };
-    const d: Rect = .{ .x = 100, .y = 100, .w = 1, .h = 1 };
     const empty: Rect = .{ .x = 0, .y = 0, .w = 0, .h = 0 };
-
-    try std.testing.expectEqual(@as(i32, 10), a.right());
-    try std.testing.expectEqual(@as(i32, 5), a.bottom());
-
-    try std.testing.expect(a.contains(.{ .x = 0, .y = 0 }));
-    try std.testing.expect(a.contains(.{ .x = 9, .y = 4 }));
-    try std.testing.expect(!a.contains(.{ .x = 10, .y = 0 }));
-    try std.testing.expect(!a.contains(.{ .x = 0, .y = 5 }));
-    try std.testing.expect(!a.contains(.{ .x = -1, .y = 0 }));
-    try std.testing.expect(!empty.contains(.{ .x = 0, .y = 0 }));
-
-    try std.testing.expect(a.overlaps(b));
-    try std.testing.expect(b.overlaps(a));
-    try std.testing.expect(!a.overlaps(c));
-    try std.testing.expect(!c.overlaps(a));
-    try std.testing.expect(!a.overlaps(d));
-    try std.testing.expect(!empty.overlaps(a));
-    try std.testing.expect(!a.overlaps(empty));
+    try std.testing.expect(a.right() == 10 and a.bottom() == 5);
+    for ([_]Point{ .{ .x = 0, .y = 0 }, .{ .x = 9, .y = 4 } }) |p| try std.testing.expect(a.contains(p) and !empty.contains(p));
+    for ([_]Point{ .{ .x = 10, .y = 0 }, .{ .x = 0, .y = 5 }, .{ .x = -1, .y = 0 } }) |p| try std.testing.expect(!a.contains(p));
+    const b: Rect = .{ .x = 5, .y = 2, .w = 10, .h = 5 };
+    try std.testing.expect(a.overlaps(b) and b.overlaps(a));
+    for ([_]Rect{ .{ .x = 10, .y = 0, .w = 4, .h = 5 }, .{ .x = 100, .y = 100, .w = 1, .h = 1 }, empty }) |c| try std.testing.expect(!a.overlaps(c) and !c.overlaps(a));
 }
 
 test "a placement's rule rows refuse east and west ports and offRule steps down first" {
-    const np: NodePlacement = .{
-        .id = 0,
-        .rect = .{ .x = 0, .y = 0, .w = 9, .h = 8 },
-        .shape = .rect,
-        .lines = &.{},
-        .cluster_id = null,
-        .rules = &.{ 2, 5 },
-    };
-    try std.testing.expect(np.isRule(.east, 2));
-    try std.testing.expect(np.isRule(.west, 5));
-    try std.testing.expect(!np.isRule(.north, 2));
-    try std.testing.expectEqual(@as(u32, 3), np.offRule(.east, 2));
-    try std.testing.expectEqual(@as(u32, 6), np.offRule(.west, 5));
-    try std.testing.expectEqual(@as(u32, 4), np.offRule(.west, 4));
-    try std.testing.expectEqual(@as(u32, 2), np.offRule(.south, 2));
-
-    var bottom = np;
-    bottom.rules = &.{6};
-    try std.testing.expectEqual(@as(u32, 5), bottom.offRule(.east, 6));
-
-    const plain: NodePlacement = .{ .id = 0, .rect = np.rect, .shape = .rect, .lines = &.{}, .cluster_id = null };
-    for (0..8) |o| try std.testing.expectEqual(@as(u32, @intCast(o)), plain.offRule(.east, @intCast(o)));
+    var np: NodePlacement = .{ .id = 0, .rect = .{ .x = 0, .y = 0, .w = 9, .h = 8 }, .shape = .rect, .lines = &.{}, .cluster_id = null, .rules = &.{ 2, 5 } };
+    try std.testing.expect(np.isRule(.east, 2) and np.isRule(.west, 5) and !np.isRule(.north, 2));
+    for ([_]struct { Dir4, u32, u32 }{ .{ .east, 2, 3 }, .{ .west, 5, 6 }, .{ .west, 4, 4 }, .{ .south, 2, 2 } }) |c| try std.testing.expectEqual(c[2], np.offRule(c[0], c[1]));
+    np.rules = &.{6};
+    try std.testing.expectEqual(@as(u32, 5), np.offRule(.east, 6));
+    np.rules = &.{};
+    for (0..8) |o| try std.testing.expectEqual(@as(u32, @intCast(o)), np.offRule(.east, @intCast(o)));
 }

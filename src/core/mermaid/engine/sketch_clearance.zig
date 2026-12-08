@@ -1,17 +1,8 @@
 const sketch = @import("sketch.zig");
-
 const NodePlacement = sketch.NodePlacement;
 const NodeId = sketch.NodeId;
 
-pub fn lineTouchesAny(
-    horizontal: bool,
-    c: i32,
-    lo: i32,
-    hi: i32,
-    placements: []const NodePlacement,
-    skip_a: NodeId,
-    skip_b: NodeId,
-) bool {
+pub fn lineTouchesAny(horizontal: bool, c: i32, lo: i32, hi: i32, placements: []const NodePlacement, skip_a: NodeId, skip_b: NodeId) bool {
     for (placements) |p| {
         if (p.id == skip_a or p.id == skip_b) continue;
         if (p.rect.lineTouches(horizontal, c, lo, hi)) return true;
@@ -27,32 +18,17 @@ pub fn rowTouchesAny(y: i32, x_left: i32, x_right: i32, placements: []const Node
 }
 
 const MARGIN_BOUND: i32 = 24;
+pub const ClearLineOpts = struct { margin: bool = false, toward: ?i32 = null };
 
-pub const ClearLineOpts = struct {
-    margin: bool = false,
-    toward: ?i32 = null,
-};
-
-pub fn clearLine(
-    horizontal: bool,
-    want: i32,
-    lo: i32,
-    hi: i32,
-    placements: []const NodePlacement,
-    skip_a: NodeId,
-    skip_b: NodeId,
-    opts: ClearLineOpts,
-) i32 {
+pub fn clearLine(horizontal: bool, want: i32, lo: i32, hi: i32, placements: []const NodePlacement, skip_a: NodeId, skip_b: NodeId, opts: ClearLineOpts) i32 {
     const clear = struct {
         fn f(h: bool, c: i32, l: i32, r: i32, ps: []const NodePlacement, sa: NodeId, sb: NodeId) bool {
             return !lineTouchesAny(h, c, l, r, ps, sa, sb);
         }
     }.f;
-
     const dirn: i32 = if (opts.toward) |t| (if (t < want) -1 else 1) else -1;
     const start_delta: i32 = if (opts.toward != null) 1 else 0;
     var plain: ?i32 = null;
-
     var delta: i32 = start_delta;
     while (delta < 4096) : (delta += 1) {
         for ([2]i32{ want + dirn * delta, want - dirn * delta }) |c| {
@@ -63,25 +39,14 @@ pub fn clearLine(
                     clear(horizontal, c + 1, lo, hi, placements, skip_a, skip_b))
                     return c;
                 if (center_clear and plain == null) plain = c;
-            } else if (center_clear) {
-                return plain orelse c;
-            }
+            } else if (center_clear) return plain orelse c;
             if (delta == 0) break;
         }
     }
     return plain orelse want;
 }
 
-pub fn hopPos(
-    horizontal: bool,
-    stub: i32,
-    start: i32,
-    hop_lo: i32,
-    hop_hi: i32,
-    placements: []const NodePlacement,
-    skip_a: NodeId,
-    skip_b: NodeId,
-) ?i32 {
+pub fn hopPos(horizontal: bool, stub: i32, start: i32, hop_lo: i32, hop_hi: i32, placements: []const NodePlacement, skip_a: NodeId, skip_b: NodeId) ?i32 {
     var c = start;
     while (c < start + 4096) : (c += 1) {
         if (lineTouchesAny(horizontal, stub, c, c, placements, skip_a, skip_b)) return null;

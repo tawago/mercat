@@ -52,23 +52,9 @@ pub fn backersOf(a: std.mem.Allocator, graph: sg.SemGraph, members: []const rc.M
     return out.toOwnedSlice(a);
 }
 
-const Slot = union(enum) {
-    none,
-    refused,
-    rail: Rail,
-};
-
-const Rail = struct {
-    members: []const pb.EdgeId,
-    discharges: []const rc.Discharge = &.{},
-};
-
-const Ctx = struct {
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    plan: pb.BundlePermits,
-    reversed: []const pb.EdgeId,
-};
+const Slot = union(enum) { none, refused, rail: Rail };
+const Rail = struct { members: []const pb.EdgeId, discharges: []const rc.Discharge = &.{} };
+const Ctx = struct { a: std.mem.Allocator, graph: sg.SemGraph, plan: pb.BundlePermits, reversed: []const pb.EdgeId };
 
 pub fn realize(a: std.mem.Allocator, graph: sg.SemGraph, permits: ?*const pb.BundlePermits, reversed: []const pb.EdgeId, long: []const pb.EdgeId) error{OutOfMemory}!pb.RealizedBundles {
     const plan = (permits orelse return .{}).*;
@@ -134,7 +120,6 @@ fn settle(c: Ctx, slots: []Slot) error{OutOfMemory}!void {
             slots[gi] = if (kept.items.len < 2) .refused else try closureLicence(c, c.plan.groups[gi], kept.items);
         }
     }
-
     const clash = try c.a.alloc(bool, slots.len);
     @memset(clash, false);
     for (order.items, 0..) |x, rank| {
@@ -177,7 +162,6 @@ fn realized(c: Ctx, slots: []const Slot) error{OutOfMemory}!pb.RealizedBundles {
             try drawn.append(c.a, d.backer);
         }
     }
-
     const memberships = try c.a.alloc(pb.RealizedEdgeMembership, c.plan.memberships.len);
     for (c.plan.memberships, memberships) |m, *out| out.* = .{ .edge = m.edge, .source = disposition(c, slots, selected_id, m.source_group, m.edge), .target = disposition(c, slots, selected_id, m.target_group, m.edge) };
     return .{ .selected_bundles = selected.items, .memberships = memberships, .discharged = discharged.items, .fused = try fusion(c, selected.items) };
@@ -272,7 +256,7 @@ fn complete(c: Ctx, members: []const pb.EdgeId) error{OutOfMemory}!bool {
         if (edge.kind == .invisible or !sg.forwardOneWayHead(edge) or edge.fusion_closed) return false;
         if (edge.share_key == null or edge.share_key != group) return false;
         const key: u48 = (@as(u48, tie_break.edgeKindOrdinal(edge.kind)) << 8) |
-            (@as(u48, @intFromEnum(edge.arrow_from)) << 4) | @intFromEnum(edge.arrow_to);
+            (@as(u48, @backingInt(edge.arrow_from)) << 4) | @backingInt(edge.arrow_to);
         if (style) |s| {
             if (s != key) return false;
         } else style = key;
