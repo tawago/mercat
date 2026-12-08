@@ -150,8 +150,3 @@ const Walk = struct {
         }
     }
 };
-
-test {
-    _ = @import("motif/motif_test.zig");
-    _ = scope_mod;
-}

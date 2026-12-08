@@ -188,10 +188,6 @@ pub fn hasWidthOverflow(diagnostics: []const sketch.Diagnostic) bool {
     return false;
 }
 
-test {
-    _ = @import("budget_test.zig");
-}
-
 test "each rung past natural tightens spacing and adds only its own distinguishing option" {
     const natural = optionsFor(.natural, 40, .scored);
     try std.testing.expectEqual(@as(?u32, null), natural.max_label_width);

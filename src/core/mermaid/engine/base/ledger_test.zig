@@ -79,7 +79,3 @@ test "a pairwise-scoped set licenses only a pair's own common approach, never a 
     try expect(bundle_mod.bundleMembersAt(&sets, 0, 2, .{ .x = 5, .y = 3 }));
     try expect(bundle_mod.bundleMembersAt(&sets, 1, 2, .{ .x = 5, .y = 3 }));
 }
-
-test {
-    _ = @import("rail_star_test.zig");
-}

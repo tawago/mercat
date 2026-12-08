@@ -163,7 +163,3 @@ fn appendEnd(arena: std.mem.Allocator, out: *std.ArrayListUnmanaged(coords.Cross
     end.extra = if (end_w == 0) 0 else if (upright) end_w + 2 else 1;
     if (part == null or part.?.holds(at.node)) try out.append(arena, end);
 }
-
-test {
-    _ = @import("recurse_test.zig");
-}

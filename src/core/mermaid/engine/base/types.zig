@@ -314,54 +314,22 @@ pub fn wrapAtSpaces(allocator: std.mem.Allocator, lines: *std.ArrayListUnmanaged
 }
 
 fn wrapSegment(allocator: std.mem.Allocator, lines: *std.ArrayListUnmanaged([]const u8), segment: []const u8, width: u32, split_long: bool) error{OutOfMemory}!void {
-    var line_start: usize = 0;
-    var line_end: usize = 0;
-    var emitted_any = false;
-    var cursor: usize = 0;
-    while (cursor < segment.len) {
-        if (segment[cursor] == ' ') {
-            cursor += 1;
+    var start: usize = 0;
+    var end: usize = 0;
+    var emitted = false;
+    var words = std.mem.tokenizeScalar(u8, segment, ' ');
+    while (words.next()) |word| {
+        if (end > start and displayWidth(segment[start..words.index]) <= width) {
+            end = words.index;
             continue;
         }
-        const word_start = cursor;
-        while (cursor < segment.len and segment[cursor] != ' ') cursor += 1;
-        const word = segment[word_start..cursor];
-        const word_w = displayWidth(word);
-        if (line_end == line_start) {
-            if (word_w > width) {
-                try longWord(allocator, lines, word, width, split_long);
-                emitted_any = true;
-                line_start = cursor;
-                line_end = cursor;
-            } else {
-                line_start = word_start;
-                line_end = cursor;
-            }
-            continue;
-        }
-        if (displayWidth(segment[line_start..cursor]) <= width) {
-            line_end = cursor;
-            continue;
-        }
-        try lines.append(allocator, segment[line_start..line_end]);
-        emitted_any = true;
-        if (word_w > width) {
-            try longWord(allocator, lines, word, width, split_long);
-            line_start = cursor;
-            line_end = cursor;
-        } else {
-            line_start = word_start;
-            line_end = cursor;
-        }
+        if (end > start) try lines.append(allocator, segment[start..end]);
+        emitted = emitted or end > start or displayWidth(word) > width;
+        start = if (displayWidth(word) > width) words.index else words.index - word.len;
+        end = words.index;
+        if (start == end) try if (split_long) splitLongWord(allocator, lines, word, width) else lines.append(allocator, word);
     }
-    if (line_end > line_start) {
-        try lines.append(allocator, segment[line_start..line_end]);
-    } else if (!emitted_any) try lines.append(allocator, segment[0..0]);
-}
-
-fn longWord(allocator: std.mem.Allocator, lines: *std.ArrayListUnmanaged([]const u8), word: []const u8, width: u32, split_long: bool) error{OutOfMemory}!void {
-    if (split_long) return splitLongWord(allocator, lines, word, width);
-    try lines.append(allocator, word);
+    if (end > start) try lines.append(allocator, segment[start..end]) else if (!emitted) try lines.append(allocator, segment[0..0]);
 }
 
 fn splitLongWord(allocator: std.mem.Allocator, lines: *std.ArrayListUnmanaged([]const u8), word: []const u8, width: u32) error{OutOfMemory}!void {

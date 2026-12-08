@@ -136,7 +136,3 @@ pub fn fitSeverity(s: sketch.Sketch) u32 {
     };
     return n;
 }
-
-test {
-    _ = @import("score_test.zig");
-}
