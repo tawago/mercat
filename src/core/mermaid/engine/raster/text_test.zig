@@ -1,7 +1,7 @@
 const std = @import("std");
 const kit = @import("../../kit_test.zig");
 const lattice = @import("../lattice.zig");
-const lw = @import("labels_write.zig");
+const lw = @import("text.zig");
 const prim = @import("prim");
 
 const testing = std.testing;
@@ -47,16 +47,16 @@ test "prepare: one cell per grapheme head; cell_count follows prim.displayWidth 
         .{ .text = "e\u{0301}" ++ [_]u8{prim.LINE_BREAK} ++ "x", .cells = 3, .cell_count = 3 },
     };
     for (rows) |r| {
-        var table = lw.GlyphTable.init(a);
-        const run = try lw.prepare(a, &table, r.text);
+        var table: lw.GlyphTable = .{ .allocator = a };
+        const run = try table.run(r.text);
         try testing.expectEqual(r.cells, run.cells.len);
         try testing.expectEqual(r.cell_count, run.cell_count);
         try testing.expectEqual(r.width orelse r.cell_count, run.width);
         try testing.expectEqual(r.width orelse r.cell_count, prim.displayWidth(r.text));
     }
 
-    var table = lw.GlyphTable.init(a);
-    const run = try lw.prepare(a, &table, "e\u{0301}\u{1F680}e\u{0301} 日");
+    var table: lw.GlyphTable = .{ .allocator = a };
+    const run = try table.run("e\u{0301}\u{1F680}e\u{0301} 日");
     try testing.expect(lattice.isGlyphRef(run.cells[0].value));
     try testing.expectEqual(@as(u8, 1), run.cells[0].span);
     try testing.expectEqual(@as(u21, 0x1F680), run.cells[1].value);
@@ -66,14 +66,14 @@ test "prepare: one cell per grapheme head; cell_count follows prim.displayWidth 
     try testing.expectEqual(@as(u21, '日'), run.cells[4].value);
     try testing.expectEqual(@as(u8, 2), run.cells[4].span);
 
-    const with_sentinel = try lw.prepare(a, &table, "e\u{0301}" ++ [_]u8{prim.LINE_BREAK} ++ "x");
+    const with_sentinel = try table.run("e\u{0301}" ++ [_]u8{prim.LINE_BREAK} ++ "x");
     try testing.expectEqual(run.cells[0].value, with_sentinel.cells[0].value);
     try testing.expectEqual(@as(u21, ' '), with_sentinel.cells[1].value);
-    const malformed = try lw.prepare(a, &table, "a\xffe\u{0301}");
+    const malformed = try table.run("a\xffe\u{0301}");
     try testing.expectEqual(@as(u21, 0xFF), malformed.cells[1].value);
     try testing.expectEqual(run.cells[0].value, malformed.cells[2].value);
 
-    const glyphs = try table.finish();
+    const glyphs = table.entries.items;
     try testing.expectEqual(@as(usize, 1), glyphs.len);
     try testing.expectEqualStrings("e\u{0301}", glyphs[0].bytes);
     try testing.expectEqual(@as(u8, 1), glyphs[0].width);
@@ -83,11 +83,11 @@ test "the glyph table owns its bytes" {
     const a = kit.arena();
 
     var scratch = [_]u8{ 'e', 0xCC, 0x81 };
-    var table = lw.GlyphTable.init(a);
+    var table: lw.GlyphTable = .{ .allocator = a };
     const ref = try table.intern(&scratch, 1);
     try testing.expectEqual(ref, try table.intern("e\u{0301}", 1));
     scratch[0] = 'x';
-    const glyphs = try table.finish();
+    const glyphs = table.entries.items;
     try testing.expectEqual(@as(usize, 1), glyphs.len);
     try testing.expectEqualStrings("e\u{0301}", glyphs[0].bytes);
     try testing.expectEqual(lattice.glyphRef(0), ref);

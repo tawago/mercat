@@ -5,7 +5,7 @@ const lattice = @import("lattice.zig");
 const boxes = @import("raster/boxes.zig");
 const strokes = @import("raster/strokes.zig");
 const labels_r = @import("raster/labels.zig");
-const arrow_base_r = @import("raster/arrow_base.zig");
+const ink_faults = @import("raster/ink_faults.zig");
 const colour_r = @import("raster/colour.zig");
 
 pub const RasterizeError = error{
@@ -25,7 +25,7 @@ pub const RasterReport = struct {
     labels_displaced: u32 = 0,
     label_plan: labels_r.LabelPlan = .{},
     crossings: strokes.CrossingCounts = .{},
-    arrow_base: arrow_base_r.ArrowBaseCounts = .{},
+    arrow_base: ink_faults.ArrowBaseCounts = .{},
 };
 
 pub const Inked = strokes.Report;
@@ -77,7 +77,7 @@ pub fn rasterize(
         .labels_displaced = label_plan.displaced(),
         .label_plan = label_plan,
         .crossings = inked.crossings,
-        .arrow_base = arrow_base_r.validateShared(&lat, s.sharing),
+        .arrow_base = ink_faults.arrowBases(lat, s.sharing),
     };
 }
 

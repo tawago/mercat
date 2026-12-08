@@ -1,7 +1,7 @@
 const std = @import("std");
 const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
-const end_reading = @import("end_reading.zig");
+const end_reading = @import("labels.zig");
 
 const testing = std.testing;
 
@@ -17,9 +17,9 @@ test "an edge the Graph gives no end side has no end reading, so a flowchart's m
     const nodes = [_]sketch.NodePlacement{ kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }), kit.mkPlacement(1, .{ .x = 0, .y = 12, .w = 5, .h = 3 }) };
     const poly = [_]sketch.Point{ .{ .x = 2, .y = 2 }, .{ .x = 2, .y = 12 } };
     const edges = [_]sketch.EdgePath{path(&poly, true)};
-    try testing.expectEqual(@as(usize, 0), (try end_reading.ends(testing.allocator, drawn(&nodes, &edges, &.{}))).len);
+    try testing.expectEqual(@as(usize, 0), (try end_reading.readings(kit.arena(), drawn(&nodes, &edges, &.{}))).len);
     const off = [_]bool{false};
-    try testing.expectEqual(@as(usize, 0), (try end_reading.ends(testing.allocator, drawn(&nodes, &edges, &off))).len);
+    try testing.expectEqual(@as(usize, 0), (try end_reading.readings(kit.arena(), drawn(&nodes, &edges, &off))).len);
 }
 
 test "right of a vertical end run a text reads as the end from beside the head's base to the nearer half, and never on the other side" {
@@ -27,8 +27,7 @@ test "right of a vertical end run a text reads as the end from beside the head's
     const poly = [_]sketch.Point{ .{ .x = 2, .y = 2 }, .{ .x = 2, .y = 12 } };
     const edges = [_]sketch.EdgePath{path(&poly, true)};
     const on = [_]bool{true};
-    const ends = try end_reading.ends(testing.allocator, drawn(&nodes, &edges, &on));
-    defer testing.allocator.free(ends);
+    const ends = try end_reading.readings(kit.arena(), drawn(&nodes, &edges, &on));
     try testing.expectEqual(@as(usize, 2), ends.len);
     try testing.expect(end_reading.reads(ends, 3, 3, 1));
     try testing.expect(end_reading.reads(ends, 3, 6, 4));
@@ -47,8 +46,7 @@ test "below a horizontal end run a text reads as the end where a cell stands und
     edge.port_to = .{ .node = 1, .side = .west, .offset = 1 };
     const edges = [_]sketch.EdgePath{edge};
     const on = [_]bool{true};
-    const ends = try end_reading.ends(testing.allocator, drawn(&nodes, &edges, &on));
-    defer testing.allocator.free(ends);
+    const ends = try end_reading.readings(kit.arena(), drawn(&nodes, &edges, &on));
     try testing.expect(end_reading.reads(ends, 6, 2, 3));
     try testing.expect(!end_reading.reads(ends, 6, 0, 3));
     try testing.expect(!end_reading.reads(ends, 12, 2, 1));
@@ -63,8 +61,7 @@ test "a straight end run that carries a middle point reads to its nearer half, n
     const poly = [_]sketch.Point{ .{ .x = 2, .y = 2 }, .{ .x = 2, .y = 4 }, .{ .x = 2, .y = 12 } };
     const edges = [_]sketch.EdgePath{path(&poly, true)};
     const on = [_]bool{true};
-    const ends = try end_reading.ends(testing.allocator, drawn(&nodes, &edges, &on));
-    defer testing.allocator.free(ends);
+    const ends = try end_reading.readings(kit.arena(), drawn(&nodes, &edges, &on));
     try testing.expect(end_reading.reads(ends, 3, 5, 1));
 }
 
@@ -79,13 +76,12 @@ test "the ends of relations drawn on a shared tree read too: the pivot's end of 
     const on = [_]bool{ true, true };
     var s = drawn(&nodes, &.{}, &on);
     s.rails = &rails;
-    const ends = try end_reading.ends(testing.allocator, s);
-    defer testing.allocator.free(ends);
+    const ends = try end_reading.readings(kit.arena(), s);
     try testing.expectEqual(@as(usize, 4), ends.len);
     try testing.expect(end_reading.reads(ends, 3, 4, 1));
     try testing.expect(end_reading.reads(ends, 11, 9, 1));
     try testing.expect(!end_reading.reads(ends, 11, 5, 1));
     const off = [_]bool{ false, false };
     s.end_side = &off;
-    try testing.expectEqual(@as(usize, 0), (try end_reading.ends(testing.allocator, s)).len);
+    try testing.expectEqual(@as(usize, 0), (try end_reading.readings(kit.arena(), s)).len);
 }

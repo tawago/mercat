@@ -440,3 +440,30 @@ test "an edge label claims display cells: a wide one is dropped rather than over
         try testing.expectEqual(@as(u32, @intFromBool(cont)), (try labelled(flank, 5, pts(&.{ 3, 3, 6, 3 }), "ab")).plan.dropped());
     }
 }
+
+test "the relation of a cell to a host: own ink reads by its cohabitation, foreign ink by its line, boxes by the host's ends" {
+    const R = labels.Relation;
+    const Row = struct { i32, i32, ?lattice.Cell, R };
+    const rows = [_]Row{
+        .{ 0, 1, kit.seg(9, "ew", .{}), .private },
+        .{ 1, 1, kit.seg(9, "ew", .{ .cohabit = .crossed }), .piercing },
+        .{ 2, 1, kit.seg(9, "ew", .{ .cohabit = .joined }), .joined },
+        .{ 3, 1, kit.seg(9, "ew", .{ .role = .fan_out_rail }), .rail_interior },
+        .{ 4, 1, kit.seg(8, "ns", .{}), .piercing },
+        .{ 5, 1, kit.seg(8, "ew", .{}), .foreign_run },
+        .{ 6, 2, kit.seg(8, "ns", .{}), .foreign_run },
+        .{ 7, 1, kit.head(9, .east, "w"), .decoration },
+        .{ 0, 0, kit.wall(1, .edge_s, ""), .own_box },
+        .{ 1, 0, .{ .occupant = .{ .node_interior = 5 }, .neighbours = .{} }, .foreign_box },
+        .{ 2, 0, .{ .occupant = .{ .cluster_border = .{ .cluster = 0, .role = .edge_s } }, .neighbours = .{} }, .frame },
+        .{ 3, 0, .{ .occupant = .{ .label_char = 'Q' }, .neighbours = .{} }, .label },
+        .{ 4, 0, null, .none },
+        .{ -1, 1, null, .none },
+    };
+    const lat = try grid(8, 4);
+    for (rows) |r| if (r[2]) |cell| {
+        lat.at(@intCast(r[0]), @intCast(r[1])).* = cell;
+    };
+    const h = labels.Host.of(9, .{ 1, 2 }, .{ .x = 0, .y = 1 }, .{ .x = 7, .y = 1 });
+    for (rows) |r| try testing.expectEqual(r[3], labels.relationAt(&lat, h, r[0], r[1]));
+}
