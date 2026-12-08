@@ -15,66 +15,30 @@ pub const Rung = enum(u8) {
     truncate = 4,
 };
 
-pub const Candidate = struct {
-    rung: Rung,
-    sketch: sketch.Sketch,
-    transform: Transform = .raw,
-};
+pub const Candidate = struct { rung: Rung, sketch: sketch.Sketch, transform: Transform = .raw };
 
-pub const Transform = enum {
-    raw,
-    motif_pack,
-    bridge_dodged,
-    bridge_railed,
-    back_edge_split,
-    tight_column,
-    back_edge_split_tight_column,
-    back_edge_zigzag,
-    back_edge_zigzag_tight_column,
+pub const Transform = struct {
+    pack: bool = false,
+    bridge: prim.BridgeBuild = .plain,
+    tracks: @FieldType(coords.LayoutOptions, "back_edge_tracks") = .lower,
+    tight_column: bool = false,
 
-    pub fn appliesTo(t: Transform, d: sem_graph.Direction) bool {
-        return switch (t) {
-            .raw, .bridge_dodged, .bridge_railed, .back_edge_split, .back_edge_zigzag => true,
-            .tight_column, .back_edge_split_tight_column, .back_edge_zigzag_tight_column => d == .LR or d == .RL,
-            .motif_pack => d == .TD or d == .BT,
-        };
-    }
+    pub const raw: Transform = .{};
 
-    pub fn rungs(t: Transform) []const Rung {
-        return switch (t) {
-            .raw => std.enums.values(Rung),
-            .motif_pack => &.{ .natural, .tight, .truncate },
-            .bridge_dodged, .bridge_railed, .back_edge_split, .tight_column, .back_edge_split_tight_column, .back_edge_zigzag, .back_edge_zigzag_tight_column => &.{},
-        };
-    }
-
-    pub fn bridgeBuild(t: Transform) prim.BridgeBuild {
-        return switch (t) {
-            .raw, .motif_pack, .back_edge_split, .tight_column, .back_edge_split_tight_column, .back_edge_zigzag, .back_edge_zigzag_tight_column => .plain,
-            .bridge_dodged => .dodged,
-            .bridge_railed => .railed,
-        };
+    pub fn isRaw(t: Transform) bool {
+        return std.meta.eql(t, raw);
     }
 };
 
 pub fn enumerate(arena: std.mem.Allocator, graph: sem_graph.SemGraph, bundle_permits: *const ledger.BundlePermits, max_width: u32) ![]const Candidate {
-    const rungs = Transform.raw.rungs();
-    const extra: usize = if (graph.degradation.walk == .in_order) 1 else 0;
-    const out = try arena.alloc(Candidate, rungs.len + extra);
-    for (rungs, out[0..rungs.len]) |rung, *c| c.* = try runForced(arena, graph, bundle_permits, max_width, rung);
-    if (extra == 1) out[rungs.len] = try runTurned(arena, graph, bundle_permits, max_width, .truncate, .raw, true);
-    return out;
+    var out: std.ArrayListUnmanaged(Candidate) = .empty;
+    for (std.enums.values(Rung)) |rung| try out.append(arena, try run(arena, graph, bundle_permits, max_width, rung, .raw));
+    if (graph.degradation.walk == .in_order) try out.append(arena, try runTurned(arena, graph, bundle_permits, max_width, .truncate, .raw, true));
+    return out.items;
 }
 
 pub fn firstFit(candidates: []const Candidate) Candidate {
-    return candidates[firstFitIndex(candidates)];
-}
-
-pub fn firstFitIndex(candidates: []const Candidate) usize {
-    for (candidates, 0..) |c, i| {
-        if (c.transform != .raw) continue;
-        if (c.rung == .truncate or !hasWidthOverflow(c.sketch.diagnostics)) return i;
-    }
+    for (candidates) |c| if (c.transform.isRaw() and (c.rung == .truncate or !hasWidthOverflow(c.sketch.diagnostics))) return c;
     unreachable;
 }
 
@@ -82,23 +46,14 @@ pub fn run(arena: std.mem.Allocator, graph: sem_graph.SemGraph, bundle_permits: 
     return runTurned(arena, graph, bundle_permits, max_width, rung, transform, rung == .switch_direction);
 }
 
-pub fn runTurned(
-    arena: std.mem.Allocator,
-    graph: sem_graph.SemGraph,
-    bundle_permits: *const ledger.BundlePermits,
-    max_width: u32,
-    rung: Rung,
-    transform: Transform,
-    turn: bool,
-) !Candidate {
+fn runTurned(arena: std.mem.Allocator, graph: sem_graph.SemGraph, bundle_permits: *const ledger.BundlePermits, max_width: u32, rung: Rung, transform: Transform, turn: bool) !Candidate {
     var opts = optionsFor(rung, max_width, graph.degradation.walk);
     opts.is_direction_rotated = turn;
     opts.bundle_permits = bundle_permits;
-    opts.bridge_build = transform.bridgeBuild();
-    if (transform == .back_edge_split or transform == .back_edge_split_tight_column) opts.back_edge_tracks = .split;
-    if (transform == .back_edge_zigzag or transform == .back_edge_zigzag_tight_column) opts.back_edge_tracks = .zigzag;
+    opts.bridge_build = transform.bridge;
+    opts.back_edge_tracks = transform.tracks;
     const g = if (turn) turned(graph) else graph;
-    if ((transform == .tight_column or transform == .back_edge_split_tight_column or transform == .back_edge_zigzag_tight_column) and (g.direction == .LR or g.direction == .RL)) opts.column_gap = 0;
+    if (transform.tight_column and (g.direction == .LR or g.direction == .RL)) opts.column_gap = 0;
     if (turn and rung == .switch_direction and graph.degradation.walk == .in_order and graph.clusters.len > 0) {
         var framed = opts;
         framed.spacing_scale = 0;
@@ -188,10 +143,6 @@ fn breaksPast(g: sem_graph.SemGraph, w: u32) bool {
         }
     }
     return false;
-}
-
-pub fn runForced(arena: std.mem.Allocator, graph: sem_graph.SemGraph, bundle_permits: *const ledger.BundlePermits, max_width: u32, rung: Rung) !Candidate {
-    return run(arena, graph, bundle_permits, max_width, rung, .raw);
 }
 
 fn optionsFor(rung: Rung, max_width: u32, walk: prim.Walk) coords.LayoutOptions {

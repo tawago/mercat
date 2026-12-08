@@ -30,15 +30,15 @@ test "a deep LR chain first fits at switch_direction" {
     try std.testing.expect(!hasWidthOverflow(result.sketch.diagnostics));
 }
 
-test "runForced returns exactly the requested rung, fitting or not" {
+test "run returns exactly the requested rung, fitting or not" {
     const a = kit.arena();
     const g = try kit.graph("graph LR\nA[Alpha]-->B[Bravo]-->C[Charlie]-->D[Delta]-->E[Echo]" ++ "-->F[Foxtrot]-->G[Golf]-->H[Hotel]\n");
-    const forced = try budget.runForced(a, g, testBundlePermits(), 40, .natural);
+    const forced = try budget.run(a, g, testBundlePermits(), 40, .natural, .raw);
     try std.testing.expectEqual(Rung.natural, forced.rung);
     try std.testing.expectEqual(sem_graph.Direction.LR, forced.sketch.direction);
     try std.testing.expect(hasWidthOverflow(forced.sketch.diagnostics));
     const g2 = try kit.graph("graph TD\nA-->B\n");
-    const rotated = try budget.runForced(a, g2, testBundlePermits(), 120, .switch_direction);
+    const rotated = try budget.run(a, g2, testBundlePermits(), 120, .switch_direction, .raw);
     try std.testing.expectEqual(Rung.switch_direction, rotated.rung);
     try std.testing.expectEqual(sem_graph.Direction.LR, rotated.sketch.direction);
 }

@@ -12,7 +12,7 @@ const expectEqual = std.testing.expectEqual;
 
 fn natural(graph: sem_graph.SemGraph, width: u32) !@import("sketch.zig").Sketch {
     const result = try select.resolvePermits(kit.arena(), graph);
-    return (try ladder.runForced(kit.arena(), graph, &result.plan, width, .natural)).sketch;
+    return (try ladder.run(kit.arena(), graph, &result.plan, width, .natural, .raw)).sketch;
 }
 
 test "V-D-IR-07: a clustered graph's bundles ride piece plans; the root plan stays skipped" {

@@ -34,7 +34,7 @@ test "packed candidates: a TD parallel graph yields clustered motif_pack candida
     const a = kit.arena();
     const packed_cands = try select.packedCandidates(a, try kit.graph("flowchart TD\n  A --> B1 --> C1\n  A --> B2 --> C2\n"), &no_permits, 80);
     try expect(packed_cands.len != 0);
-    for (packed_cands) |cand| try expect(cand.transform == .motif_pack and cand.sketch.clusters.len != 0);
+    for (packed_cands) |cand| try expect(cand.transform.pack and cand.sketch.clusters.len != 0);
     try expectEqual(@as(usize, 0), (try select.packedCandidates(a, try kit.graph("flowchart LR\n  A --> B1 --> C1\n  A --> B2 --> C2\n"), &no_permits, 80)).len);
 }
 
@@ -89,7 +89,7 @@ fn bridgePin(cross_x: i32) !sketch_mod.Sketch {
 }
 
 fn winnerOf(raw: sketch_mod.Sketch, dodged: sketch_mod.Sketch) !usize {
-    return select.argmin(kit.arena(), &.{ .{ .rung = .natural, .sketch = raw, .transform = .raw }, .{ .rung = .natural, .sketch = dodged, .transform = .bridge_dodged } }, .TD, .bridge);
+    return select.argmin(kit.arena(), &.{ .{ .rung = .natural, .sketch = raw, .transform = .raw }, .{ .rung = .natural, .sketch = dodged, .transform = .{ .bridge = .dodged } } }, .TD, .bridge);
 }
 
 test "bridge variants: the real-raster score decides, and flips when the counts flip" {
@@ -122,20 +122,18 @@ test "bridge variants: a clustered graph enumerates dodged/railed twins behind t
     const a = kit.arena();
     const flat = try kit.graph("flowchart TD\n  A --> B\n  A --> C\n");
     const flat_permits = try permitsFor(flat);
-    for (try select.enumerateAll(a, flat, &flat_permits, 120)) |c| try expect(c.transform != .bridge_dodged and c.transform != .bridge_railed);
+    for (try select.enumerateAll(a, flat, &flat_permits, 120)) |c| try expect(c.transform.bridge == .plain);
     const clustered = try kit.graph("flowchart TD\n  subgraph S1\n    A --> B\n  end\n  subgraph S2\n    C --> D\n  end\n  A --> C\n  A --> D\n  B --> D");
     const permits = try permitsFor(clustered);
     const set = try select.enumerateAll(a, clustered, &permits, 120);
     var last_raw: usize = 0;
     var first_bridge: usize = set.len;
-    for (set, 0..) |c, i| switch (c.transform) {
-        .raw => last_raw = i,
-        .bridge_dodged, .bridge_railed => {
-            first_bridge = @min(first_bridge, i);
-            for (set) |base| try expect(base.transform != .raw or base.rung != c.rung or !sameInk(base.sketch, c.sketch));
-        },
-        else => {},
-    };
+    for (set, 0..) |c, i| {
+        if (c.transform.isRaw()) last_raw = i;
+        if (c.transform.bridge == .plain) continue;
+        first_bridge = @min(first_bridge, i);
+        for (set) |base| try expect(!base.transform.isRaw() or base.rung != c.rung or !sameInk(base.sketch, c.sketch));
+    }
     try expect(first_bridge > last_raw);
 }
 

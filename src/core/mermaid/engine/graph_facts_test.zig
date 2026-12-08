@@ -50,12 +50,12 @@ test "rails of one complete pair set fuse unless the fusion licence is closed to
     const a = kit.arena();
     var g = try kit.graph("graph TD\nA-->C\nA-->D\nB-->C\nB-->D\n");
     const plan = (try select.resolvePermits(a, g)).plan;
-    const open = try ladder.runForced(a, g, &plan, 120, .natural);
+    const open = try ladder.run(a, g, &plan, 120, .natural, .raw);
     try testing.expect(open.sketch.sharing.realized.fused.len != 0);
     const edges = try a.dupe(sem_graph.Edge, g.edges);
     edges[2].fusion_closed = true;
     g.edges = edges;
-    const closed = try ladder.runForced(a, g, &plan, 120, .natural);
+    const closed = try ladder.run(a, g, &plan, 120, .natural, .raw);
     try testing.expectEqual(@as(usize, 0), closed.sketch.sharing.realized.fused.len);
 }
 

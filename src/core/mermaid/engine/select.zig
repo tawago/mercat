@@ -201,57 +201,27 @@ fn evaluateAll(aa: std.mem.Allocator, candidates: []const Candidate, source_dire
     return evals;
 }
 
+const bridge_variants = [_]ladder.Transform{ .{ .bridge = .dodged }, .{ .bridge = .railed } };
+const track_variants = [_]ladder.Transform{ .{ .tracks = .split }, .{ .tight_column = true }, .{ .tracks = .split, .tight_column = true }, .{ .tracks = .zigzag }, .{ .tracks = .zigzag, .tight_column = true } };
+
 pub fn enumerateAll(aa: std.mem.Allocator, graph: sem_graph.SemGraph, bundle_permits: *const ledger.BundlePermits, max_width: u32) ![]const Candidate {
     var list: std.ArrayListUnmanaged(Candidate) = .empty;
     try list.appendSlice(aa, try ladder.enumerate(aa, graph, bundle_permits, max_width));
     try list.appendSlice(aa, try packedCandidates(aa, graph, bundle_permits, max_width));
-    try appendBridgeVariants(aa, &list, graph, bundle_permits, max_width);
-    try appendBackEdgeVariants(aa, &list, graph, bundle_permits, max_width);
-    return list.toOwnedSlice(aa);
-}
-
-fn appendBridgeVariants(
-    aa: std.mem.Allocator,
-    list: *std.ArrayListUnmanaged(Candidate),
-    graph: sem_graph.SemGraph,
-    bundle_permits: *const ledger.BundlePermits,
-    max_width: u32,
-) !void {
-    if (graph.clusters.len == 0) return;
     const fit = ladder.firstFit(list.items).rung;
     const rungs: []const ladder.Rung = if (fit == .natural) &.{.natural} else &.{ .natural, fit };
-    for (rungs) |rung| {
-        const base = rawAt(list.items, rung);
-        for ([2]ladder.Transform{ .bridge_dodged, .bridge_railed }) |transform| {
-            if (transform == .bridge_railed and !graph.sharing_by_place) continue;
-            const variant = try ladder.run(aa, graph, bundle_permits, max_width, rung, transform);
-            if (sameEdgeGeometry(base, variant.sketch)) continue;
-            try list.append(aa, variant);
-        }
-    }
-}
-
-fn appendBackEdgeVariants(
-    aa: std.mem.Allocator,
-    list: *std.ArrayListUnmanaged(Candidate),
-    graph: sem_graph.SemGraph,
-    bundle_permits: *const ledger.BundlePermits,
-    max_width: u32,
-) !void {
-    const fit = ladder.firstFit(list.items).rung;
-    const rungs: []const ladder.Rung = if (fit == .natural) &.{.natural} else &.{ .natural, fit };
-    for (rungs) |rung| {
-        for ([5]ladder.Transform{ .back_edge_split, .tight_column, .back_edge_split_tight_column, .back_edge_zigzag, .back_edge_zigzag_tight_column }) |transform| {
-            if (!transform.appliesTo(graph.direction)) continue;
-            const variant = try ladder.run(aa, graph, bundle_permits, max_width, rung, transform);
-            if (sameEdgeGeometry(rawAt(list.items, rung), variant.sketch)) continue;
-            try list.append(aa, variant);
-        }
-    }
+    const columns = graph.direction == .LR or graph.direction == .RL;
+    for ([2][]const ladder.Transform{ &bridge_variants, &track_variants }) |variants| for (rungs) |rung| for (variants) |transform| {
+        if (transform.bridge != .plain and (graph.clusters.len == 0 or (transform.bridge == .railed and !graph.sharing_by_place))) continue;
+        if (transform.tight_column and !columns) continue;
+        const variant = try ladder.run(aa, graph, bundle_permits, max_width, rung, transform);
+        if (!sameEdgeGeometry(rawAt(list.items, rung), variant.sketch)) try list.append(aa, variant);
+    };
+    return list.items;
 }
 
 fn rawAt(candidates: []const Candidate, rung: ladder.Rung) sketch_mod.Sketch {
-    for (candidates) |c| if (c.transform == .raw and c.rung == rung) return c.sketch;
+    for (candidates) |c| if (c.transform.isRaw() and c.rung == rung) return c.sketch;
     unreachable;
 }
 
@@ -265,12 +235,10 @@ fn sameEdgeGeometry(a: sketch_mod.Sketch, b: sketch_mod.Sketch) bool {
 }
 
 pub fn packedCandidates(aa: std.mem.Allocator, graph: sem_graph.SemGraph, bundle_permits: *const ledger.BundlePermits, max_width: u32) ![]const Candidate {
-    if (!graph.sharing_by_place or !ladder.Transform.motif_pack.appliesTo(graph.direction)) return &.{};
-    const tree = try motif_mod.decompose(aa, graph);
-    const packed_graph = (try motif_mod.pack.transform(aa, graph, tree)) orelse return &.{};
-    const rungs = ladder.Transform.motif_pack.rungs();
-    const out = try aa.alloc(Candidate, rungs.len);
-    for (rungs, out) |rung, *c| c.* = try ladder.run(aa, packed_graph, bundle_permits, max_width, rung, .motif_pack);
+    if (!graph.sharing_by_place or (graph.direction != .TD and graph.direction != .BT)) return &.{};
+    const packed_graph = (try motif_mod.pack.transform(aa, graph, try motif_mod.decompose(aa, graph))) orelse return &.{};
+    const out = try aa.alloc(Candidate, 3);
+    for ([_]ladder.Rung{ .natural, .tight, .truncate }, out) |rung, *c| c.* = try ladder.run(aa, packed_graph, bundle_permits, max_width, rung, .{ .pack = true });
     return out;
 }
 
@@ -280,7 +248,7 @@ pub fn argmin(aa: std.mem.Allocator, candidates: []const Candidate, source_direc
 
 fn pick(candidates: []const Candidate, evals: []const Evaluation) usize {
     const natural: ?usize = for (candidates, 0..) |c, i| {
-        if (c.rung == .natural and c.transform == .raw) break i;
+        if (c.rung == .natural and c.transform.isRaw()) break i;
     } else null;
     const truncate_allowed = if (natural) |n| evals[n].score.t_omit.relations > 0 or evals[n].score.t0_fit > 0 or evals[n].score.t1_integrity > 0 else true;
     var best: ?usize = null;

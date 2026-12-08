@@ -59,7 +59,7 @@ test "a stitched rail's natural candidate keeps its arrowhead clear of every oth
     const graph = try kit.graph("flowchart TD\nsubgraph S1\n  A1 --> C\n  A2 --> C\n  A3 --> C\nend\nsubgraph S2\n  B1 --> D\n  B2 --> D\nend\nH --> A1\nC --> E\nC --> H\n");
     const plan = (try select.resolvePermits(a, graph)).plan;
     for (try select.enumerateAll(a, graph, &plan, 120)) |cand| {
-        if (cand.rung == .natural and cand.transform == .raw) try expectNoRasterDefect(try raster.rasterize(a, cand.sketch, .bridge), false);
+        if (cand.rung == .natural and cand.transform.isRaw()) try expectNoRasterDefect(try raster.rasterize(a, cand.sketch, .bridge), false);
     }
 }
 
