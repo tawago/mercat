@@ -71,11 +71,15 @@ fn expectAll(haystack: []const u8, needles: []const []const u8) !void {
     for (needles) |needle| try expect(has(haystack, needle));
 }
 
+fn expectTexts(want: []const []const u8, s: seq.Sequence) !void {
+    try expectEqual(want.len, s.texts.len);
+    for (want, s.texts) |w, got| try testing.expectEqualStrings(w, got);
+}
+
 test "parse simple sequence diagram with a self message and a direction" {
     const s = try parsed("direction LR\nAlice->>Bob: Hello Bob\nBob-->>Alice: Hi Alice\nAlice->>Alice: Talk to self");
     try expectEqual(.LR, s.direction.?);
-    try expectEqual(5, s.texts.len);
-    try expectAll("Alice|Bob|Hello Bob", &.{ s.texts[0], s.texts[1], s.texts[2] });
+    try expectTexts(&.{ "Alice", "Bob", "Hello Bob", "Hi Alice", "Talk to self" }, s);
     try expectEqual(seq.Step{ .message = .{ .from = 0, .to = 1, .kind = .{ .dashed = false, .head = .arrow }, .label = 2 } }, s.steps[0]);
     try expectEqual(seq.Step{ .message = .{ .from = 1, .to = 0, .kind = .{ .dashed = true, .head = .arrow }, .label = 3 } }, s.steps[1]);
     try expectEqual(s.steps[2].message.from, s.steps[2].message.to);
@@ -83,9 +87,8 @@ test "parse simple sequence diagram with a self message and a direction" {
 
 test "parse sequence with explicit participants and every arrow type" {
     const s = try parsed("participant A as Alice\nparticipant B as Bob\nA->>B: Hello");
-    try testing.expectEqualStrings("Alice", s.texts[s.names[0]]);
-    try testing.expectEqualStrings("Bob", s.texts[s.names[1]]);
-    try expectEqual(2, s.names.len);
+    try expectTexts(&.{ "Alice", "Bob", "Hello" }, s);
+    try testing.expectEqualSlices(seq.TextIx, &.{ 0, 1 }, s.names);
     inline for (.{ .{ "->>", false, .arrow }, .{ "-->>", true, .arrow }, .{ "->", false, .line }, .{ "-->", true, .line }, .{ "-x", false, .cross }, .{ "--x", true, .cross }, .{ "-)", false, .open }, .{ "--)", true, .open } }) |case| {
         try expectEqual(seq.Arrow{ .dashed = case[1], .head = case[2] }, (try parsed("A" ++ case[0] ++ "B: x")).steps[0].message.kind);
     }
@@ -96,15 +99,15 @@ test "parse sequence diagram with notes" {
     try testing.expectEqualStrings("mnmn", try shape(s));
     try expectEqual(seq.Step{ .note = .{ .position = .right_of, .first = 1, .last = 1, .text = 3 } }, s.steps[1]);
     try expectEqual(seq.Step{ .note = .{ .position = .over, .first = 0, .last = 1, .text = 5 } }, s.steps[3]);
-    try testing.expectEqualStrings("They greet", s.texts[5]);
+    try expectTexts(&.{ "Alice", "Bob", "Hello", "Bob thinks", "Hi", "They greet" }, s);
 }
 
 test "fragments nest as the source nests them, and operands keep declared order" {
     const s = try parsed("loop every batch\nA->>B: send\nalt room\nB->>C: enqueue\nelse full\nB-->>A: retry\nend\nend");
     try testing.expectEqualStrings("[m[m|m]]", try shape(s));
-    try expectEqual(.loop, s.frags[0].kind);
-    try testing.expectEqualStrings("[every batch]", s.texts[s.frags[0].guards[0].?]);
-    try testing.expectEqualStrings("[full]", s.texts[s.frags[1].guards[1].?]);
+    try expectEqual(.{ .loop, .alt }, .{ s.frags[0].kind, s.frags[1].kind });
+    try expectTexts(&.{ "A", "B", "C", "[every batch]", "send", "[room]", "enqueue", "[full]", "retry" }, s);
+    try expectEqual(.{ 3, 7 }, .{ s.frags[0].guards[0].?, s.frags[1].guards[1].? });
 }
 
 test "a rect's end never closes its parent, a stray end is ignored, and end of input closes every fragment" {
@@ -128,7 +131,7 @@ test "an activation starts at the message after which the source declares it and
 test "an unmatched deactivate is ignored and an unclosed bar ends at the last step" {
     const s = try parsed("A->>B: one\ndeactivate A\nactivate B\nB->>A: two\nNote over A: end");
     try testing.expectEqualStrings("m+mn-", try shape(s));
-    try expectEqual(1, s.bars[0].part);
+    try testing.expectEqualSlices(seq.Bar, &.{.{ .part = 1, .first = 0, .depth = 1, .joined = false, .engage = 1, .release = 4 }}, s.bars);
 }
 
 test "a fragment spans exactly the participants its messages touch, nested fragments included" {

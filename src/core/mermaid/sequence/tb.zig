@@ -10,7 +10,7 @@ const ink_mod = @import("ink.zig");
 const Ink = ink_mod.Ink;
 const Span = tb_columns.Span;
 
-pub const comfort_margin: u32 = 3;
+const comfort_margin: u32 = 3;
 
 pub fn render(allocator: Allocator, s: *const seq.Sequence, max_width: u32) !ladder.Fit {
     var text_arena = std.heap.ArenaAllocator.init(allocator);
