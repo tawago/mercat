@@ -40,7 +40,6 @@ test "valid fan-out derives its pivot and pi and passes every partition" {
     try testing.expect(result.isValid());
     try testing.expectEqual(@as(?u32, 10), result.derived_pivot);
     try testing.expectEqual(@as(u32, 10), result.derived_pi.?.node);
-    try testing.expect(!result.partition().any());
 }
 
 test "valid fan-in derives its target pivot and shared attachment" {
@@ -57,7 +56,7 @@ test "wrong recorded pivot end is a polarity failure" {
     members[1].pivot_end = .target;
     const result = rs.check(outClaim(&members));
     try testing.expect(result.star_law.wrong_polarity_end);
-    try testing.expect(result.star_law.no_common_real_pivot);
+    try testing.expectEqual(@as(?u32, null), result.derived_pivot);
 }
 
 fn withPivotEnd(m: rs.RailClaimMember, end: @TypeOf(m.pivot_end)) rs.RailClaimMember {

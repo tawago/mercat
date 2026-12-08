@@ -17,13 +17,13 @@ fn natural(graph: sem_graph.SemGraph, width: u32) !@import("sketch.zig").Sketch 
 
 test "V-D-IR-07: a clustered graph's bundles ride piece plans; the root plan stays skipped" {
     const graph = try kit.graph("flowchart TD\nsubgraph S\n  A --> B\nend\nB --> C\n");
-    try expect((try select.resolvePermits(kit.arena(), graph)).report.bundle_permits_skipped_clustered);
+    try expect((try select.resolvePermits(kit.arena(), graph)).plan.scope == .skipped_clustered);
     const realized = (try natural(graph, 120)).sharing.realized;
     try expectEqual(@as(usize, 0), realized.selected_bundles.len);
     try expectEqual(@as(usize, 2), realized.memberships.len);
     try expect(realized.memberships[1].source == null and realized.memberships[1].target == null);
     const flat = try select.resolvePermits(kit.arena(), try kit.graph("flowchart TD\nA --> B\nA --> C\n"));
-    try expect(!flat.report.bundle_permits_skipped_clustered);
+    try expect(flat.plan.isFlat());
     try expectEqual(@as(usize, 1), flat.plan.groups.len);
 }
 

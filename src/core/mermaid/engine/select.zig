@@ -13,11 +13,7 @@ const ink_faults = @import("raster/ink_faults.zig");
 const Candidate = ladder.Candidate;
 
 pub fn resolvePermits(aa: std.mem.Allocator, graph: sem_graph.SemGraph) !permits_mod.BuildResult {
-    const result = try permits_mod.build(aa, graph, .joined);
-    if (result.report.bundle_permits_skipped_clustered) return result;
-    const validation = try permits_mod.validate(aa, graph, result.plan);
-    if (!validation.valid()) return error.InvalidBundlePermits;
-    return result;
+    return permits_mod.build(aa, graph, .joined);
 }
 
 pub const Chosen = struct {

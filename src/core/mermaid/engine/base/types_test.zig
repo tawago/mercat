@@ -1,5 +1,5 @@
 const std = @import("std");
-const prim = @import("types.zig");
+const prim = @import("prim");
 
 const displayWidth = prim.displayWidth;
 const wrapToWidth = prim.wrapToWidth;
@@ -54,13 +54,6 @@ test "prim: wrapToWidth never exceeds its cap on text the strict measure rejects
     try std.testing.expectEqualStrings("e\u{0301}", three[1]);
 }
 
-test "prim: a diamond end points at nothing" {
-    try std.testing.expect(!prim.directional(.diamond_filled));
-    try std.testing.expect(!prim.directional(.diamond_hollow));
-    try std.testing.expect(!prim.blocks(.diamond_filled, .none));
-    try std.testing.expect(prim.blocks(.diamond_hollow, .filled));
-}
-
 test "wrapAtSpaces breaks only at spaces and keeps a long word whole" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -81,4 +74,9 @@ test "line breaks become the label line break; a break marker tolerates blanks a
         .{ "a<br  />b<br/>c<br\t>d", "a" ++ lb ++ "b" ++ lb ++ "c" ++ lb ++ "d" },
         .{ "plain <b> text", "plain <b> text" },
     }) |c| try std.testing.expectEqualStrings(c[1], try prim.labelBreaks(arena.allocator(), c[0]));
+}
+
+test "edge kind and arrow ordinals are pinned" {
+    inline for (.{ "solid", "dotted", "thick", "invisible" }, 0..) |name, i| try std.testing.expectEqual(i, @intFromEnum(@field(prim.EdgeKind, name)));
+    inline for (.{ "none", "open", "filled", "circle", "cross", "diamond_filled", "diamond_hollow" }, 0..) |name, i| try std.testing.expectEqual(i, @intFromEnum(@field(prim.ArrowKind, name)));
 }

@@ -377,8 +377,3 @@ fn splitLongWord(allocator: std.mem.Allocator, lines: *std.ArrayListUnmanaged([]
     }
     if (rest.len > 0) try lines.append(allocator, rest);
 }
-
-test {
-    _ = @import("types_test.zig");
-    _ = geom;
-}
