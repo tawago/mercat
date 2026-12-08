@@ -21,7 +21,6 @@ pub fn parse(arena: Allocator, source: []const u8) !seq.Sequence {
         try b.line(&s);
         s.skipToNextLine();
     }
-    b.over = 0;
     while (b.depth > 0) try b.end();
     if (b.steps.items.len > 0) {
         while (b.open.getLastOrNull()) |bar| try b.release(bar.part, @intCast(b.steps.items.len - 1));
@@ -78,7 +77,7 @@ const Builder = struct {
     frags: std.ArrayList(seq.Fragment) = .empty,
     stack: [max_depth]?seq.FragIx = undefined,
     depth: usize = 0,
-    over: usize = 0,
+    inner: ?seq.FragIx = null,
     last_message: ?seq.StepIx = null,
     direction: ?@import("../types.zig").Direction = null,
 
@@ -106,16 +105,17 @@ const Builder = struct {
         }
         for (std.enums.values(seq.FragmentKind)) |kind| {
             if (!s.consumeKeyword(@tagName(kind))) continue;
-            if (b.depth == max_depth) return b.push(null);
-            try b.frags.append(b.a, .{ .kind = kind, .parent = b.innermost(), .lo = unset });
-            b.push(@intCast(b.frags.items.len - 1));
-            return b.side(@intCast(b.frags.items.len - 1), rest(s));
+            if (b.depth >= max_depth) return b.push(null);
+            try b.frags.append(b.a, .{ .kind = kind, .parent = b.inner, .lo = unset });
+            b.inner = @intCast(b.frags.items.len - 1);
+            b.push(b.inner);
+            return b.side(b.inner.?, rest(s));
         }
         if (s.consumeKeyword("rect") or s.consumeKeyword("box")) return b.push(null);
         for (dividers) |divider| {
             if (!s.consumeKeyword(divider[0])) continue;
-            const f = b.top() orelse return;
-            if (b.frags.items[f].kind == divider[1]) try b.side(f, rest(s));
+            const f = if (b.depth == 0 or b.depth > max_depth) null else b.stack[b.depth - 1];
+            if (f != null and b.frags.items[f.?].kind == divider[1]) try b.side(f.?, rest(s));
             return;
         }
         if (s.consumeKeyword("end")) return b.end();
@@ -192,10 +192,11 @@ const Builder = struct {
     fn step(b: *Builder, new: seq.Step, p: seq.PartIx, q: seq.PartIx) !seq.StepIx {
         try b.steps.append(b.a, new);
         try b.items.append(b.a, .{ .step = @intCast(b.steps.items.len - 1) });
-        for (b.stack[0..b.depth]) |block| if (block) |f| {
+        var around = b.inner;
+        while (around) |f| : (around = b.frags.items[f].parent) {
             b.frags.items[f].lo = @min(b.frags.items[f].lo, p, q);
             b.frags.items[f].hi = @max(b.frags.items[f].hi, p, q);
-        };
+        }
         return @intCast(b.steps.items.len - 1);
     }
 
@@ -226,22 +227,8 @@ const Builder = struct {
     }
 
     fn push(b: *Builder, block: ?seq.FragIx) void {
-        if (b.depth == max_depth) {
-            b.over += 1;
-            return;
-        }
-        b.stack[b.depth] = block;
+        if (b.depth < max_depth) b.stack[b.depth] = block;
         b.depth += 1;
-    }
-
-    fn top(b: *const Builder) ?seq.FragIx {
-        return if (b.over > 0 or b.depth == 0) null else b.stack[b.depth - 1];
-    }
-
-    fn innermost(b: *const Builder) ?seq.FragIx {
-        var i = b.depth;
-        while (i > 0) : (i -= 1) if (b.stack[i - 1]) |f| return f;
-        return null;
     }
 
     fn side(b: *Builder, f: seq.FragIx, guard: []const u8) !void {
@@ -252,11 +239,10 @@ const Builder = struct {
     }
 
     fn end(b: *Builder) !void {
-        if (b.over > 0) {
-            b.over -= 1;
-        } else if (b.depth > 0) {
-            b.depth -= 1;
-            if (b.stack[b.depth]) |f| try b.items.append(b.a, .{ .close = f });
-        }
+        if (b.depth == 0) return;
+        b.depth -= 1;
+        const f = (if (b.depth < max_depth) b.stack[b.depth] else null) orelse return;
+        b.inner = b.frags.items[f].parent;
+        try b.items.append(b.a, .{ .close = f });
     }
 };
