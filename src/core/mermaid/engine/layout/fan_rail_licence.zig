@@ -14,13 +14,7 @@ const Claim = struct {
     claiming: bool,
 };
 
-pub fn refuseUndeclared(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    fans: []Fan,
-    invisible: std.AutoHashMapUnmanaged(sg.EdgeId, void),
-) error{OutOfMemory}!void {
+pub fn refuseUndeclared(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, fans: []Fan, invisible: std.AutoHashMapUnmanaged(sg.EdgeId, void)) error{OutOfMemory}!void {
     const claims = try a.alloc(Claim, fans.len);
     defer a.free(claims);
     for (fans, claims) |f, *claim| {
@@ -97,13 +91,7 @@ fn widestFirst(claims: []const Claim, x: usize, y: usize) bool {
     return if (nx == ny) x < y else nx > ny;
 }
 
-fn membersOf(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    f: Fan,
-    invisible: std.AutoHashMapUnmanaged(sg.EdgeId, void),
-) error{OutOfMemory}![]rc.Member {
+fn membersOf(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, f: Fan, invisible: std.AutoHashMapUnmanaged(sg.EdgeId, void)) error{OutOfMemory}![]rc.Member {
     var out: std.ArrayListUnmanaged(rc.Member) = .empty;
     for (f.peers) |p| {
         if (invisible.contains(p.edge_id)) continue;
@@ -120,12 +108,7 @@ fn membersOf(
     return out.toOwnedSlice(a);
 }
 
-fn assignPrivateLanes(
-    f: *Fan,
-    members: []const rc.Member,
-    kept: []const rc.EdgeId,
-    invisible: std.AutoHashMapUnmanaged(sg.EdgeId, void),
-) void {
+fn assignPrivateLanes(f: *Fan, members: []const rc.Member, kept: []const rc.EdgeId, invisible: std.AutoHashMapUnmanaged(sg.EdgeId, void)) void {
     var next: u32 = if (kept.len == 0) 0 else 1;
     for (f.peers) |*peer| {
         if (invisible.contains(peer.edge_id) or rc.contains(kept, peer.edge_id)) continue;

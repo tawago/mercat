@@ -37,15 +37,7 @@ pub fn drawnByEligible(fans: []const fan_mod.Fan, eligible: []const bool, edge: 
     return false;
 }
 
-pub fn fanClaims(
-    a: std.mem.Allocator,
-    c: Census,
-    fans: []const fan_mod.Fan,
-    eligible: []const bool,
-    bundles: pb.RealizedBundles,
-    claims: *std.ArrayListUnmanaged(Claim),
-    per_peer: *std.AutoHashMapUnmanaged(sg.EdgeId, void),
-) error{OutOfMemory}!void {
+pub fn fanClaims(a: std.mem.Allocator, c: Census, fans: []const fan_mod.Fan, eligible: []const bool, bundles: pb.RealizedBundles, claims: *std.ArrayListUnmanaged(Claim), per_peer: *std.AutoHashMapUnmanaged(sg.EdgeId, void)) error{OutOfMemory}!void {
     for (fans, eligible, 0..) |f, ok, fi| {
         if (f.source_layer >= c.ngaps) continue;
         var groups: std.ArrayListUnmanaged(Group) = .empty;

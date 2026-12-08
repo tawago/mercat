@@ -5,15 +5,7 @@ const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");
 const fan_mod = @import("fan.zig");
 
-pub fn build(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    placements: []const sketch.NodePlacement,
-    fans: []const fan_mod.Fan,
-    bundles: ledger.RealizedBundles,
-    paths: []const sketch.EdgePath,
-    rails: []const sketch.Rail,
-) error{OutOfMemory}![]const rail_star.RailClaim {
+pub fn build(a: std.mem.Allocator, graph: sg.SemGraph, placements: []const sketch.NodePlacement, fans: []const fan_mod.Fan, bundles: ledger.RealizedBundles, paths: []const sketch.EdgePath, rails: []const sketch.Rail) error{OutOfMemory}![]const rail_star.RailClaim {
     var out: std.ArrayListUnmanaged(rail_star.RailClaim) = .empty;
     for (fans) |f| {
         if (deferredToArrivals(bundles, f)) continue;
@@ -50,13 +42,7 @@ pub fn build(
     return out.toOwnedSlice(a);
 }
 
-fn memberFor(
-    f: fan_mod.Fan,
-    semantic: sg.Edge,
-    placements: []const sketch.NodePlacement,
-    paths: []const sketch.EdgePath,
-    rails: []const sketch.Rail,
-) rail_star.RailClaimMember {
+fn memberFor(f: fan_mod.Fan, semantic: sg.Edge, placements: []const sketch.NodePlacement, paths: []const sketch.EdgePath, rails: []const sketch.Rail) rail_star.RailClaimMember {
     if (railMember(f, semantic, placements, paths, rails)) |member| return member;
     if (sketch.pathById(paths, semantic.id)) |path| {
         var member = memberFromPath(f, path);
@@ -86,13 +72,7 @@ fn memberFromPath(f: fan_mod.Fan, path: sketch.EdgePath) rail_star.RailClaimMemb
     };
 }
 
-fn railMember(
-    f: fan_mod.Fan,
-    semantic: sg.Edge,
-    placements: []const sketch.NodePlacement,
-    paths: []const sketch.EdgePath,
-    rails: []const sketch.Rail,
-) ?rail_star.RailClaimMember {
+fn railMember(f: fan_mod.Fan, semantic: sg.Edge, placements: []const sketch.NodePlacement, paths: []const sketch.EdgePath, rails: []const sketch.Rail) ?rail_star.RailClaimMember {
     for (rails) |rail| {
         if (rail.pivot != f.pivot or !roleMatches(f.direction, rail.role) or rail.stem.len == 0) continue;
         for (rail.taps) |tap| {

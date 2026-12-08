@@ -2,16 +2,7 @@ const prim = @import("prim");
 const sketch = @import("../sketch.zig");
 const fan_rail = @import("fan_rail.zig");
 
-pub fn computeBbox(
-    placements: []sketch.NodePlacement,
-    edges: []sketch.EdgePath,
-    end_labels: []const prim.EndLabels,
-    polylines: [][]sketch.Point,
-    rails: []fan_rail.Built,
-    slots: []sketch.Slot,
-    pressure: bool,
-    max_width: u32,
-) sketch.Rect {
+pub fn computeBbox(placements: []sketch.NodePlacement, edges: []sketch.EdgePath, end_labels: []const prim.EndLabels, polylines: [][]sketch.Point, rails: []fan_rail.Built, slots: []sketch.Slot, pressure: bool, max_width: u32) sketch.Rect {
     if (placements.len == 0) {
         return .{ .x = 0, .y = 0, .w = 0, .h = 0 };
     }
@@ -145,12 +136,7 @@ const LabelFootprint = struct {
     left_of_run: bool,
 };
 
-fn labelFootprint(
-    e: sketch.EdgePath,
-    back_ctx: bool,
-    max_width: u32,
-    others_right: i32,
-) ?LabelFootprint {
+fn labelFootprint(e: sketch.EdgePath, back_ctx: bool, max_width: u32, others_right: i32) ?LabelFootprint {
     const lbl = e.label orelse return null;
     if (lbl.len == 0 or e.polyline.len < 2) return null;
     const seg = pickMidSegmentBbox(e.polyline) orelse return null;

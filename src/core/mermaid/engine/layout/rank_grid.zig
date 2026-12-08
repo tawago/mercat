@@ -5,26 +5,13 @@ const node_geom = @import("node_geom.zig");
 
 const NodeGeom = node_geom.NodeGeom;
 
-pub fn reflowWideRanks(
-    lg: sugiyama.LayeredGraph,
-    geom: []NodeGeom,
-    budget: u32,
-    h_spacing: u32,
-    v_spacing: u32,
-) void {
+pub fn reflowWideRanks(lg: sugiyama.LayeredGraph, geom: []NodeGeom, budget: u32, h_spacing: u32, v_spacing: u32) void {
     for (lg.layers) |layer| {
         reflowOneLayer(lg, geom, budget, h_spacing, v_spacing, layer);
     }
 }
 
-fn reflowOneLayer(
-    lg: sugiyama.LayeredGraph,
-    geom: []NodeGeom,
-    budget: u32,
-    h_spacing: u32,
-    v_spacing: u32,
-    layer: []const u32,
-) void {
+fn reflowOneLayer(lg: sugiyama.LayeredGraph, geom: []NodeGeom, budget: u32, h_spacing: u32, v_spacing: u32, layer: []const u32) void {
     var reals_buf: [256]u32 = undefined;
     var n_reals: usize = 0;
     for (layer) |idx| {
@@ -112,10 +99,7 @@ fn reflowOneLayer(
     }
 }
 
-fn layerWrappedByFan(
-    lg: sugiyama.LayeredGraph,
-    reals: []const u32,
-) bool {
+fn layerWrappedByFan(lg: sugiyama.LayeredGraph, reals: []const u32) bool {
     if (allRoots(lg, reals) and allLeaves(lg, reals)) return true;
     if (allRoots(lg, reals) and sharedCommonNeighbour(lg, reals, .child)) return true;
     if (allLeaves(lg, reals) and sharedCommonNeighbour(lg, reals, .parent)) return true;

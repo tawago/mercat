@@ -23,11 +23,7 @@ pub fn shapeMinDims(shape: sg.NodeShape) Dims {
     };
 }
 
-pub fn labelLines(
-    a: std.mem.Allocator,
-    label: []const u8,
-    max_label_width: ?u32,
-) error{OutOfMemory}![]const []const u8 {
+pub fn labelLines(a: std.mem.Allocator, label: []const u8, max_label_width: ?u32) error{OutOfMemory}![]const []const u8 {
     if (max_label_width) |cap| {
         return prim.wrapToWidth(a, label, cap);
     }
@@ -37,11 +33,7 @@ pub fn labelLines(
     return try lines.toOwnedSlice(a);
 }
 
-pub fn nodeLines(
-    a: std.mem.Allocator,
-    node: sg.Node,
-    max_label_width: ?u32,
-) error{OutOfMemory}![]const []const u8 {
+pub fn nodeLines(a: std.mem.Allocator, node: sg.Node, max_label_width: ?u32) error{OutOfMemory}![]const []const u8 {
     const starts = node.compartment_starts;
     if (starts.len == 0 and node.head_breaks == .anywhere) return labelLines(a, node.label, max_label_width);
     const head_end = if (starts.len == 0) std.math.maxInt(u32) else starts[0];
@@ -105,16 +97,7 @@ pub fn realNode(graph: sg.SemGraph, id: sg.NodeId) sg.Node {
     return graph.nodes[0];
 }
 
-pub fn sizeNodes(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    geom: []NodeGeom,
-    node_padding: u32,
-    fixed_sizes: []const FixedSize,
-    max_label_width: ?u32,
-    node_lines: [][]const []const u8,
-) error{OutOfMemory}!void {
+pub fn sizeNodes(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []NodeGeom, node_padding: u32, fixed_sizes: []const FixedSize, max_label_width: ?u32, node_lines: [][]const []const u8) error{OutOfMemory}!void {
     const swap = (graph.direction == .LR or graph.direction == .RL);
     for (lg.nodes, 0..) |n, i| {
         switch (n) {
@@ -142,12 +125,7 @@ fn ruled(dims: Dims, node: sg.Node) Dims {
     return .{ .w = dims.w, .h = dims.h + @as(u32, @intCast(node.compartment_starts.len)) };
 }
 
-pub fn forcedWraps(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    node_lines: []const []const []const u8,
-) error{OutOfMemory}![]const sketch.Diagnostic {
+pub fn forcedWraps(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, node_lines: []const []const []const u8) error{OutOfMemory}![]const sketch.Diagnostic {
     var out: std.ArrayListUnmanaged(sketch.Diagnostic) = .empty;
     for (lg.nodes, node_lines) |ln, lines| {
         const nid = switch (ln) {
@@ -197,14 +175,7 @@ pub fn applyPortDemand(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []No
     };
 }
 
-pub fn buildPlacements(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    geom: []const NodeGeom,
-    node_lines: []const []const []const u8,
-    flip_rules: bool,
-) error{OutOfMemory}![]sketch.NodePlacement {
+pub fn buildPlacements(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []const NodeGeom, node_lines: []const []const []const u8, flip_rules: bool) error{OutOfMemory}![]sketch.NodePlacement {
     var out: std.ArrayListUnmanaged(sketch.NodePlacement) = .empty;
     for (lg.nodes, 0..) |ln, i| {
         switch (ln) {

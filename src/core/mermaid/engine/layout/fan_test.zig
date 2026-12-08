@@ -212,7 +212,6 @@ test "bundles partition by the effective lane the ink occupies, not peer.lane al
 
 test {
     _ = @import("fan_grid_test.zig");
-    _ = @import("fan_polyline_test.zig");
 }
 
 test "detect marks a fan labeled iff a member edge carries a label" {

@@ -6,14 +6,7 @@ const validate = validate_mod.validate;
 
 const testing = std.testing;
 
-fn makeNode(
-    id: sketch.NodeId,
-    x: i32,
-    y: i32,
-    w: u32,
-    h: u32,
-    cluster_id: ?sketch.ClusterId,
-) sketch.NodePlacement {
+fn makeNode(id: sketch.NodeId, x: i32, y: i32, w: u32, h: u32, cluster_id: ?sketch.ClusterId) sketch.NodePlacement {
     return .{
         .id = id,
         .rect = .{ .x = x, .y = y, .w = w, .h = h },

@@ -4,7 +4,6 @@ const sg = @import("../sem_graph.zig");
 const pb = @import("../base/ledger.zig");
 const sugiyama = @import("sugiyama.zig");
 const port_plan = @import("port_plan.zig");
-const rt = @import("routing_terminal.zig");
 const pack_mod = @import("gap_rows_pack.zig");
 const slots = @import("slots.zig");
 const NodeGeom = @import("node_geom.zig").NodeGeom;
@@ -27,17 +26,7 @@ pub const Census = struct {
     flow_down: bool,
     ngaps: usize,
 
-    pub fn init(
-        a: std.mem.Allocator,
-        graph: sg.SemGraph,
-        lg: sugiyama.LayeredGraph,
-        geom: []const NodeGeom,
-        plan: port_plan.Plan,
-        supers: []const Super,
-        departures: []const sg.NodeId,
-        room_denied: []const sg.EdgeId,
-        ngaps: usize,
-    ) error{OutOfMemory}!Census {
+    pub fn init(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []const NodeGeom, plan: port_plan.Plan, supers: []const Super, departures: []const sg.NodeId, room_denied: []const sg.EdgeId, ngaps: usize) error{OutOfMemory}!Census {
         return .{
             .graph = graph,
             .lg = lg,
@@ -72,7 +61,7 @@ pub const Census = struct {
     }
 
     pub fn isReversed(self: Census, id: sg.EdgeId) bool {
-        return rt.isReversed(self.lg, id);
+        return self.lg.isReversed(id);
     }
 
     pub fn gapOf(self: Census, sl: u32, tl: u32) ?u32 {

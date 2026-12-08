@@ -13,8 +13,8 @@ pub const EdgePorts = struct {
     edge: pb.EdgeId,
     source: sk.Port,
     target: sk.Port,
-    source_ordinal: u32,
-    target_ordinal: u32,
+    source_ordinal: u32 = 0,
+    target_ordinal: u32 = 0,
     source_decorated: bool = false,
     target_decorated: bool = false,
     unshared: bool = false,
@@ -41,17 +41,7 @@ pub fn midpoint(a: std.mem.Allocator, graph: sg.SemGraph, placements: []const sk
     return .{ .edges = edges };
 }
 
-pub fn predict(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    geom: []const NodeGeom,
-    derived: []const ports.DerivedAttachment,
-    bundles: pb.RealizedBundles,
-    active: bool,
-    node_lines: []const []const []const u8,
-    flip_rules: bool,
-) error{OutOfMemory}!Plan {
+pub fn predict(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []const NodeGeom, derived: []const ports.DerivedAttachment, bundles: pb.RealizedBundles, active: bool, node_lines: []const []const []const u8, flip_rules: bool) error{OutOfMemory}!Plan {
     const top_of = try a.alloc(i32, lg.nodes.len);
     @memset(top_of, 0);
     var top: i32 = 0;
@@ -91,13 +81,7 @@ pub fn predict(
 
 const FaceAssignments = struct { node: pb.NodeId, side: sk.Dir4, items: []const ports.Assignment };
 
-pub fn allocate(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    placements: []const sk.NodePlacement,
-    derived: []const ports.DerivedAttachment,
-    bundles: pb.RealizedBundles,
-) error{OutOfMemory}!Plan {
+pub fn allocate(a: std.mem.Allocator, graph: sg.SemGraph, placements: []const sk.NodePlacement, derived: []const ports.DerivedAttachment, bundles: pb.RealizedBundles) error{OutOfMemory}!Plan {
     const resolved = try a.dupe(ports.DerivedAttachment, derived);
     for (resolved) |*item| {
         const edge = graph.edgeById(item.attachment.edge orelse continue) orelse continue;
@@ -176,15 +160,7 @@ fn portCapacityInvariant(node: pb.NodeId, side: sk.Dir4, side_len: u32, demand: 
 
 const ResolvedPort = struct { port: sk.Port, ordinal: u32 };
 
-fn resolvePort(
-    graph: sg.SemGraph,
-    placements: []const sk.NodePlacement,
-    faces: []const FaceAssignments,
-    derived: []const ports.DerivedAttachment,
-    bundles: pb.RealizedBundles,
-    edge: sg.Edge,
-    endpoint: pb.EndpointSide,
-) ResolvedPort {
+fn resolvePort(graph: sg.SemGraph, placements: []const sk.NodePlacement, faces: []const FaceAssignments, derived: []const ports.DerivedAttachment, bundles: pb.RealizedBundles, edge: sg.Edge, endpoint: pb.EndpointSide) ResolvedPort {
     const node = if (endpoint == .source_exit) edge.from else edge.to;
     const placement = sk.placementById(placements, node) orelse placements[0];
     const selected_group = selectedGroup(bundles, edge.id, endpoint);

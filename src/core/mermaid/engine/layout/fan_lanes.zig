@@ -48,15 +48,7 @@ fn leafOf(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, f: Fan, p: fan_mod.FanE
     return nodeId(lg, p.peer_idx);
 }
 
-pub fn assignLanes(
-    comptime G: type,
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    geom: []const G,
-    fans: []Fan,
-    bundles: pb.RealizedBundles,
-) error{OutOfMemory}!void {
+pub fn assignLanes(comptime G: type, a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []const G, fans: []Fan, bundles: pb.RealizedBundles) error{OutOfMemory}!void {
     if (fans.len == 0 or lg.layers.len < 2) return;
     const ngaps: u32 = @intCast(lg.layers.len - 1);
 
@@ -273,13 +265,7 @@ fn membershipFor(memberships: []const pb.RealizedEdgeMembership, edge: pb.EdgeId
     return null;
 }
 
-fn processGap(
-    a: std.mem.Allocator,
-    rails: []const Rail,
-    members: []const u32,
-    fans: []Fan,
-    gap_pruned: bool,
-) error{OutOfMemory}!void {
+fn processGap(a: std.mem.Allocator, rails: []const Rail, members: []const u32, fans: []Fan, gap_pruned: bool) error{OutOfMemory}!void {
     const n = members.len;
     const parent = try Sets.init(a, n);
     defer a.free(parent.parent);
@@ -315,14 +301,7 @@ fn processGap(
     }
 }
 
-fn laneAssignGroup(
-    a: std.mem.Allocator,
-    rails: []const Rail,
-    members: []const u32,
-    group: []const u32,
-    fans: []Fan,
-    gap_pruned: bool,
-) error{OutOfMemory}!void {
+fn laneAssignGroup(a: std.mem.Allocator, rails: []const Rail, members: []const u32, group: []const u32, fans: []Fan, gap_pruned: bool) error{OutOfMemory}!void {
     if (!fusionClosed(rails, members, group) and !fusionForbidden(a, rails, members, group, gap_pruned)) return;
 
     var runs: std.ArrayListUnmanaged(u32) = .empty;
@@ -425,13 +404,7 @@ fn fusionClosed(rails: []const Rail, members: []const u32, group: []const u32) b
     return false;
 }
 
-fn fusionForbidden(
-    a: std.mem.Allocator,
-    rails: []const Rail,
-    members: []const u32,
-    group: []const u32,
-    gap_pruned: bool,
-) bool {
+fn fusionForbidden(a: std.mem.Allocator, rails: []const Rail, members: []const u32, group: []const u32, gap_pruned: bool) bool {
     var srcs: std.ArrayListUnmanaged(sg.NodeId) = .empty;
     defer srcs.deinit(a);
     var tgts: std.ArrayListUnmanaged(sg.NodeId) = .empty;

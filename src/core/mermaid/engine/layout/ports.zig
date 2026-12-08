@@ -87,15 +87,7 @@ pub fn edgeAttachmentKey(graph: sg.SemGraph, edge: sg.Edge, endpoint_side: pb.En
     };
 }
 
-pub fn derive(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    plan: pb.BundlePermits,
-    bundles: pb.RealizedBundles,
-    direction: sg.Direction,
-    reversed_edges: []const pb.EdgeId,
-    upper_back_edges: []const pb.EdgeId,
-) DeriveError![]const DerivedAttachment {
+pub fn derive(a: std.mem.Allocator, graph: sg.SemGraph, plan: pb.BundlePermits, bundles: pb.RealizedBundles, direction: sg.Direction, reversed_edges: []const pb.EdgeId, upper_back_edges: []const pb.EdgeId) DeriveError![]const DerivedAttachment {
     var out: std.ArrayListUnmanaged(DerivedAttachment) = .empty;
     var fused_leaves: std.ArrayListUnmanaged(FusedLeaf) = .empty;
     for (graph.edges) |edge| {
@@ -245,11 +237,7 @@ fn railPivot(graph: sg.SemGraph, endpoint: pb.EndpointSide, members: []const pb.
     };
 }
 
-pub fn withoutDischarged(
-    a: std.mem.Allocator,
-    derived: []const DerivedAttachment,
-    bundles: pb.RealizedBundles,
-) error{OutOfMemory}![]const DerivedAttachment {
+pub fn withoutDischarged(a: std.mem.Allocator, derived: []const DerivedAttachment, bundles: pb.RealizedBundles) error{OutOfMemory}![]const DerivedAttachment {
     if (bundles.discharged.len == 0) return derived;
     var out: std.ArrayListUnmanaged(DerivedAttachment) = .empty;
     for (derived) |item| {

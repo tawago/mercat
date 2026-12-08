@@ -5,16 +5,7 @@ const lanes = @import("../base/lanes.zig");
 pub const LaneClaim = lanes.LaneClaim;
 pub const assign = lanes.assign;
 
-pub fn runClear(
-    horizontal: bool,
-    c: i32,
-    lo: i32,
-    hi: i32,
-    placements: []const sketch.NodePlacement,
-    from_id: sg.NodeId,
-    to_id: sg.NodeId,
-    pad: i32,
-) bool {
+pub fn runClear(horizontal: bool, c: i32, lo: i32, hi: i32, placements: []const sketch.NodePlacement, from_id: sg.NodeId, to_id: sg.NodeId, pad: i32) bool {
     const grow = pad + 1;
     for (placements) |p| {
         if (p.id == from_id or p.id == to_id) continue;
@@ -28,13 +19,7 @@ pub fn runClear(
     return true;
 }
 
-pub fn clearRunBase(
-    horizontal: bool,
-    placements: []const sketch.NodePlacement,
-    from_id: sg.NodeId,
-    to_id: sg.NodeId,
-    pad: i32,
-) ?i32 {
+pub fn clearRunBase(horizontal: bool, placements: []const sketch.NodePlacement, from_id: sg.NodeId, to_id: sg.NodeId, pad: i32) ?i32 {
     const s = (sketch.placementById(placements, from_id) orelse return null).rect;
     const d = (sketch.placementById(placements, to_id) orelse return null).rect;
     const sc = s.center();

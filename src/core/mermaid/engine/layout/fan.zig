@@ -30,11 +30,7 @@ pub fn labelsOverlap(cx: i32, w: u32, qx: i32, qw: u32) bool {
     return !(right + 3 <= q_left or q_right + 3 <= left);
 }
 
-pub fn detect(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-) error{OutOfMemory}![]Fan {
+pub fn detect(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph) error{OutOfMemory}![]Fan {
     var node_layer = try a.alloc(u32, lg.nodes.len);
     @memset(node_layer, 0);
     for (lg.layers, 0..) |row, li| {
@@ -195,15 +191,7 @@ fn centerX(comptime G: type, geom: []const G, idx: u32) i32 {
     return g.x + @as(i32, @intCast(g.w / 2));
 }
 
-fn collectFanOut(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    node_layer: []const u32,
-    src_idx: u32,
-    pivot: sg.NodeId,
-    src_layer: u32,
-) error{OutOfMemory}!?[]FanEdge {
+fn collectFanOut(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, node_layer: []const u32, src_idx: u32, pivot: sg.NodeId, src_layer: u32) error{OutOfMemory}!?[]FanEdge {
     var candidates: std.ArrayListUnmanaged(FanEdge) = .empty;
     defer candidates.deinit(a);
 
@@ -225,15 +213,7 @@ fn collectFanOut(
     return preparePeers(a, graph, .out, pivot, candidates.items);
 }
 
-fn collectFanIn(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    node_layer: []const u32,
-    tgt_idx: u32,
-    pivot: sg.NodeId,
-    want_src_layer: u32,
-) error{OutOfMemory}!?[]FanEdge {
+fn collectFanIn(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, node_layer: []const u32, tgt_idx: u32, pivot: sg.NodeId, want_src_layer: u32) error{OutOfMemory}!?[]FanEdge {
     var candidates: std.ArrayListUnmanaged(FanEdge) = .empty;
     defer candidates.deinit(a);
 
@@ -334,10 +314,7 @@ pub fn lookup(fans: []const Fan, edge_id: sg.EdgeId) ?LookupHit {
     return null;
 }
 
-pub fn coSets(
-    a: std.mem.Allocator,
-    fans: []const Fan,
-) error{OutOfMemory}![]const bundle_mod.Bundle {
+pub fn coSets(a: std.mem.Allocator, fans: []const Fan) error{OutOfMemory}![]const bundle_mod.Bundle {
     var out: std.ArrayListUnmanaged(bundle_mod.Bundle) = .empty;
     var members: std.ArrayListUnmanaged(ledger.EdgeId) = .empty;
     defer members.deinit(a);
@@ -366,12 +343,7 @@ pub fn coSets(
     return out.toOwnedSlice(a);
 }
 
-pub fn fanInCentroid(
-    comptime G: type,
-    geom: []const G,
-    lg: sugiyama.LayeredGraph,
-    idx: u32,
-) ?i32 {
+pub fn fanInCentroid(comptime G: type, geom: []const G, lg: sugiyama.LayeredGraph, idx: u32) ?i32 {
     switch (lg.nodes[idx]) {
         .real => {},
         .virtual => return null,

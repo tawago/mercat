@@ -33,10 +33,7 @@ pub fn counts(vr: ValidationResult) Counts {
     return c;
 }
 
-pub fn validate(
-    allocator: std.mem.Allocator,
-    s: sketch.Sketch,
-) !ValidationResult {
+pub fn validate(allocator: std.mem.Allocator, s: sketch.Sketch) !ValidationResult {
     var violations: std.ArrayList(Violation) = .empty;
     errdefer violations.deinit(allocator);
 
@@ -52,13 +49,7 @@ pub fn validate(
     return .{ .failed = owned };
 }
 
-fn emit(
-    allocator: std.mem.Allocator,
-    violations: *std.ArrayList(Violation),
-    kind: Violation.Kind,
-    comptime fmt: []const u8,
-    args: anytype,
-) !void {
+fn emit(allocator: std.mem.Allocator, violations: *std.ArrayList(Violation), kind: Violation.Kind, comptime fmt: []const u8, args: anytype) !void {
     const msg = try std.fmt.allocPrint(allocator, fmt, args);
     try violations.append(allocator, .{ .kind = kind, .message = msg });
 }
@@ -72,22 +63,14 @@ pub fn portsOnRules(s: sketch.Sketch) u32 {
     return n;
 }
 
-pub fn checkUnrouted(
-    allocator: std.mem.Allocator,
-    s: sketch.Sketch,
-    violations: *std.ArrayList(Violation),
-) !void {
+pub fn checkUnrouted(allocator: std.mem.Allocator, s: sketch.Sketch, violations: *std.ArrayList(Violation)) !void {
     for (s.edges) |edge| {
         if (edge.routed()) continue;
         try emit(allocator, violations, .edge_unrouted, "edge {d} ({d} -> {d}) has no polyline; unrouted", .{ edge.id, edge.from, edge.to });
     }
 }
 
-pub fn checkPathInteriors(
-    allocator: std.mem.Allocator,
-    s: sketch.Sketch,
-    violations: *std.ArrayList(Violation),
-) !void {
+pub fn checkPathInteriors(allocator: std.mem.Allocator, s: sketch.Sketch, violations: *std.ArrayList(Violation)) !void {
     for (s.edges) |edge| {
         if (edge.polyline.len < 2) continue;
 
@@ -110,11 +93,7 @@ pub fn checkPathInteriors(
     }
 }
 
-pub fn checkRails(
-    allocator: std.mem.Allocator,
-    s: sketch.Sketch,
-    violations: *std.ArrayList(Violation),
-) !void {
+pub fn checkRails(allocator: std.mem.Allocator, s: sketch.Sketch, violations: *std.ArrayList(Violation)) !void {
     for (s.rails) |rail| {
         for (s.nodes) |node| {
             var si: usize = 0;

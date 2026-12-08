@@ -4,10 +4,9 @@ const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");
 const sugiyama = @import("sugiyama.zig");
 const back_edges = @import("back_edges.zig");
-const routing = @import("routing.zig");
 
 const testing = std.testing;
-const NodeGeom = routing.NodeGeom;
+const NodeGeom = @import("node_geom.zig").NodeGeom;
 
 test "allocateBackEdgeRails: span-ascending sort shares the innermost rail between disjoint short loops" {
     const a = testing.allocator;

@@ -7,7 +7,6 @@ const sugiyama = @import("sugiyama.zig");
 const fan_mod = @import("fan.zig");
 const fan_rail = @import("fan_rail.zig");
 const port_plan = @import("port_plan.zig");
-const rt = @import("routing_terminal.zig");
 const pack_mod = @import("gap_rows_pack.zig");
 const NodeGeom = @import("node_geom.zig").NodeGeom;
 const bridge = @import("gap_rows_bridge.zig");
@@ -46,7 +45,7 @@ fn edgeClaims(a: std.mem.Allocator, c: Census, fans: []const fan_mod.Fan, eligib
         const target_gap = c.gapOf(sl, tl) orelse continue;
         const scol = c.portCol(e, .source_exit);
         const tcol = c.portCol(e, .target_entry);
-        const virtuals = try rt.collectVirtuals(a, c.lg, e.id);
+        const virtuals = try c.lg.virtualsOf(a, e.id);
         if (virtuals.len == 0) {
             const si = c.lg.real_index.get(e.from) orelse continue;
             const ti = c.lg.real_index.get(e.to) orelse continue;
@@ -161,19 +160,7 @@ fn departureClaims(a: std.mem.Allocator, c: Census, claims: *std.ArrayListUnmana
     }
 }
 
-pub fn buildPiece(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    geom: []const NodeGeom,
-    fans: []const fan_mod.Fan,
-    bundles: pb.RealizedBundles,
-    plan: port_plan.Plan,
-    bases: []const u32,
-    supers: []const Super,
-    departures: []const sg.NodeId,
-    room: Room,
-) error{OutOfMemory}!Ledger {
+pub fn buildPiece(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []const NodeGeom, fans: []const fan_mod.Fan, bundles: pb.RealizedBundles, plan: port_plan.Plan, bases: []const u32, supers: []const Super, departures: []const sg.NodeId, room: Room) error{OutOfMemory}!Ledger {
     if (bases.len == 0) return .{};
     const c = try Census.init(a, graph, lg, geom, plan, supers, departures, room.denied, bases.len);
     const all_bases = try a.alloc(u32, bases.len + c.sub_gaps.len);

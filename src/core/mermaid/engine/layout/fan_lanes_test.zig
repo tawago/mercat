@@ -11,18 +11,7 @@ const NodeGeom = @import("node_geom.zig").NodeGeom;
 
 pub const Geom = struct { x: i32, w: u32, y: i32 = 0, h: u32 = 1 };
 
-pub fn buildPiece(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    geom: []const Geom,
-    fans: []const fan.Fan,
-    bundles: pb.RealizedBundles,
-    plan: port_plan.Plan,
-    bases: []const u32,
-    supers: []const gap_rows.Super,
-    departures: []const sg.NodeId,
-) !gap_rows.Ledger {
+pub fn buildPiece(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []const Geom, fans: []const fan.Fan, bundles: pb.RealizedBundles, plan: port_plan.Plan, bases: []const u32, supers: []const gap_rows.Super, departures: []const sg.NodeId) !gap_rows.Ledger {
     const placed = try a.alloc(NodeGeom, geom.len);
     for (geom, placed) |g, *out| out.* = .{ .x = g.x, .y = g.y, .w = g.w, .h = g.h, .layer = 0 };
     for (lg.layers, 0..) |row, layer| for (row) |idx| {
@@ -37,12 +26,7 @@ pub fn buildPiece(
     return gap_rows.buildPiece(a, graph, indexed, placed, fans, bundles, plan, bases, supers, departures, .{});
 }
 
-pub fn mkLg(
-    nodes: []sugiyama.LayerNode,
-    layers: [][]u32,
-    edges: []sugiyama.LayerEdge,
-    reversed: []sg.EdgeId,
-) sugiyama.LayeredGraph {
+pub fn mkLg(nodes: []sugiyama.LayerNode, layers: [][]u32, edges: []sugiyama.LayerEdge, reversed: []sg.EdgeId) sugiyama.LayeredGraph {
     return .{
         .nodes = nodes,
         .layers = layers,

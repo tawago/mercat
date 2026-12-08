@@ -11,16 +11,7 @@ const decascade = @import("decascade.zig");
 
 const NodeGeom = node_geom.NodeGeom;
 
-pub fn run(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    geom: []NodeGeom,
-    fans: []fan_mod.Fan,
-    v_sp_per_gap: []u32,
-    opts: options.LayoutOptions,
-    compact_x: bool,
-) error{OutOfMemory}!void {
+pub fn run(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []NodeGeom, fans: []fan_mod.Fan, v_sp_per_gap: []u32, opts: options.LayoutOptions, compact_x: bool) error{OutOfMemory}!void {
     const under_pressure = opts.justify == .flush_left and compact_x;
     if (under_pressure) {
         flushLeftRows(graph, geom, lg);

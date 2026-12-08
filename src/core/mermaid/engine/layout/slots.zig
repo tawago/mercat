@@ -6,13 +6,7 @@ const border = @import("slots_border.zig");
 
 const Slot = sketch.Slot;
 
-pub fn claim(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    placements: []const sketch.NodePlacement,
-    plan: anytype,
-    flip: bool,
-) error{OutOfMemory}![]const Slot {
+pub fn claim(a: std.mem.Allocator, graph: sg.SemGraph, placements: []const sketch.NodePlacement, plan: anytype, flip: bool) error{OutOfMemory}![]const Slot {
     if (graph.end_labels.len == 0) return &.{};
     var out: std.ArrayListUnmanaged(Slot) = .empty;
     for (graph.edges) |e| {

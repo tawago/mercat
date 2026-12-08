@@ -18,18 +18,30 @@ pub const LayerEdge = struct {
 
 pub const LayeredGraph = struct {
     nodes: []LayerNode,
-
     layers: [][]u32,
-
     edges: []LayerEdge,
-
-    reversed_edges: []sg.EdgeId,
-
+    reversed_edges: []sg.EdgeId = &.{},
     upper_back_edges: []const sg.EdgeId = &.{},
+    real_index: std.AutoHashMapUnmanaged(sg.NodeId, u32) = .empty,
+    arena: ?*std.heap.ArenaAllocator = null,
 
-    real_index: std.AutoHashMapUnmanaged(sg.NodeId, u32),
+    pub fn isReversed(self: LayeredGraph, id: sg.EdgeId) bool {
+        return std.mem.indexOfScalar(sg.EdgeId, self.reversed_edges, id) != null;
+    }
 
-    arena: ?*std.heap.ArenaAllocator,
+    pub fn virtualsOf(self: LayeredGraph, a: std.mem.Allocator, id: sg.EdgeId) error{OutOfMemory}![]const u32 {
+        var list: std.ArrayListUnmanaged(u32) = .empty;
+        for (self.nodes, 0..) |n, i| switch (n) {
+            .virtual => |v| if (v.edge == id) try list.append(a, @intCast(i)),
+            .real => {},
+        };
+        std.mem.sort(u32, list.items, self.nodes, struct {
+            fn lt(nodes: []LayerNode, x: u32, y: u32) bool {
+                return nodes[x].virtual.index < nodes[y].virtual.index;
+            }
+        }.lt);
+        return list.toOwnedSlice(a);
+    }
 
     pub fn deinit(self: *LayeredGraph, allocator: std.mem.Allocator) void {
         if (self.arena) |a| {

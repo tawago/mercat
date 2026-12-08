@@ -6,14 +6,7 @@ const node_geom = @import("node_geom.zig");
 
 const NodeGeom = node_geom.NodeGeom;
 
-pub fn spread(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    geom: []NodeGeom,
-    lg: sugiyama.LayeredGraph,
-    h_spacing: u32,
-    compact: bool,
-) error{OutOfMemory}!void {
+pub fn spread(a: std.mem.Allocator, graph: sg.SemGraph, geom: []NodeGeom, lg: sugiyama.LayeredGraph, h_spacing: u32, compact: bool) error{OutOfMemory}!void {
     const gaps: Gaps = .{ .base = h_spacing, .room = if (h_spacing == 0) try faceRoom(a, graph, lg) else &.{} };
     for (lg.layers) |row| {
         var cursor: i32 = 0;
@@ -60,15 +53,7 @@ fn faceRoom(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph)
 
 pub const SweepDir = enum { down, up };
 
-pub fn sweep(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    geom: []NodeGeom,
-    lg: sugiyama.LayeredGraph,
-    h_spacing: Gaps,
-    dir: SweepDir,
-    compact: bool,
-) error{OutOfMemory}!void {
+pub fn sweep(a: std.mem.Allocator, graph: sg.SemGraph, geom: []NodeGeom, lg: sugiyama.LayeredGraph, h_spacing: Gaps, dir: SweepDir, compact: bool) error{OutOfMemory}!void {
     if (lg.layers.len < 2) return;
     if (dir == .down) {
         var li: usize = 0;
@@ -84,16 +69,7 @@ pub fn sweep(
     }
 }
 
-fn centerLayer(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    geom: []NodeGeom,
-    lg: sugiyama.LayeredGraph,
-    row: []const u32,
-    h_spacing: Gaps,
-    dir: SweepDir,
-    compact: bool,
-) error{OutOfMemory}!void {
+fn centerLayer(a: std.mem.Allocator, graph: sg.SemGraph, geom: []NodeGeom, lg: sugiyama.LayeredGraph, row: []const u32, h_spacing: Gaps, dir: SweepDir, compact: bool) error{OutOfMemory}!void {
     if (row.len == 0) return;
     const desired = try a.alloc(i32, row.len);
     defer a.free(desired);

@@ -5,37 +5,15 @@ const Fan = fan_types.Fan;
 const FanEdge = fan_types.FanEdge;
 const Direction = fan_types.Direction;
 
-pub fn wrapWideFanOut(
-    comptime G: type,
-    fans: []Fan,
-    geom: []G,
-    budget: u32,
-    h_spacing: u32,
-    v_spacing: u32,
-) void {
+pub fn wrapWideFanOut(comptime G: type, fans: []Fan, geom: []G, budget: u32, h_spacing: u32, v_spacing: u32) void {
     wrapGrid(G, .out, fans, geom, budget, h_spacing, v_spacing);
 }
 
-pub fn wrapWideFanIn(
-    comptime G: type,
-    fans: []Fan,
-    geom: []G,
-    budget: u32,
-    h_spacing: u32,
-    v_spacing: u32,
-) void {
+pub fn wrapWideFanIn(comptime G: type, fans: []Fan, geom: []G, budget: u32, h_spacing: u32, v_spacing: u32) void {
     wrapGrid(G, .in, fans, geom, budget, h_spacing, v_spacing);
 }
 
-fn wrapGrid(
-    comptime G: type,
-    want: Direction,
-    fans: []Fan,
-    geom: []G,
-    budget: u32,
-    h_spacing: u32,
-    v_spacing: u32,
-) void {
+fn wrapGrid(comptime G: type, want: Direction, fans: []Fan, geom: []G, budget: u32, h_spacing: u32, v_spacing: u32) void {
     for (fans) |*f| {
         if (f.direction != want) continue;
         if (f.peers.len < 2) continue;
@@ -169,16 +147,7 @@ pub fn rowStep(max_child_h: u32, v_spacing: u32) i32 {
     return @as(i32, @intCast(max_child_h)) + gap;
 }
 
-fn legacyUniformGrid(
-    comptime G: type,
-    f: *Fan,
-    geom: []G,
-    cols: u32,
-    n: u32,
-    max_child_h: u32,
-    gap: u32,
-    v_spacing: u32,
-) void {
+fn legacyUniformGrid(comptime G: type, f: *Fan, geom: []G, cols: u32, n: u32, max_child_h: u32, gap: u32, v_spacing: u32) void {
     const rows: u32 = (n + cols - 1) / cols;
     if (rows < 2) return;
     f.rows = rows;
@@ -221,15 +190,7 @@ fn legacyUniformGrid(
     }
 }
 
-fn packFeasible(
-    comptime G: type,
-    peers: []const FanEdge,
-    geom: []const G,
-    cols: u32,
-    gap: u32,
-    budget: u32,
-    col_of: []u8,
-) bool {
+fn packFeasible(comptime G: type, peers: []const FanEdge, geom: []const G, cols: u32, gap: u32, budget: u32, col_of: []u8) bool {
     for (peers, 0..) |_, i| col_of[i] = @intCast(@as(u32, @intCast(i)) % cols);
 
     const n: u32 = @intCast(peers.len);

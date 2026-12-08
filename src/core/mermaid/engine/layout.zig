@@ -35,11 +35,7 @@ pub const CoordsError = error{
 
 const NodeGeom = node_geom.NodeGeom;
 
-pub fn layout(
-    allocator: std.mem.Allocator,
-    graph: sg.SemGraph,
-    opts: LayoutOptions,
-) CoordsError!sketch.Sketch {
+pub fn layout(allocator: std.mem.Allocator, graph: sg.SemGraph, opts: LayoutOptions) CoordsError!sketch.Sketch {
     if (graph.nodes.len == 0) return error.EmptyGraph;
 
     const source_direction = graph.direction;
@@ -106,13 +102,7 @@ pub fn flowRanks(allocator: std.mem.Allocator, graph: sg.SemGraph) CoordsError![
     return ranks;
 }
 
-fn buildSketch(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    opts: LayoutOptions,
-    flip_rules: bool,
-) error{OutOfMemory}!sketch.Sketch {
+fn buildSketch(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, opts: LayoutOptions, flip_rules: bool) error{OutOfMemory}!sketch.Sketch {
     const total = lg.nodes.len;
     const geom = try a.alloc(NodeGeom, total);
     const node_lines = try a.alloc([]const []const u8, total);
@@ -154,10 +144,7 @@ fn buildSketch(
     const allocated_ports = try port_plan.allocate(a, graph, placements, decision.attachments, decision.bundles);
     const route_ports = if (decision.port_active) allocated_ports else try port_plan.midpoint(a, graph, placements);
     const claimed = try a.dupe(sketch.Slot, try slots_mod.claim(a, graph, placements, route_ports, flip_rules));
-    const edges_result = if (decision.port_active)
-        try routing.buildEdgesWithPlan(a, graph, lg, geom, placements, fans, decision.bundles, allocated_ports, rows, claimed, opts.max_width)
-    else
-        try routing.buildEdges(a, graph, lg, geom, placements, fans, rows, route_ports, claimed, opts.max_width);
+    const edges_result = try routing.buildEdges(.{ .a = a, .graph = graph, .lg = lg, .geom = geom, .placements = placements, .fans = fans, .bundles = if (decision.port_active) decision.bundles else .{}, .ports = route_ports, .rows = rows, .slots = claimed, .cut_width = opts.max_width });
     const edges_out = edges_result.edges;
 
     const rails_drawn = try a.alloc(sketch.Rail, edges_result.rails.len);

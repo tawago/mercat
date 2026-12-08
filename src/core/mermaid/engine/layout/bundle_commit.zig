@@ -77,13 +77,7 @@ const Ctx = struct {
     reversed: []const pb.EdgeId,
 };
 
-pub fn realize(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    permits: ?*const pb.BundlePermits,
-    reversed: []const pb.EdgeId,
-    long: []const pb.EdgeId,
-) error{OutOfMemory}!pb.RealizedBundles {
+pub fn realize(a: std.mem.Allocator, graph: sg.SemGraph, permits: ?*const pb.BundlePermits, reversed: []const pb.EdgeId, long: []const pb.EdgeId) error{OutOfMemory}!pb.RealizedBundles {
     const plan = (permits orelse return .{}).*;
     const c: Ctx = .{ .a = a, .graph = graph, .plan = plan, .reversed = reversed };
     const slots = try a.alloc(Slot, plan.groups.len);

@@ -9,12 +9,7 @@ const NodeGeom = node_geom.NodeGeom;
 
 const COMPONENT_GAP: i32 = 4;
 
-pub fn packComponents(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    geom: []NodeGeom,
-    lg: sugiyama.LayeredGraph,
-) error{OutOfMemory}!void {
+pub fn packComponents(a: std.mem.Allocator, graph: sg.SemGraph, geom: []NodeGeom, lg: sugiyama.LayeredGraph) error{OutOfMemory}!void {
     const n = lg.nodes.len;
     if (n == 0) return;
 

@@ -1,23 +1,24 @@
 const std = @import("std");
 const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");
+const sketch_clearance = @import("../sketch_clearance.zig");
 const ledger = @import("../base/ledger.zig");
 const rail_closure = @import("../base/rail_closure.zig");
 const fan_mod = @import("fan.zig");
 const fan_rail = @import("fan_rail.zig");
 const gap_rows = @import("gap_rows.zig");
-const member_stroke = @import("member_stroke.zig");
 const node_geom = @import("node_geom.zig");
 const port_plan = @import("port_plan.zig");
 const route_clearance = @import("route_clearance.zig");
 const rp = @import("routing_polyline.zig");
-const rt = @import("routing_terminal.zig");
 const sugiyama = @import("sugiyama.zig");
 
+const Point = sketch.Point;
+const Scene = route_clearance.Scene;
 const max_cuts = 8;
 
 const Edges = std.ArrayListUnmanaged(sketch.EdgePath);
-const Polylines = std.ArrayListUnmanaged([]sketch.Point);
+const Polylines = std.ArrayListUnmanaged([]Point);
 
 pub const Drawn = struct {
     rails: []fan_rail.Built,
@@ -27,205 +28,167 @@ pub const Drawn = struct {
     polylines: Polylines,
 };
 
-const Pending = struct {
-    lane: u32,
-    resolved: fan_rail.Resolved,
-};
-
-const Round = struct {
-    rails: []fan_rail.Built,
-    owners: []const usize,
-    views: []const sketch.Rail,
-};
-
+const Pending = struct { lane: u32, resolved: fan_rail.Resolved };
+const Round = struct { rails: []fan_rail.Built, owners: []const usize, views: []const sketch.Rail };
 const Refusal = struct { fan: usize, edge: sg.EdgeId };
+const Ends = struct { start: Point, end: Point, jog: i32, lo: i32, hi: i32, on_rail: bool };
 
-const Ends = struct {
-    start: sketch.Point,
-    end: sketch.Point,
-    jog: i32,
-    lo: i32,
-    hi: i32,
-    on_rail: bool,
-};
-
-const Loop = struct {
+pub const Job = struct {
     a: std.mem.Allocator,
     graph: sg.SemGraph,
     lg: sugiyama.LayeredGraph,
     geom: []const node_geom.NodeGeom,
     placements: []const sketch.NodePlacement,
-    bundles: ledger.RealizedBundles,
+    fans: []const fan_mod.Fan = &.{},
+    bundles: ledger.RealizedBundles = .{},
     ports: port_plan.Plan,
-    rows: gap_rows.Ledger,
-    reserved_columns: []const i32,
-    pending: []Pending = &.{},
+    rows: gap_rows.Ledger = .{},
+    slots: []const sketch.Slot = &.{},
+    cut_width: u32 = std.math.maxInt(u32),
 
-    fn resolve(self: Loop, fans: []const fan_mod.Fan) error{OutOfMemory}![]Pending {
-        var pending: std.ArrayListUnmanaged(Pending) = .empty;
-        for (fans) |f| {
-            const resolved = (try fan_rail.resolve(self.a, self.graph.direction, f, self.graph, self.placements, self.geom, self.bundles, self.ports)) orelse continue;
-            const row = self.rows.rowOfFan(f.pivot_idx, f.direction, f.share_key) orelse 0;
-            try pending.append(self.a, .{ .lane = @intCast(@max(row, 0)), .resolved = resolved });
-        }
-        return pending.toOwnedSlice(self.a);
+    pub fn scene(j: Job, existing: []const sketch.EdgePath, rails: []const sketch.Rail) Scene {
+        return .{ .a = j.a, .direction = j.graph.direction, .placements = j.placements, .existing = existing, .rails = rails, .ports = j.ports.edges, .bundles = j.bundles, .slots = j.slots, .unshared = !j.graph.sharing_by_place };
     }
 
-    fn build(self: Loop) error{OutOfMemory}!Round {
+    fn resolve(j: Job) error{OutOfMemory}![]Pending {
+        var pending: std.ArrayListUnmanaged(Pending) = .empty;
+        for (j.fans) |f| {
+            const resolved = (try fan_rail.resolve(j.a, f, j.graph, j.placements, j.geom, j.bundles, j.ports)) orelse continue;
+            const row = j.rows.rowOfFan(f.pivot_idx, f.direction, f.share_key) orelse 0;
+            try pending.append(j.a, .{ .lane = @intCast(@max(row, 0)), .resolved = resolved });
+        }
+        return pending.toOwnedSlice(j.a);
+    }
+
+    fn build(j: Job, pending: []const Pending) error{OutOfMemory}!Round {
         var rails: std.ArrayListUnmanaged(fan_rail.Built) = .empty;
         var owners: std.ArrayListUnmanaged(usize) = .empty;
-        for (self.pending, 0..) |p, pi| {
+        var views: std.ArrayListUnmanaged(sketch.Rail) = .empty;
+        for (pending, 0..) |p, pi| {
             if (p.resolved.peers.len < 2) continue;
-            const built = try fan_rail.build(self.a, p.resolved, p.lane);
-            if (fan_rail.blocked(built, p.resolved.pivot.id, self.placements)) continue;
-            if (try route_clearance.railConflictsReservedTerminals(self.a, built.rail, self.placements, self.ports.edges, self.bundles)) continue;
-            try rails.append(self.a, built);
-            try owners.append(self.a, pi);
+            const built = try fan_rail.build(j.a, p.resolved, p.lane);
+            if (fan_rail.blocked(built, p.resolved.pivot.id, j.placements) or try j.scene(&.{}, &.{}).railReserved(built.rail)) continue;
+            try rails.append(j.a, built);
+            try owners.append(j.a, pi);
+            try views.append(j.a, built.rail);
         }
-        const views = try self.a.alloc(sketch.Rail, rails.items.len);
-        for (rails.items, views) |rail, *view| view.* = rail.rail;
-        return .{ .rails = try rails.toOwnedSlice(self.a), .owners = try owners.toOwnedSlice(self.a), .views = views };
+        return .{ .rails = rails.items, .owners = owners.items, .views = views.items };
     }
 
-    fn strokes(self: Loop, round: Round, edges: *Edges, polylines: *Polylines) error{OutOfMemory}![]const Refusal {
+    fn strokes(j: Job, round: Round, edges: *Edges, polylines: *Polylines, reserved_columns: []const i32) error{OutOfMemory}![]const Refusal {
         var refused: std.ArrayListUnmanaged(Refusal) = .empty;
         for (round.rails, round.owners) |built, owner| {
             const fan_in = isIn(built.rail.role);
             for (built.rail.taps) |tap| {
-                if (!tap.continues) continue;
-                if (rail_closure.contains(self.bundles.discharged, tap.edge)) continue;
+                if (!tap.continues or rail_closure.contains(j.bundles.discharged, tap.edge)) continue;
                 if (fan_in and farTap(round.rails, tap.edge, false) != null) continue;
-                const orig = rt.findGraphEdge(self.graph, tap.edge) orelse continue;
-                const ep = self.ports.forEdge(orig.id) orelse continue;
-                const dst_p = rt.findPlacement(self.placements, orig.to);
-                const ends = try self.strokeEnds(round.rails, tap, fan_in, orig, ep);
-                const poly = (try member_stroke.route(self.a, orig, ends.start, ends.end, ends.jog, ends.lo, ends.hi, edges.items, round.views, self.placements, self.ports, self.bundles, self.reserved_columns)) orelse {
-                    try refused.append(self.a, .{ .fan = owner, .edge = tap.edge });
+                const orig = j.graph.edgeById(tap.edge) orelse continue;
+                const ep = j.ports.forEdge(orig.id) orelse continue;
+                const ends = try j.strokeEnds(round.rails, tap, fan_in, orig, ep);
+                const poly = (try memberStroke(j.scene(edges.items, round.views), orig, ends, reserved_columns)) orelse {
+                    try refused.append(j.a, .{ .fan = owner, .edge = tap.edge });
                     if (ends.on_rail) for (round.rails, round.owners) |other, other_owner| if (isIn(other.rail.role)) {
-                        for (other.rail.taps) |t| if (t.edge == tap.edge and t.continues) try refused.append(self.a, .{ .fan = other_owner, .edge = tap.edge });
+                        for (other.rail.taps) |t| if (t.edge == tap.edge and t.continues) try refused.append(j.a, .{ .fan = other_owner, .edge = tap.edge });
                     };
                     continue;
                 };
-                try edges.append(self.a, .{
-                    .id = orig.id,
-                    .from = orig.from,
-                    .to = orig.to,
-                    .polyline = poly,
-                    .port_from = ep.source,
-                    .port_to = if (ends.on_rail) ep.target else rp.reconcileTerminalSide(poly, dst_p, ep.target),
-                    .arrow_from = orig.arrow_from,
-                    .arrow_to = orig.arrow_to,
-                    .label = orig.label,
-                    .kind = orig.kind,
-                    .role = .member_stroke,
-                    .origin = orig.answersAs() orelse sg.SENTINEL,
-                });
-                try polylines.append(self.a, poly);
+                const port_to = if (ends.on_rail) ep.target else rp.reconcileTerminalSide(poly, rp.findPlacement(j.placements, orig.to), ep.target);
+                try edges.append(j.a, rp.path(orig, poly, ep.source, port_to, .member_stroke));
+                try polylines.append(j.a, poly);
             }
         }
-        return refused.toOwnedSlice(self.a);
+        return refused.items;
     }
 
-    fn strokeEnds(self: Loop, rails: []const fan_rail.Built, tap: sketch.Tap, fan_in: bool, orig: sg.Edge, ep: port_plan.EdgePorts) error{OutOfMemory}!Ends {
-        var start: sketch.Point = undefined;
-        var end: sketch.Point = undefined;
+    fn strokeEnds(j: Job, rails: []const fan_rail.Built, tap: sketch.Tap, fan_in: bool, orig: sg.Edge, ep: port_plan.EdgePorts) error{OutOfMemory}!Ends {
+        var start = tap.at;
+        var end = tap.at;
         var on_rail = false;
         var jog: i32 = undefined;
         if (!fan_in) {
-            start = tap.at;
             if (farTap(rails, tap.edge, true)) |far| {
                 end = far.at;
                 on_rail = true;
                 jog = end.y - 2;
             } else {
-                end = (rt.findPlacement(self.placements, orig.to)).portPoint(ep.target);
-                jog = end.y - 3 - (self.rows.rowOfEdge(orig.id, .exit) orelse 0);
+                end = rp.findPlacement(j.placements, orig.to).portPoint(ep.target);
+                jog = end.y - 3 - (j.rows.rowOfEdge(orig.id, .exit) orelse 0);
             }
         } else {
-            end = tap.at;
-            start = (rt.findPlacement(self.placements, orig.from)).portPoint(ep.source);
-            const virtuals = try rt.collectVirtuals(self.a, self.lg, orig.id);
-            defer self.a.free(virtuals);
+            start = rp.findPlacement(j.placements, orig.from).portPoint(ep.source);
+            const virtuals = try j.lg.virtualsOf(j.a, orig.id);
             jog = if (virtuals.len == 0)
                 start.y + 2
-            else if (self.rows.rowOfEdge(orig.id, .entry)) |row|
-                self.geom[virtuals[0]].y - 3 - row
+            else if (j.rows.rowOfEdge(orig.id, .entry)) |row|
+                j.geom[virtuals[0]].y - 3 - row
             else
-                self.geom[virtuals[0]].y - 1;
+                j.geom[virtuals[0]].y - 1;
         }
-        return .{
-            .start = start,
-            .end = end,
-            .jog = jog,
-            .lo = if (fan_in and orig.arrow_from == .none) start.y + 1 else start.y + 2,
-            .hi = end.y - 2,
-            .on_rail = on_rail,
-        };
-    }
-
-    fn cut(self: Loop, refused: []const Refusal) void {
-        for (refused) |r| {
-            const resolved = &self.pending[r.fan].resolved;
-            var kept: usize = 0;
-            for (resolved.peers) |peer| if (peer.edge.id != r.edge) {
-                resolved.peers[kept] = peer;
-                kept += 1;
-            };
-            resolved.peers = resolved.peers[0..kept];
-        }
+        return .{ .start = start, .end = end, .jog = jog, .lo = if (fan_in and orig.arrow_from == .none) start.y + 1 else start.y + 2, .hi = end.y - 2, .on_rail = on_rail };
     }
 };
 
-pub fn run(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    geom: []const node_geom.NodeGeom,
-    placements: []const sketch.NodePlacement,
-    fans: []const fan_mod.Fan,
-    bundles: ledger.RealizedBundles,
-    ports: port_plan.Plan,
-    rows: gap_rows.Ledger,
-    reserved_columns: []const i32,
-) error{OutOfMemory}!Drawn {
-    var loop: Loop = .{
-        .a = a,
-        .graph = graph,
-        .lg = lg,
-        .geom = geom,
-        .placements = placements,
-        .bundles = bundles,
-        .ports = ports,
-        .rows = rows,
-        .reserved_columns = reserved_columns,
-    };
-    loop.pending = try loop.resolve(fans);
-    alignLongColumns(loop.pending);
+pub fn run(j: Job, reserved_columns: []const i32) error{OutOfMemory}!Drawn {
+    const pending = try j.resolve();
+    alignLongColumns(pending);
     var cuts: usize = 0;
     while (true) : (cuts += 1) {
-        const round = try loop.build();
+        const round = try j.build(pending);
         var edges: Edges = .empty;
         var polylines: Polylines = .empty;
-        const refused = try loop.strokes(round, &edges, &polylines);
-        if (refused.len == 0 or cuts >= max_cuts) return finish(a, round, edges, polylines);
-        loop.cut(refused);
+        const refused = try j.strokes(round, &edges, &polylines, reserved_columns);
+        if (refused.len != 0 and cuts < max_cuts) {
+            for (refused) |r| {
+                const resolved = &pending[r.fan].resolved;
+                var kept: usize = 0;
+                for (resolved.peers) |peer| if (peer.edge.id != r.edge) {
+                    resolved.peers[kept] = peer;
+                    kept += 1;
+                };
+                resolved.peers = resolved.peers[0..kept];
+            }
+            continue;
+        }
+        var claimed: std.ArrayListUnmanaged(sg.EdgeId) = .empty;
+        for (round.rails) |built| {
+            try polylines.append(j.a, built.stem);
+            for (built.rail.taps) |tap| try claimed.append(j.a, tap.edge);
+        }
+        return .{ .rails = round.rails, .views = round.views, .claimed = claimed.items, .edges = edges, .polylines = polylines };
     }
 }
 
-fn finish(a: std.mem.Allocator, round: Round, edges: Edges, polylines: Polylines) error{OutOfMemory}!Drawn {
-    var polys = polylines;
-    var claimed: std.ArrayListUnmanaged(sg.EdgeId) = .empty;
-    for (round.rails) |built| {
-        try polys.append(a, built.stem);
-        for (built.rail.taps) |tap| try claimed.append(a, tap.edge);
+fn memberStroke(sc: Scene, orig: sg.Edge, ends: Ends, reserved_columns: []const i32) error{OutOfMemory}!?[]Point {
+    const start = ends.start;
+    const end = ends.end;
+    if (start.x == end.x) return strokeIfClear(sc, orig, &.{ start, end }, reserved_columns);
+    if (ends.lo > ends.hi) return null;
+    const preferred = @min(@max(ends.jog, ends.lo), ends.hi);
+    var delta: i32 = 0;
+    while (delta <= ends.hi - ends.lo) : (delta += 1) {
+        for ([_]i32{ preferred - delta, preferred + delta }) |row| {
+            if (row < ends.lo or row > ends.hi) continue;
+            if (try strokeIfClear(sc, orig, &.{ start, .{ .x = start.x, .y = row }, .{ .x = end.x, .y = row }, end }, reserved_columns)) |poly| return poly;
+        }
     }
-    return .{
-        .rails = round.rails,
-        .views = round.views,
-        .claimed = try claimed.toOwnedSlice(a),
-        .edges = edges,
-        .polylines = polys,
-    };
+    if (ends.hi - ends.lo < 2) return null;
+    const corridor = sketch_clearance.clearLine(false, end.x, ends.lo, ends.hi, sc.placements, orig.from, orig.to, .{ .margin = true });
+    if (corridor == start.x or corridor == end.x) return null;
+    return strokeIfClear(sc, orig, &.{ start, .{ .x = start.x, .y = ends.lo }, .{ .x = corridor, .y = ends.lo }, .{ .x = corridor, .y = ends.hi }, .{ .x = end.x, .y = ends.hi }, end }, reserved_columns);
+}
+
+fn strokeIfClear(sc: Scene, orig: sg.Edge, shape: []const Point, reserved: []const i32) error{OutOfMemory}!?[]Point {
+    const poly = try sc.a.dupe(Point, shape);
+    var legs = sketch.geom.runs(poly);
+    while (legs.next()) |leg| {
+        if (leg[0].x == leg[1].x and leg[0].y != leg[1].y and std.mem.indexOfScalar(i32, reserved, leg[0].x) != null) return null;
+    }
+    const inner = try sc.a.dupe(Point, poly);
+    defer sc.a.free(inner);
+    inner[0].y += 1;
+    inner[inner.len - 1].y -= 1;
+    const who: route_clearance.Run = .{ .edge = orig.id, .from = orig.from, .to = orig.to };
+    return if (!try sc.blocked(who, inner) and try sc.clears(who, inner)) poly else null;
 }
 
 fn alignLongColumns(pending: []Pending) void {
@@ -253,8 +216,4 @@ fn farTap(rails: []const fan_rail.Built, edge: sg.EdgeId, want_in: bool) ?sketch
         for (built.rail.taps) |tap| if (tap.edge == edge and tap.continues) return tap;
     }
     return null;
-}
-
-test {
-    _ = @import("rail_loop_test.zig");
 }

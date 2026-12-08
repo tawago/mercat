@@ -10,11 +10,7 @@ const COLLISION_GAP: i32 = 2;
 
 pub const CorridorDrop = struct { gap: u32, rows: u32 };
 
-pub fn deCascade(
-    a: std.mem.Allocator,
-    geom: []NodeGeom,
-    lg: sugiyama.LayeredGraph,
-) error{OutOfMemory}!?CorridorDrop {
+pub fn deCascade(a: std.mem.Allocator, geom: []NodeGeom, lg: sugiyama.LayeredGraph) error{OutOfMemory}!?CorridorDrop {
     const nl = lg.layers.len;
     if (nl < 3) return null;
 
