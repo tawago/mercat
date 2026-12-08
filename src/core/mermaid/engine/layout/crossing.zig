@@ -7,7 +7,6 @@ const convergence_window = 3;
 
 pub fn reduceCrossings(allocator: std.mem.Allocator, lg: *LayeredGraph) error{OutOfMemory}!void {
     if (lg.layers.len < 2) return;
-
     var scratch = std.heap.ArenaAllocator.init(allocator);
     defer scratch.deinit();
     const a = scratch.allocator();
@@ -17,13 +16,11 @@ pub fn reduceCrossings(allocator: std.mem.Allocator, lg: *LayeredGraph) error{Ou
     for (lg.layers, best) |row, *kept| kept.* = try a.dupe(u32, row);
     var best_crossings = order.crossings(lg.layers);
     var best_rail = order.railCost(lg.layers);
-
     var stagnation: u8 = 0;
     for (0..max_iterations) |_| {
         for (1..lg.layers.len) |i| order.reorder(lg.layers, i, i - 1);
         var i = lg.layers.len - 1;
         while (i > 0) : (i -= 1) order.reorder(lg.layers, i - 1, i);
-
         const crossings = order.crossings(lg.layers);
         const rail = order.railCost(lg.layers);
         if (crossings < best_crossings or (crossings == best_crossings and rail < best_rail)) {
@@ -38,7 +35,6 @@ pub fn reduceCrossings(allocator: std.mem.Allocator, lg: *LayeredGraph) error{Ou
         }
         if (best_crossings == 0) break;
     }
-
     copyLayers(lg.layers, best);
 }
 
@@ -76,15 +72,7 @@ pub const Order = struct {
     pub fn init(a: std.mem.Allocator, lg: LayeredGraph) error{OutOfMemory}!Order {
         var widest: usize = 0;
         for (lg.layers) |row| widest = @max(widest, row.len);
-        const order: Order = .{
-            .edges = lg.edges,
-            .back = try a.alloc(bool, lg.nodes.len),
-            .upper = try a.alloc(bool, lg.nodes.len),
-            .forward_leaf = try a.alloc(bool, lg.nodes.len),
-            .layer = try a.alloc(u32, lg.nodes.len),
-            .pos = try a.alloc(u32, lg.nodes.len),
-            .keys = try a.alloc(Key, widest),
-        };
+        const order: Order = .{ .edges = lg.edges, .back = try a.alloc(bool, lg.nodes.len), .upper = try a.alloc(bool, lg.nodes.len), .forward_leaf = try a.alloc(bool, lg.nodes.len), .layer = try a.alloc(u32, lg.nodes.len), .pos = try a.alloc(u32, lg.nodes.len), .keys = try a.alloc(Key, widest) };
         @memset(order.back, false);
         @memset(order.upper, false);
         @memset(order.forward_leaf, true);
@@ -142,7 +130,6 @@ pub const Order = struct {
         const row = layers[li];
         if (row.len <= 1) return;
         for (layers[from], 0..) |v, p| order.pos[v] = @intCast(p);
-
         const keys = order.keys[0..row.len];
         for (row, keys, 0..) |v, *key, p| {
             key.* = .{ .v = v, .sum = 0, .count = 0, .back = order.back[v], .upper = order.upper[v], .prev = @intCast(p) };
@@ -164,8 +151,4 @@ pub const Order = struct {
 
 fn copyLayers(dst: []const []u32, src: []const []u32) void {
     for (dst, src) |to, from| @memcpy(to, from);
-}
-
-test {
-    _ = @import("crossing_test.zig");
 }

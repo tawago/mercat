@@ -13,8 +13,8 @@ pub const EdgePorts = struct {
     edge: pb.EdgeId,
     source: sk.Port,
     target: sk.Port,
-    source_ordinal: u32,
-    target_ordinal: u32,
+    source_ordinal: u32 = 0,
+    target_ordinal: u32 = 0,
     source_decorated: bool = false,
     target_decorated: bool = false,
     unshared: bool = false,
@@ -41,17 +41,7 @@ pub fn midpoint(a: std.mem.Allocator, graph: sg.SemGraph, placements: []const sk
     return .{ .edges = edges };
 }
 
-pub fn predict(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    geom: []const NodeGeom,
-    derived: []const ports.DerivedAttachment,
-    bundles: pb.RealizedBundles,
-    active: bool,
-    node_lines: []const []const []const u8,
-    flip_rules: bool,
-) error{OutOfMemory}!Plan {
+pub fn predict(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []const NodeGeom, derived: []const ports.DerivedAttachment, bundles: pb.RealizedBundles, active: bool, node_lines: []const []const []const u8, flip_rules: bool) error{OutOfMemory}!Plan {
     const top_of = try a.alloc(i32, lg.nodes.len);
     @memset(top_of, 0);
     var top: i32 = 0;
@@ -68,56 +58,31 @@ pub fn predict(
     for (lg.nodes, 0..) |ln, i| switch (ln) {
         .real => |nid| {
             const h = if (transposed) geom[i].w else geom[i].h;
-            try placements.append(a, .{
-                .id = nid,
-                .rect = if (transposed)
-                    .{ .x = top_of[i], .y = geom[i].x, .w = geom[i].h, .h = geom[i].w }
-                else
-                    .{ .x = geom[i].x, .y = top_of[i], .w = geom[i].w, .h = geom[i].h },
-                .shape = .rect,
-                .lines = &.{},
-                .cluster_id = null,
-                .rules = try sizing.ruleOffsets(a, sizing.realNode(graph, nid), node_lines[i], h, flip_rules),
-            });
+            const rect: sk.Rect = if (transposed) .{ .x = top_of[i], .y = geom[i].x, .w = geom[i].h, .h = geom[i].w } else .{ .x = geom[i].x, .y = top_of[i], .w = geom[i].w, .h = geom[i].h };
+            try placements.append(a, .{ .id = nid, .rect = rect, .shape = .rect, .lines = &.{}, .cluster_id = null, .rules = try sizing.ruleOffsets(a, sizing.realNode(graph, nid), node_lines[i], h, flip_rules) });
         },
         .virtual => {},
     };
     if (placements.items.len == 0) return .{};
-    return if (active)
-        allocate(a, graph, placements.items, derived, bundles)
-    else
-        midpoint(a, graph, placements.items);
+    return if (active) allocate(a, graph, placements.items, derived, bundles) else midpoint(a, graph, placements.items);
 }
 
 const FaceAssignments = struct { node: pb.NodeId, side: sk.Dir4, items: []const ports.Assignment };
 
-pub fn allocate(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    placements: []const sk.NodePlacement,
-    derived: []const ports.DerivedAttachment,
-    bundles: pb.RealizedBundles,
-) error{OutOfMemory}!Plan {
+pub fn allocate(a: std.mem.Allocator, graph: sg.SemGraph, placements: []const sk.NodePlacement, derived: []const ports.DerivedAttachment, bundles: pb.RealizedBundles) error{OutOfMemory}!Plan {
     const resolved = try a.dupe(ports.DerivedAttachment, derived);
     for (resolved) |*item| {
         const edge = graph.edgeById(item.attachment.edge orelse continue) orelse continue;
         const opposite_id = if (item.node == edge.from) edge.to else edge.from;
         const opposite = sk.placementById(placements, opposite_id) orelse continue;
-        item.attachment.opposite_center = switch (item.side) {
-            .north, .south => opposite.rect.x + @divTrunc(@as(i32, @intCast(opposite.rect.w)), 2),
-            .east, .west => opposite.rect.y + @divTrunc(@as(i32, @intCast(opposite.rect.h)), 2),
-        };
+        item.attachment.opposite_center = if (item.side.vertical()) opposite.rect.center().x else opposite.rect.center().y;
     }
-
     var faces: std.ArrayListUnmanaged(FaceAssignments) = .empty;
     const sides = [_]sk.Dir4{ .north, .south, .east, .west };
     for (placements) |placement| for (sides) |side| {
         const attachments = try ports.forSide(a, resolved, placement.id, side);
         if (attachments.len == 0) continue;
-        const len = switch (side) {
-            .north, .south => placement.rect.w,
-            .east, .west => placement.rect.h,
-        };
+        const len = if (side.vertical()) placement.rect.w else placement.rect.h;
         const items = try allocateFace(a, placement.id, side, len, faceRules(placement, side), attachments);
         if (faceRules(placement, side).len == 0 and labelledFace(graph, placement.id, side, items)) spread(graph, placement.id, side, len, items);
         try faces.append(a, .{ .node = placement.id, .side = side, .items = items });
@@ -127,64 +92,24 @@ pub fn allocate(
     for (graph.edges, edge_ports) |edge, *out| {
         const source = resolvePort(graph, placements, faces.items, resolved, bundles, edge, .source_exit);
         const target = resolvePort(graph, placements, faces.items, resolved, bundles, edge, .target_entry);
-        out.* = .{
-            .edge = edge.id,
-            .source = source.port,
-            .target = target.port,
-            .source_ordinal = source.ordinal,
-            .target_ordinal = target.ordinal,
-            .source_decorated = edge.arrow_from != .none,
-            .target_decorated = edge.arrow_to != .none,
-            .unshared = !graph.sharing_by_place,
-        };
+        out.* = .{ .edge = edge.id, .source = source.port, .target = target.port, .source_ordinal = source.ordinal, .target_ordinal = target.ordinal, .source_decorated = edge.arrow_from != .none, .target_decorated = edge.arrow_to != .none, .unshared = !graph.sharing_by_place };
     }
     return .{ .edges = edge_ports };
 }
 
 fn faceRules(placement: sk.NodePlacement, side: sk.Dir4) []const u32 {
-    return switch (side) {
-        .north, .south => &.{},
-        .east, .west => placement.rules,
-    };
+    return if (side.vertical()) &.{} else placement.rules;
 }
 
 fn allocateFace(a: std.mem.Allocator, node: pb.NodeId, side: sk.Dir4, side_len: u32, rules: []const u32, attachments: []const ports.Attachment) error{OutOfMemory}![]const ports.Assignment {
-    return switch (try ports.allocateRuled(a, side_len, rules, attachments)) {
-        .assigned => |items| items,
-        .key_collision => allocateCollidingClaims(a, node, side, side_len, rules, attachments),
-        .capacity_exceeded => portCapacityInvariant(node, side, side_len, attachments.len),
-    };
-}
-
-fn allocateCollidingClaims(a: std.mem.Allocator, node: pb.NodeId, side: sk.Dir4, side_len: u32, rules: []const u32, attachments: []const ports.Attachment) error{OutOfMemory}![]const ports.Assignment {
     if (!ports.satisfiable(ports.freeLen(side_len, rules), @intCast(attachments.len)))
-        portCapacityInvariant(node, side, side_len, attachments.len);
-    const sorted = try a.dupe(ports.Attachment, attachments);
-    std.mem.sort(ports.Attachment, sorted, {}, ports.attachmentLess);
-    const out = try a.alloc(ports.Assignment, sorted.len);
-    for (sorted, out, 0..) |attachment, *assignment, i| assignment.* = .{
-        .attachment = attachment,
-        .ordinal = @intCast(i),
-        .offset = ports.ruledOffsetAt(side_len, rules, @intCast(sorted.len), @intCast(i)),
-    };
-    return out;
-}
-
-fn portCapacityInvariant(node: pb.NodeId, side: sk.Dir4, side_len: u32, demand: usize) noreturn {
-    std.debug.panic("port demand was not applied before allocation: node={d} side={s} len={d} demand={d}", .{ node, @tagName(side), side_len, demand });
+        std.debug.panic("port demand was not applied before allocation: node={d} side={s} len={d} demand={d}", .{ node, @tagName(side), side_len, attachments.len });
+    return ports.assignSorted(a, side_len, rules, attachments);
 }
 
 const ResolvedPort = struct { port: sk.Port, ordinal: u32 };
 
-fn resolvePort(
-    graph: sg.SemGraph,
-    placements: []const sk.NodePlacement,
-    faces: []const FaceAssignments,
-    derived: []const ports.DerivedAttachment,
-    bundles: pb.RealizedBundles,
-    edge: sg.Edge,
-    endpoint: pb.EndpointSide,
-) ResolvedPort {
+fn resolvePort(graph: sg.SemGraph, placements: []const sk.NodePlacement, faces: []const FaceAssignments, derived: []const ports.DerivedAttachment, bundles: pb.RealizedBundles, edge: sg.Edge, endpoint: pb.EndpointSide) ResolvedPort {
     const node = if (endpoint == .source_exit) edge.from else edge.to;
     const placement = sk.placementById(placements, node) orelse placements[0];
     const selected_group = selectedGroup(bundles, edge.id, endpoint);
@@ -197,10 +122,7 @@ fn resolvePort(
                 assignment.attachment.key.endpoint_side == endpoint and
                     ((assignment.attachment.class == .independent and assignment.attachment.edge == edge.id) or
                         (assignment.attachment.class == .rail_pivot and pb.containsEdge(assignment.attachment.members, edge.id)));
-            if (matches) return .{
-                .port = .{ .node = node, .side = face.side, .offset = assignment.offset },
-                .ordinal = assignment.ordinal,
-            };
+            if (matches) return .{ .port = .{ .node = node, .side = face.side, .offset = assignment.offset }, .ordinal = assignment.ordinal };
         }
     }
     if (hasDemandedClaim(derived, bundles, node, edge, endpoint))
@@ -221,14 +143,8 @@ fn hasDemandedClaim(derived: []const ports.DerivedAttachment, bundles: pb.Realiz
 }
 
 fn midpointPort(direction: sg.Direction, placement: sk.NodePlacement, edge: sg.Edge, endpoint: pb.EndpointSide) ResolvedPort {
-    const side = if (edge.from == edge.to)
-        ports.selfLoopSide(direction, endpoint)
-    else
-        ports.forwardSide(direction, endpoint);
-    const len = switch (side) {
-        .north, .south => placement.rect.w,
-        .east, .west => placement.rect.h,
-    };
+    const side = if (edge.from == edge.to) ports.selfLoopSide(direction, endpoint) else ports.forwardSide(direction, endpoint);
+    const len = if (side.vertical()) placement.rect.w else placement.rect.h;
     return .{ .port = .{ .node = placement.id, .side = side, .offset = ports.ruledOffsetAt(len, faceRules(placement, side), 1, 0) }, .ordinal = 0 };
 }
 

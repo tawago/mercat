@@ -5,13 +5,35 @@ const ledger = @import("../base/ledger.zig");
 const bundle_mod = @import("../base/bundle.zig");
 const permits = @import("../ledger/permits.zig");
 const sugiyama = @import("sugiyama.zig");
-const fan_grid = @import("fan_grid.zig");
-const types = @import("fan_types.zig");
+const NodeGeom = @import("node_geom.zig").NodeGeom;
 
-pub const Direction = types.Direction;
-pub const ChildRole = types.ChildRole;
-pub const FanEdge = types.FanEdge;
-pub const Fan = types.Fan;
+pub const Direction = enum { out, in };
+
+pub const ChildRole = enum { leftmost, rightmost, middle, center };
+
+pub const FanEdge = struct {
+    edge_id: sg.EdgeId,
+    peer_idx: u32,
+    role: ChildRole = .middle,
+    lane: u32 = 0,
+    shared: bool = true,
+    label_width: u32 = 0,
+    long: bool = false,
+};
+
+pub const Fan = struct {
+    direction: Direction,
+    pivot: sg.NodeId = 0,
+    pivot_idx: u32,
+    source_layer: u32 = 0,
+    peers: []FanEdge,
+    rows: u32 = 1,
+    lane: u32 = 0,
+    labeled: bool = false,
+    end_rise: u32 = 0,
+    end_only: bool = false,
+    share_key: ?u8 = 0,
+};
 
 pub fn effectiveLane(f: Fan, peer_lane: u32) u32 {
     return @max(f.lane, peer_lane);
@@ -25,84 +47,47 @@ pub fn labelsOverlap(cx: i32, w: u32, qx: i32, qw: u32) bool {
     const right = cx + @divTrunc(wi, 2);
     if (qw == 0) return left - 2 < qx and qx < right + 2;
     const qwi: i32 = @intCast(qw);
-    const q_left = qx - @divTrunc(qwi - 1, 2);
-    const q_right = qx + @divTrunc(qwi, 2);
-    return !(right + 3 <= q_left or q_right + 3 <= left);
+    return !(right + 3 <= qx - @divTrunc(qwi - 1, 2) or qx + @divTrunc(qwi, 2) + 3 <= left);
 }
 
-pub fn detect(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-) error{OutOfMemory}![]Fan {
-    var node_layer = try a.alloc(u32, lg.nodes.len);
+pub fn detect(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph) error{OutOfMemory}![]Fan {
+    const node_layer = try a.alloc(u32, lg.nodes.len);
     @memset(node_layer, 0);
-    for (lg.layers, 0..) |row, li| {
-        const lu: u32 = @intCast(li);
-        for (row) |idx| node_layer[idx] = lu;
-    }
-
+    for (lg.layers, 0..) |row, li| for (row) |idx| {
+        node_layer[idx] = @intCast(li);
+    };
     var fans: std.ArrayListUnmanaged(Fan) = .empty;
-
-    var pivot: u32 = 0;
-    while (pivot < lg.nodes.len) : (pivot += 1) {
-        const pivot_id = switch (lg.nodes[pivot]) {
+    for ([_]Direction{ .out, .in }) |direction| for (lg.nodes, 0..) |n, i| {
+        const out = direction == .out;
+        const pivot: u32 = @intCast(i);
+        const pivot_id = switch (n) {
             .real => |id| id,
             .virtual => continue,
         };
-        const p_layer = node_layer[pivot];
-        if (try collectFanOut(a, graph, lg, node_layer, pivot, pivot_id, p_layer)) |all| {
-            for (try byKey(a, graph, .out, pivot_id, all)) |part| {
-                const found: Fan = .{
-                    .direction = .out,
-                    .pivot = pivot_id,
-                    .pivot_idx = pivot,
-                    .source_layer = p_layer,
-                    .peers = part.peers,
-                    .labeled = anyPeerLabeled(graph, part.peers),
-                    .share_key = part.key,
-                };
-                assertPivotConsistency(found, lg);
-                try fans.append(a, found);
-            }
+        const layer = node_layer[pivot];
+        if (!out and layer == 0) continue;
+        const peer_layer = if (out) layer + 1 else layer - 1;
+        var candidates: std.ArrayListUnmanaged(FanEdge) = .empty;
+        for (lg.edges) |le| {
+            const far = if (out) le.to else le.from;
+            if ((if (out) le.from else le.to) != pivot or le.reversed or node_layer[far] != peer_layer) continue;
+            try candidates.append(a, .{ .edge_id = le.edge, .peer_idx = far, .long = lg.nodes[far] == .virtual });
         }
-    }
-    pivot = 0;
-    while (pivot < lg.nodes.len) : (pivot += 1) {
-        const pivot_id = switch (lg.nodes[pivot]) {
-            .real => |id| id,
-            .virtual => continue,
-        };
-        const p_layer = node_layer[pivot];
-        if (p_layer == 0) continue;
-        if (try collectFanIn(a, graph, lg, node_layer, pivot, pivot_id, p_layer - 1)) |all| {
-            for (try byKey(a, graph, .in, pivot_id, all)) |part| {
-                const found: Fan = .{
-                    .direction = .in,
-                    .pivot = pivot_id,
-                    .pivot_idx = pivot,
-                    .source_layer = p_layer - 1,
-                    .peers = part.peers,
-                    .labeled = anyPeerLabeled(graph, part.peers),
-                    .share_key = part.key,
-                };
-                assertPivotConsistency(found, lg);
-                try fans.append(a, found);
-            }
+        const side: ledger.BundleDirection = if (out) .out else .in;
+        const all = (try preparePeers(a, graph, side, pivot_id, candidates.items)) orelse continue;
+        for (try byKey(a, graph, side, pivot_id, all)) |part| {
+            var labeled = false;
+            for (part.peers) |p| labeled = labeled or (!p.long and peerLabel(graph, p.edge_id) != null);
+            try fans.append(a, .{ .direction = direction, .pivot = pivot_id, .pivot_idx = pivot, .source_layer = @min(layer, peer_layer), .peers = part.peers, .labeled = labeled, .share_key = part.key });
         }
-    }
-
-    return try fans.toOwnedSlice(a);
+    };
+    return fans.toOwnedSlice(a);
 }
 
 const Part = struct { key: ?u8, peers: []FanEdge };
 
 fn byKey(a: std.mem.Allocator, graph: sg.SemGraph, direction: ledger.BundleDirection, pivot: sg.NodeId, all: []FanEdge) error{OutOfMemory}![]const Part {
-    if (graph.sharing_by_place) {
-        const one = try a.alloc(Part, 1);
-        one[0] = .{ .key = 0, .peers = all };
-        return one;
-    }
+    if (graph.sharing_by_place) return try a.dupe(Part, &.{.{ .key = 0, .peers = all }});
     const part_of = try a.alloc(?usize, all.len);
     @memset(part_of, null);
     var keys: std.ArrayListUnmanaged(?u8) = .empty;
@@ -132,127 +117,46 @@ fn byKey(a: std.mem.Allocator, graph: sg.SemGraph, direction: ledger.BundleDirec
     return parts;
 }
 
-fn assertPivotConsistency(f: Fan, lg: sugiyama.LayeredGraph) void {
-    std.debug.assert(f.pivot_idx < lg.nodes.len);
-    switch (lg.nodes[f.pivot_idx]) {
-        .real => |id| std.debug.assert(id == f.pivot),
-        .virtual => unreachable,
-    }
-}
-
-fn anyPeerLabeled(graph: sg.SemGraph, peers: []const FanEdge) bool {
-    for (peers) |p| {
-        if (p.long) continue;
-        if (peerLabel(graph, p.edge_id) != null) return true;
-    }
-    return false;
-}
-
 fn peerLabel(graph: sg.SemGraph, edge_id: u32) ?[]const u8 {
-    const edge = graph.edgeById(edge_id) orelse return null;
-    return edge.labelText();
+    return (graph.edgeById(edge_id) orelse return null).labelText();
+}
+
+fn labelWidth(graph: sg.SemGraph, p: FanEdge) u32 {
+    return if (p.long) 0 else if (peerLabel(graph, p.edge_id)) |label| prim.displayWidth(label) else 0;
 }
 
 pub fn refreshLabelWidths(graph: sg.SemGraph, fans: []Fan) void {
     for (fans) |*f| {
         f.labeled = false;
         for (f.peers) |*p| {
-            p.label_width = if (p.long) 0 else if (peerLabel(graph, p.edge_id)) |label| prim.displayWidth(label) else 0;
+            p.label_width = labelWidth(graph, p.*);
             if (p.label_width != 0) f.labeled = true;
         }
     }
 }
 
-pub fn gateFanInSharedLabels(comptime G: type, fans: []Fan, geom: []const G) void {
+pub fn gateFanInSharedLabels(fans: []Fan, geom: []const NodeGeom) void {
     for (fans) |*f| {
         if (f.direction != .in) continue;
         var infeasible = false;
         for (f.peers) |p| {
             if (!p.shared or p.label_width == 0) continue;
-            const cx = centerX(G, geom, p.peer_idx);
+            const cx = geom[p.peer_idx].centerX();
             for (f.peers) |q| {
-                if (q.peer_idx == p.peer_idx or !q.shared) continue;
-                if (labelsOverlap(cx, p.label_width, centerX(G, geom, q.peer_idx), q.label_width)) infeasible = true;
+                if (q.peer_idx != p.peer_idx and q.shared and labelsOverlap(cx, p.label_width, geom[q.peer_idx].centerX(), q.label_width)) infeasible = true;
             }
             for (fans) |g| {
                 if (g.source_layer != f.source_layer or g.pivot_idx == f.pivot_idx) continue;
-                if (labelsOverlap(cx, p.label_width, centerX(G, geom, g.pivot_idx), 0)) infeasible = true;
+                if (labelsOverlap(cx, p.label_width, geom[g.pivot_idx].centerX(), 0)) infeasible = true;
                 for (g.peers) |q| {
-                    if (!q.shared) continue;
-                    if (labelsOverlap(cx, p.label_width, centerX(G, geom, q.peer_idx), 0)) infeasible = true;
+                    if (q.shared and labelsOverlap(cx, p.label_width, geom[q.peer_idx].centerX(), 0)) infeasible = true;
                 }
             }
         }
-        if (!infeasible) continue;
-        for (f.peers) |*p| {
+        if (infeasible) for (f.peers) |*p| {
             if (p.label_width != 0) p.shared = false;
-        }
-    }
-}
-
-fn centerX(comptime G: type, geom: []const G, idx: u32) i32 {
-    const g = geom[idx];
-    return g.x + @as(i32, @intCast(g.w / 2));
-}
-
-fn collectFanOut(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    node_layer: []const u32,
-    src_idx: u32,
-    pivot: sg.NodeId,
-    src_layer: u32,
-) error{OutOfMemory}!?[]FanEdge {
-    var candidates: std.ArrayListUnmanaged(FanEdge) = .empty;
-    defer candidates.deinit(a);
-
-    for (lg.edges) |le| {
-        if (le.from != src_idx) continue;
-        if (le.reversed) continue;
-        if (node_layer[le.to] != src_layer + 1) continue;
-        const long = switch (lg.nodes[le.to]) {
-            .real => false,
-            .virtual => true,
         };
-        try candidates.append(a, .{
-            .edge_id = le.edge,
-            .peer_idx = le.to,
-            .role = .middle,
-            .long = long,
-        });
     }
-    return preparePeers(a, graph, .out, pivot, candidates.items);
-}
-
-fn collectFanIn(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    node_layer: []const u32,
-    tgt_idx: u32,
-    pivot: sg.NodeId,
-    want_src_layer: u32,
-) error{OutOfMemory}!?[]FanEdge {
-    var candidates: std.ArrayListUnmanaged(FanEdge) = .empty;
-    defer candidates.deinit(a);
-
-    for (lg.edges) |le| {
-        if (le.to != tgt_idx) continue;
-        if (le.reversed) continue;
-        if (node_layer[le.from] != want_src_layer) continue;
-        const long = switch (lg.nodes[le.from]) {
-            .real => false,
-            .virtual => true,
-        };
-        try candidates.append(a, .{
-            .edge_id = le.edge,
-            .peer_idx = le.from,
-            .role = .middle,
-            .long = long,
-        });
-    }
-    return preparePeers(a, graph, .in, pivot, candidates.items);
 }
 
 fn preparePeers(a: std.mem.Allocator, graph: sg.SemGraph, direction: ledger.BundleDirection, pivot: sg.NodeId, candidates: []const FanEdge) error{OutOfMemory}!?[]FanEdge {
@@ -263,142 +167,132 @@ fn preparePeers(a: std.mem.Allocator, graph: sg.SemGraph, direction: ledger.Bund
     for (candidates, ids) |candidate, *id| id.* = candidate.edge_id;
     const shared_ids = try permits.prepareRailMembers(a, graph, direction, pivot, ids);
     for (out) |*candidate| {
-        candidate.label_width = if (!candidate.long) (if (peerLabel(graph, candidate.edge_id)) |label| prim.displayWidth(label) else 0) else 0;
+        candidate.label_width = labelWidth(graph, candidate.*);
         candidate.shared = ledger.containsEdge(shared_ids, candidate.edge_id);
     }
     return out;
 }
 
-pub fn wrapWideFanOut(comptime G: type, fans: []Fan, geom: []G, budget: u32, h: u32, v: u32) void {
-    wrapGated(G, .out, fans, geom, budget, h, v);
+pub const GRID_GAP_ROWS: i32 = 3;
+
+pub fn rowStep(max_child_h: u32, v_spacing: u32) i32 {
+    return @as(i32, @intCast(max_child_h)) + @max(@as(i32, @intCast(v_spacing)) + 1, GRID_GAP_ROWS);
 }
 
-pub fn wrapWideFanIn(comptime G: type, fans: []Fan, geom: []G, budget: u32, h: u32, v: u32) void {
-    wrapGated(G, .in, fans, geom, budget, h, v);
+fn rowWidth(peers: []const FanEdge, geom: []const NodeGeom, gap: u32) u32 {
+    var w: u32 = 0;
+    for (peers, 0..) |p, i| w += geom[p.peer_idx].w + (if (i + 1 < peers.len) gap else 0);
+    return w;
 }
 
-fn wrapGated(comptime G: type, direction: Direction, fans: []Fan, geom: []G, budget: u32, h: u32, v: u32) void {
-    for (fans) |*f| {
-        var has_private = false;
-        for (f.peers) |peer| if (!peer.shared) {
-            has_private = true;
-        };
-        if (has_private) continue;
-        var one = [_]Fan{f.*};
-        if (direction == .out) fan_grid.wrapWideFanOut(G, &one, geom, budget, h, v) else fan_grid.wrapWideFanIn(G, &one, geom, budget, h, v);
-        f.* = one[0];
+fn packFits(peers: []const FanEdge, geom: []const NodeGeom, cols: u32, gap: u32, budget: u32) bool {
+    var at: usize = 0;
+    while (at < peers.len) : (at += cols) {
+        if (rowWidth(peers[at..@min(at + cols, peers.len)], geom, gap) > budget) return false;
+    }
+    return true;
+}
+
+pub fn wrapWide(want: Direction, fans: []Fan, geom: []NodeGeom, budget: u32, h_spacing: u32, v_spacing: u32) void {
+    fans: for (fans) |*f| {
+        if (f.direction != want or f.peers.len < 2) continue;
+        for (f.peers) |peer| if (!peer.shared) continue :fans;
+        std.mem.sort(FanEdge, f.peers, @as([]const NodeGeom, geom), struct {
+            fn lt(g: []const NodeGeom, x: FanEdge, y: FanEdge) bool {
+                return if (g[x.peer_idx].x != g[y.peer_idx].x) g[x.peer_idx].x < g[y.peer_idx].x else x.edge_id < y.edge_id;
+            }
+        }.lt);
+        const in = want == .in;
+        const gap: u32 = if (in) @max(h_spacing, 3) else h_spacing;
+        if (rowWidth(f.peers, geom, if (in) 1 else h_spacing) <= budget) continue;
+        var max_w: u32 = 0;
+        var max_h: u32 = 0;
+        for (f.peers) |p| {
+            max_w = @max(max_w, geom[p.peer_idx].w);
+            max_h = @max(max_h, geom[p.peer_idx].h);
+        }
+        const n: u32 = @intCast(f.peers.len);
+        const uniform_cols: u32 = @max(1, if (max_w + gap == 0) 1 else (budget + gap) / (max_w + gap));
+        const uniform = !in and uniform_cols >= 2 and uniform_cols < n;
+        var cols: u32 = if (uniform) uniform_cols else @min(n - 1, 256);
+        while (!uniform and cols >= 2 and !packFits(f.peers, geom, cols, gap, budget)) cols -= 1;
+        cols = @max(cols, 1);
+        f.rows = (n + cols - 1) / cols;
+        const row_step = rowStep(max_h, v_spacing);
+        const base_y = geom[f.peers[0].peer_idx].y;
+        for (geom) |*g| {
+            if (g.y > base_y) g.y += @as(i32, @intCast(f.rows - 1)) * row_step;
+        }
+        const pivot_cx = geom[f.pivot_idx].centerX();
+        var col_w: [256]u32 = @splat(0);
+        var col_x: [256]i32 = undefined;
+        var cursor: i32 = 0;
+        if (!uniform) {
+            for (f.peers, 0..) |p, i| col_w[i % cols] = @max(col_w[i % cols], geom[p.peer_idx].w);
+            var block_w: u32 = (cols - 1) * gap;
+            for (col_w[0..cols]) |w| block_w += w;
+            cursor = pivot_cx - @divTrunc(@as(i32, @intCast(block_w)), 2);
+            for (col_w[0..cols], col_x[0..cols]) |w, *x| {
+                x.* = cursor;
+                cursor += @intCast(w + gap);
+            }
+        }
+        for (f.peers, 0..) |p, i| {
+            const g = &geom[p.peer_idx];
+            const c = i % cols;
+            g.y = base_y + @as(i32, @intCast(i / cols)) * row_step;
+            if (uniform) {
+                if (c == 0) cursor = pivot_cx - @divTrunc(@as(i32, @intCast(rowWidth(f.peers[i..@min(i + cols, n)], geom, gap))), 2);
+                g.x = cursor;
+                cursor += @intCast(g.w + gap);
+            } else g.x = col_x[c] + @divTrunc(@as(i32, @intCast(col_w[c])), 2) - @divTrunc(@as(i32, @intCast(g.w)), 2);
+        }
     }
 }
 
 pub fn assignRoles(fans: []Fan, center_x: []const i32) void {
     for (fans) |*f| {
-        const Ctx = struct {
-            cx: []const i32,
-            fn lt(c: @This(), a_e: FanEdge, b_e: FanEdge) bool {
-                const ax = c.cx[a_e.peer_idx];
-                const bx = c.cx[b_e.peer_idx];
-                if (ax != bx) return ax < bx;
-                return a_e.edge_id < b_e.edge_id;
+        std.mem.sort(FanEdge, f.peers, center_x, struct {
+            fn lt(cx: []const i32, x: FanEdge, y: FanEdge) bool {
+                return if (cx[x.peer_idx] != cx[y.peer_idx]) cx[x.peer_idx] < cx[y.peer_idx] else x.edge_id < y.edge_id;
             }
-        };
-        std.mem.sort(FanEdge, f.peers, Ctx{ .cx = center_x }, Ctx.lt);
-
-        const pivot_cx = center_x[f.pivot_idx];
-        const n = f.peers.len;
-        for (f.peers, 0..) |*p, i| {
-            const px = center_x[p.peer_idx];
-            if (i == 0) {
-                p.role = .leftmost;
-            } else if (i == n - 1) {
-                p.role = .rightmost;
-            } else if (px == pivot_cx) {
-                p.role = .center;
-            } else {
-                p.role = .middle;
-            }
-        }
+        }.lt);
+        for (f.peers, 0..) |*p, i| p.role = if (i == 0) .leftmost else if (i == f.peers.len - 1) .rightmost else if (center_x[p.peer_idx] == center_x[f.pivot_idx]) .center else .middle;
     }
 }
 
-pub const LookupHit = struct {
-    fan: *const Fan,
-    peer: *const FanEdge,
-};
+pub const LookupHit = struct { fan: *const Fan, peer: *const FanEdge };
 
 pub fn lookup(fans: []const Fan, edge_id: sg.EdgeId) ?LookupHit {
-    for (fans) |*f| {
-        for (f.peers) |*p| {
-            if (p.edge_id == edge_id) return .{ .fan = f, .peer = p };
-        }
-    }
+    for (fans) |*f| for (f.peers) |*p| {
+        if (p.edge_id == edge_id) return .{ .fan = f, .peer = p };
+    };
     return null;
 }
 
-pub fn coSets(
-    a: std.mem.Allocator,
-    fans: []const Fan,
-) error{OutOfMemory}![]const bundle_mod.Bundle {
+pub fn coSets(a: std.mem.Allocator, fans: []const Fan) error{OutOfMemory}![]const bundle_mod.Bundle {
     var out: std.ArrayListUnmanaged(bundle_mod.Bundle) = .empty;
-    var members: std.ArrayListUnmanaged(ledger.EdgeId) = .empty;
-    defer members.deinit(a);
-    for (fans) |f| {
-        for (f.peers, 0..) |seed, i| {
-            if (!seed.shared) continue;
-            const seed_lane = effectiveLane(f, seed.lane);
-            var already = false;
-            for (f.peers[0..i]) |earlier| {
-                if (earlier.shared and effectiveLane(f, earlier.lane) == seed_lane) already = true;
-            }
-            if (already) continue;
-
-            members.clearRetainingCapacity();
-            for (f.peers) |p| {
-                if (!p.shared) continue;
-                if (effectiveLane(f, p.lane) == seed_lane) try members.append(a, p.edge_id);
-            }
-            if (members.items.len < 2) continue;
-            try out.append(a, .{
-                .origin = .fan_rail,
-                .members = try a.dupe(ledger.EdgeId, members.items),
-            });
-        }
-    }
+    for (fans) |f| seeds: for (f.peers, 0..) |seed, i| {
+        if (!seed.shared) continue;
+        const lane = effectiveLane(f, seed.lane);
+        for (f.peers[0..i]) |earlier| if (earlier.shared and effectiveLane(f, earlier.lane) == lane) continue :seeds;
+        var members: std.ArrayListUnmanaged(ledger.EdgeId) = .empty;
+        for (f.peers) |p| if (p.shared and effectiveLane(f, p.lane) == lane) try members.append(a, p.edge_id);
+        if (members.items.len >= 2) try out.append(a, .{ .origin = .fan_rail, .members = members.items });
+    };
     return out.toOwnedSlice(a);
 }
 
-pub fn fanInCentroid(
-    comptime G: type,
-    geom: []const G,
-    lg: sugiyama.LayeredGraph,
-    idx: u32,
-) ?i32 {
-    switch (lg.nodes[idx]) {
-        .real => {},
-        .virtual => return null,
-    }
-    const tgt_layer = geom[idx].layer;
-    if (tgt_layer == 0) return null;
-    const want_src_layer = tgt_layer - 1;
-
+pub fn fanInCentroid(geom: []const NodeGeom, lg: sugiyama.LayeredGraph, idx: u32) ?i32 {
+    if (lg.nodes[idx] == .virtual or geom[idx].layer == 0) return null;
     var sum: i64 = 0;
     var n: u32 = 0;
     for (lg.edges) |e| {
-        if (e.to != idx) continue;
-        if (e.reversed) continue;
-        if (geom[e.from].layer != want_src_layer) continue;
-        switch (lg.nodes[e.from]) {
-            .real => {},
-            .virtual => return null,
-        }
-        const g = geom[e.from];
-        sum += g.x + @divTrunc(@as(i32, @intCast(g.w)), 2);
+        if (e.to != idx or e.reversed or geom[e.from].layer != geom[idx].layer - 1) continue;
+        if (lg.nodes[e.from] == .virtual) return null;
+        sum += geom[e.from].centerX();
         n += 1;
     }
     if (n < 2) return null;
     return @intCast(@divTrunc(sum, @as(i64, @intCast(n))));
-}
-
-test {
-    _ = @import("fan_test.zig");
-    _ = @import("fan_provenance_test.zig");
 }

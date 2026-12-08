@@ -18,7 +18,7 @@ fn expectDrawn(source: []const u8, width: u32, want: []const u8) !void {
     const list = try candidates.list(a, g, width);
     const chosen = list[try candidates.choose(a, g, list, .bridge)].sketch;
     try std.testing.expectEqual(@as(u32, 0), validate.portsOnRules(chosen));
-    try std.testing.expectEqual(@as(u32, 0), validate.counts(try validate.validate(a, chosen)).path_through_interior);
+    try std.testing.expectEqual(@as(u32, 0), validate.interiorCrossings(chosen));
     var ports: std.ArrayList(sketch.Port) = .empty;
     for (chosen.edges) |e| for ([2]sketch.Port{ e.port_from, e.port_to }) |p| {
         for (ports.items) |q| try std.testing.expect(!q.eql(p));

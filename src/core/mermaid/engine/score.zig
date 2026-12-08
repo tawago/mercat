@@ -94,11 +94,7 @@ pub fn eval(
     candidate_index: u32,
     raster: RasterCounts,
 ) !Score {
-    const counts = blk: {
-        const vr = try validate.validate(allocator, s);
-        break :blk validate.counts(vr);
-    };
-    const t1: u32 = counts.path_through_interior;
+    const t1: u32 = validate.interiorCrossings(s);
 
     const dead = try geom.deadSpace(allocator, s, raster.label_cells);
     const t2: u64 = W_DEAD_SPACE * dead +

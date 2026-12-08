@@ -4,6 +4,7 @@ const permits = @import("../ledger/permits.zig");
 const bundle_commit = @import("bundle_commit.zig");
 const pb = @import("../base/ledger.zig");
 const rc = @import("../base/rail_closure.zig");
+const sg = @import("../sem_graph.zig");
 
 fn nodeId(graph: anytype, raw: []const u8) u32 {
     for (graph.nodes) |n| if (std.mem.eql(u8, n.raw_id, raw)) return n.id;
@@ -11,9 +12,7 @@ fn nodeId(graph: anytype, raw: []const u8) u32 {
 }
 
 fn edgeIdOf(graph: anytype, from: []const u8, to: []const u8) u32 {
-    const f = nodeId(graph, from);
-    const t = nodeId(graph, to);
-    for (graph.edges) |e| if (e.from == f and e.to == t) return e.id;
+    for (graph.edges) |e| if (e.from == nodeId(graph, from) and e.to == nodeId(graph, to)) return e.id;
     unreachable;
 }
 
@@ -22,43 +21,34 @@ fn targetOf(bundles: anytype, edge: u32) ?@TypeOf(bundles.memberships[0].target)
     return null;
 }
 
+const Realized = struct { graph: sg.SemGraph, plan: pb.BundlePermits, bundles: pb.RealizedBundles };
+
+fn realized(source: []const u8, reversed_pair: ?[2][]const u8) !Realized {
+    const graph = try kit.graph(source);
+    const plan = (try permits.build(kit.arena(), graph, .joined)).plan;
+    const reversed: []const u32 = if (reversed_pair) |pair| try kit.arena().dupe(u32, &.{edgeIdOf(graph, pair[0], pair[1])}) else &.{};
+    return .{ .graph = graph, .plan = plan, .bundles = try bundle_commit.realize(kit.arena(), graph, &plan, reversed, &.{}) };
+}
+
+fn counts(source: []const u8) ![3]usize {
+    const b = (try realized(source, null)).bundles;
+    return .{ b.selected_bundles.len, b.discharged.len, b.fused.len };
+}
+
 test "a labeled or decorated declaration cannot back a leaf pair" {
-    const sources = [_][]const u8{
-        "flowchart TD\n  A --- Z\n  B --- Z\n  A -- why --- B\n",
-        "flowchart TD\n  A --- Z\n  B --- Z\n  A --> B\n",
-        "flowchart TD\n  A --- Z\n  B --- Z\n  A -.- B\n",
-    };
-    const discharged = [_]usize{ 1, 0, 0 };
-    for (sources, discharged) |source, want| {
-        const a = kit.arena();
-        const graph = try kit.graph(source);
-        const plan = (try permits.build(a, graph, .joined)).plan;
-        const bundles = try bundle_commit.realize(a, graph, &plan, &.{}, &.{});
-        try std.testing.expectEqual(want, bundles.discharged.len);
+    for ([_][]const u8{ "A -- why --- B", "A --> B", "A -.- B" }, [_]usize{ 1, 0, 0 }) |declared, want| {
+        try std.testing.expectEqual(want, (try counts(try std.fmt.allocPrint(kit.arena(), "flowchart TD\n  A --- Z\n  B --- Z\n  {s}\n", .{declared})))[1]);
     }
 }
 
 test "a reversed member does not hide a closure refusal behind a null disposition" {
-    const a = kit.arena();
-    const graph = try kit.graph("flowchart TD\n  A --- Z\n  B --- Z\n  Z --- W\n  W --- Q\n  Q --- Z\n");
-    const plan = (try permits.build(a, graph, .joined)).plan;
-    const reversed = [_]u32{edgeIdOf(graph, "Q", "Z")};
-    const bundles = try bundle_commit.realize(a, graph, &plan, &reversed, &.{});
-
-    try std.testing.expectEqual(@as(usize, 0), bundles.selected_bundles.len);
-    for ([_][]const u8{ "A", "B" }) |leaf| {
-        const t = targetOf(bundles, edgeIdOf(graph, leaf, "Z")).?;
-        try std.testing.expect(t != null);
-        try std.testing.expect(t.? == .independent);
-    }
+    const r = try realized("flowchart TD\n  A --- Z\n  B --- Z\n  Z --- W\n  W --- Q\n  Q --- Z\n", .{ "Q", "Z" });
+    try std.testing.expectEqual(@as(usize, 0), r.bundles.selected_bundles.len);
+    for ([_][]const u8{ "A", "B" }) |leaf| try std.testing.expect(targetOf(r.bundles, edgeIdOf(r.graph, leaf, "Z")).?.? == .independent);
 }
 
 test "a clique whose pair edges are other rails' members keeps a rail" {
-    const a = kit.arena();
-    const graph = try kit.graph("flowchart TD\n  Z --- A\n  Z --- B\n  Z --- C\n  A --- B\n  A --- C\n  B --- C\n");
-    const plan = (try permits.build(a, graph, .joined)).plan;
-    const bundles = try bundle_commit.realize(a, graph, &plan, &.{}, &.{});
-
+    const bundles = (try realized("flowchart TD\n  Z --- A\n  Z --- B\n  Z --- C\n  A --- B\n  A --- C\n  B --- C\n", null)).bundles;
     try std.testing.expect(bundles.selected_bundles.len > 0);
     for (bundles.discharged, 0..) |co, i| {
         for (bundles.discharged[0..i]) |prev| try std.testing.expect(prev != co);
@@ -67,90 +57,31 @@ test "a clique whose pair edges are other rails' members keeps a rail" {
 }
 
 test "a single fan with its own fully declared clique keeps the whole rail" {
-    const a = kit.arena();
-    const graph = try kit.graph("flowchart TD\n  A --- Z\n  B --- Z\n  C --- Z\n  A --- B\n  A --- C\n  B --- C\n");
-    const plan = (try permits.build(a, graph, .joined)).plan;
-    const bundles = try bundle_commit.realize(a, graph, &plan, &.{}, &.{});
-
-    try std.testing.expectEqual(@as(usize, 1), bundles.selected_bundles.len);
-    const rail = bundles.selected_bundles[0];
-    for (plan.groups) |g| if (g.id == rail.candidate_bundle) {
-        try std.testing.expectEqual(pb.BundleDirection.in, g.direction);
-        try std.testing.expectEqual(nodeId(graph, "Z"), g.pivot);
-    };
-    try std.testing.expectEqual(@as(usize, 3), rail.members.len);
-    try std.testing.expectEqual(@as(usize, 3), bundles.discharged.len);
-    for ([_][2][]const u8{ .{ "A", "B" }, .{ "A", "C" }, .{ "B", "C" } }) |pair| {
-        const id = edgeIdOf(graph, pair[0], pair[1]);
-        var found = false;
-        for (bundles.discharged) |co| {
-            if (co == id) found = true;
-        }
-        try std.testing.expect(found);
-    }
+    const r = try realized("flowchart TD\n  A --- Z\n  B --- Z\n  C --- Z\n  A --- B\n  A --- C\n  B --- C\n", null);
+    try std.testing.expectEqual(@as(usize, 1), r.bundles.selected_bundles.len);
+    const rail = r.bundles.selected_bundles[0];
+    for (r.plan.groups) |g| if (g.id == rail.candidate_bundle) try std.testing.expectEqual(.{ pb.BundleDirection.in, nodeId(r.graph, "Z") }, .{ g.direction, g.pivot });
+    try std.testing.expectEqual(.{ @as(usize, 3), @as(usize, 3) }, .{ rail.members.len, r.bundles.discharged.len });
+    for ([_][2][]const u8{ .{ "A", "B" }, .{ "A", "C" }, .{ "B", "C" } }) |pair| try std.testing.expect(rc.contains(r.bundles.discharged, edgeIdOf(r.graph, pair[0], pair[1])));
 }
 
-test "two rails asserting one declared pair both refuse" {
-    const a = kit.arena();
-    const graph = try kit.graph("flowchart TD\n  A --- Z\n  B --- Z\n  A --- W\n  B --- W\n  A --- B\n");
-    const plan = (try permits.build(a, graph, .joined)).plan;
-    const bundles = try bundle_commit.realize(a, graph, &plan, &.{}, &.{});
-
-    try std.testing.expectEqual(@as(usize, 0), bundles.selected_bundles.len);
-    try std.testing.expectEqual(@as(usize, 0), bundles.discharged.len);
-    for ([_][2][]const u8{ .{ "A", "Z" }, .{ "B", "Z" }, .{ "A", "W" }, .{ "B", "W" } }) |pair| {
-        const t = targetOf(bundles, edgeIdOf(graph, pair[0], pair[1])).?;
-        try std.testing.expect(t.? == .independent);
-    }
+test "two rails asserting one declared pair both refuse; one rail's pair survives when no second rail asserts it; a salvaged rail is refused with it" {
+    const both = try realized("flowchart TD\n  A --- Z\n  B --- Z\n  A --- W\n  B --- W\n  A --- B\n", null);
+    try std.testing.expectEqual(.{ @as(usize, 0), @as(usize, 0) }, .{ both.bundles.selected_bundles.len, both.bundles.discharged.len });
+    for ([_][2][]const u8{ .{ "A", "Z" }, .{ "B", "Z" }, .{ "A", "W" }, .{ "B", "W" } }) |pair| try std.testing.expect(targetOf(both.bundles, edgeIdOf(both.graph, pair[0], pair[1])).?.? == .independent);
+    const one = try realized("flowchart TD\n  A --- Z\n  B --- Z\n  A --- W\n  A --- B\n", null);
+    try std.testing.expectEqual(.{ @as(usize, 1), @as(usize, 1), edgeIdOf(one.graph, "A", "B") }, .{ one.bundles.selected_bundles.len, one.bundles.discharged.len, one.bundles.discharged[0] });
+    try std.testing.expectEqual([3]usize{ 0, 0, 0 }, try counts("flowchart TD\n  A --- Z\n  B --- Z\n  C --- Z\n  A --- W\n  B --- W\n  A --- B\n"));
 }
 
-test "one rail's pair survives when no second rail asserts it" {
-    const a = kit.arena();
-    const graph = try kit.graph("flowchart TD\n  A --- Z\n  B --- Z\n  A --- W\n  A --- B\n");
-    const plan = (try permits.build(a, graph, .joined)).plan;
-    const bundles = try bundle_commit.realize(a, graph, &plan, &.{}, &.{});
-
-    try std.testing.expectEqual(@as(usize, 1), bundles.selected_bundles.len);
-    try std.testing.expectEqual(@as(usize, 1), bundles.discharged.len);
-    try std.testing.expectEqual(edgeIdOf(graph, "A", "B"), bundles.discharged[0]);
-}
-test "a salvaged rail whose pair another rail also asserts is refused with it" {
-    const a = kit.arena();
-    const graph = try kit.graph("flowchart TD\n  A --- Z\n  B --- Z\n  C --- Z\n  A --- W\n  B --- W\n  A --- B\n");
-    const plan = (try permits.build(a, graph, .joined)).plan;
-    const bundles = try bundle_commit.realize(a, graph, &plan, &.{}, &.{});
-
-    try std.testing.expectEqual(@as(usize, 0), bundles.selected_bundles.len);
-    try std.testing.expectEqual(@as(usize, 0), bundles.discharged.len);
-}
-
-test "a complete bipartite of selected arrivals licenses one fused union" {
-    const a = kit.arena();
-    const graph = try kit.graph("flowchart TD\n  S1 --> M1\n  S1 --> M2\n  S1 --> M3\n" ++
-        "  S2 --> M1\n  S2 --> M2\n  S2 --> M3\n" ++
-        "  S3 --> M1\n  S3 --> M2\n  S3 --> M3\n");
-    const plan = (try permits.build(a, graph, .joined)).plan;
-    const bundles = try bundle_commit.realize(a, graph, &plan, &.{}, &.{});
-    try std.testing.expectEqual(@as(usize, 3), bundles.selected_bundles.len);
-    try std.testing.expectEqual(@as(usize, 1), bundles.fused.len);
-    try std.testing.expectEqual(@as(usize, 9), bundles.fused[0].len);
-}
-
-test "an incomplete bipartite of selected arrivals licenses no fused union" {
-    const a = kit.arena();
-    const graph = try kit.graph("flowchart TD\n  S1 --> M1\n  S1 --> M2\n  S1 --> M3\n" ++
-        "  S2 --> M1\n  S2 --> M2\n  S2 --> M3\n" ++
-        "  S3 --> M1\n  S3 --> M2\n");
-    const plan = (try permits.build(a, graph, .joined)).plan;
-    const bundles = try bundle_commit.realize(a, graph, &plan, &.{}, &.{});
-    try std.testing.expect(bundles.selected_bundles.len >= 2);
-    try std.testing.expectEqual(@as(usize, 1), bundles.fused.len);
-    try std.testing.expectEqual(@as(usize, 6), bundles.fused[0].len);
-    for (bundles.fused[0]) |id| {
-        for (graph.edges) |e| if (e.id == id) {
-            try std.testing.expect(e.to != nodeId(graph, "M3"));
-        };
-    }
+test "a complete bipartite of selected arrivals licenses one fused union; an incomplete one fuses only its complete part" {
+    const full = "flowchart TD\n  S1 --> M1\n  S1 --> M2\n  S1 --> M3\n  S2 --> M1\n  S2 --> M2\n  S2 --> M3\n  S3 --> M1\n  S3 --> M2\n";
+    const complete = (try realized(full ++ "  S3 --> M3\n", null)).bundles;
+    try std.testing.expectEqual(.{ @as(usize, 3), @as(usize, 1), @as(usize, 9) }, .{ complete.selected_bundles.len, complete.fused.len, complete.fused[0].len });
+    const short = try realized(full, null);
+    try std.testing.expect(short.bundles.selected_bundles.len >= 2);
+    try std.testing.expectEqual(.{ @as(usize, 1), @as(usize, 6) }, .{ short.bundles.fused.len, short.bundles.fused[0].len });
+    for (short.bundles.fused[0]) |id| try std.testing.expect(short.graph.edgeById(id).?.to != nodeId(short.graph, "M3"));
 }
 
 test "a head at the source end or mixed stroke kinds never bundle a fused union" {
@@ -208,7 +139,6 @@ test "an out-rail forms without its reversed members" {
     const plan = (try permits.build(a, graph, .joined)).plan;
     const reversed = [_]u32{edgeIdOf(graph, "Z", "C")};
     const bundles = try bundle_commit.realize(a, graph, &plan, &reversed, &.{});
-
     try std.testing.expectEqual(@as(usize, 1), bundles.selected_bundles.len);
     try std.testing.expectEqualSlices(u32, &.{ edgeIdOf(graph, "Z", "A"), edgeIdOf(graph, "Z", "B") }, bundles.selected_bundles[0].members);
     try std.testing.expect(sourceOf(bundles, edgeIdOf(graph, "Z", "C")).?.? == .independent);
@@ -220,7 +150,6 @@ test "an in-rail forms without its reversed members" {
     const plan = (try permits.build(a, graph, .joined)).plan;
     const reversed = [_]u32{edgeIdOf(graph, "C", "Z")};
     const bundles = try bundle_commit.realize(a, graph, &plan, &reversed, &.{});
-
     try std.testing.expectEqual(@as(usize, 1), bundles.selected_bundles.len);
     try std.testing.expectEqualSlices(u32, &.{ edgeIdOf(graph, "A", "Z"), edgeIdOf(graph, "B", "Z") }, bundles.selected_bundles[0].members);
     try std.testing.expect(targetOf(bundles, edgeIdOf(graph, "C", "Z")).?.? == .independent);

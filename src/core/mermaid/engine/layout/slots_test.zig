@@ -162,18 +162,7 @@ test "the base keeps its guards: its owner runs through it, no other line crosse
 test "a drawing whose route left a claim without a slot does not keep every slot, though every slot left is lawful" {
     const sl = slots.place(0, 0, label(0, "1"), .{ .x = 4, .y = 2 }, .south, false, false);
     const poly = [_]P{ .{ .x = 4, .y = 2 }, .{ .x = 4, .y = 12 } };
-    const edges = [_]sketch.EdgePath{.{
-        .id = 0,
-        .from = 0,
-        .to = 1,
-        .polyline = &poly,
-        .port_from = .{ .node = 0, .side = .south, .offset = 2 },
-        .port_to = .{ .node = 1, .side = .north, .offset = 2 },
-        .arrow_from = .none,
-        .arrow_to = .none,
-        .label = null,
-        .kind = .solid,
-    }};
+    const edges = [_]sketch.EdgePath{.{ .id = 0, .from = 0, .to = 1, .polyline = &poly, .port_from = .{ .node = 0, .side = .south, .offset = 2 }, .port_to = .{ .node = 1, .side = .north, .offset = 2 }, .arrow_from = .none, .arrow_to = .none, .label = null, .kind = .solid }};
     var s: sketch.Sketch = .{ .bbox = .{ .x = 0, .y = 0, .w = 20, .h = 20 }, .direction = .TD, .nodes = &.{}, .clusters = &.{}, .edges = &edges, .slots = &.{sl}, .diagnostics = &.{}, .budget = .{ .max_width = 20, .rung = 0 } };
     try testing.expect(slots.allKept(s));
     s.slots_omitted = 1;

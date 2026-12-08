@@ -31,10 +31,6 @@ const Rail = struct {
     phantom: bool,
 };
 
-fn centerX(comptime G: type, g: G) i32 {
-    return g.x + @divTrunc(@as(i32, @intCast(g.w)), 2);
-}
-
 fn nodeId(lg: sugiyama.LayeredGraph, idx: u32) sg.NodeId {
     return switch (lg.nodes[idx]) {
         .real => |id| id,
@@ -48,18 +44,9 @@ fn leafOf(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, f: Fan, p: fan_mod.FanE
     return nodeId(lg, p.peer_idx);
 }
 
-pub fn assignLanes(
-    comptime G: type,
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    geom: []const G,
-    fans: []Fan,
-    bundles: pb.RealizedBundles,
-) error{OutOfMemory}!void {
+pub fn assignLanes(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []const @import("node_geom.zig").NodeGeom, fans: []Fan, bundles: pb.RealizedBundles) error{OutOfMemory}!void {
     if (fans.len == 0 or lg.layers.len < 2) return;
     const ngaps: u32 = @intCast(lg.layers.len - 1);
-
     var invisible: std.AutoHashMapUnmanaged(sg.EdgeId, void) = .empty;
     defer invisible.deinit(a);
     var blocking: std.AutoHashMapUnmanaged(sg.EdgeId, void) = .empty;
@@ -74,17 +61,14 @@ pub fn assignLanes(
         try style_of.put(a, e.id, styleKey(e));
         if (e.fusion_closed) try closed.put(a, e.id, {});
     }
-
     var pruned_gaps: std.AutoHashMapUnmanaged(u32, void) = .empty;
     defer pruned_gaps.deinit(a);
-
     var fanout_edges: std.AutoHashMapUnmanaged(sg.EdgeId, void) = .empty;
     defer fanout_edges.deinit(a);
     for (fans) |f| {
         if (f.direction != .out or allPeersJoinArrivals(f, bundles)) continue;
         for (f.peers) |p| if (p.shared) try fanout_edges.put(a, p.edge_id, {});
     }
-
     var rails: std.ArrayListUnmanaged(Rail) = .empty;
     defer {
         for (rails.items) |t| a.free(t.edges);
@@ -92,68 +76,34 @@ pub fn assignLanes(
     }
     for (fans, 0..) |f, fi| {
         if (f.source_layer >= ngaps) continue;
-        const pivot_cx = centerX(G, geom[f.pivot_idx]);
+        const pivot_cx = geom[f.pivot_idx].centerX();
         var lo: i32 = pivot_cx;
         var hi: i32 = pivot_cx;
         var has_run = false;
         var edges: std.ArrayListUnmanaged(Edge) = .empty;
         errdefer edges.deinit(a);
-
-        if (f.direction == .out) {
-            for (f.peers) |p| {
-                if (!p.shared) continue;
-                if (invisible.contains(p.edge_id)) {
-                    if (rc.contains(bundles.discharged, p.edge_id)) try pruned_gaps.put(a, f.source_layer, {});
-                    continue;
-                }
-                const cx = centerX(G, geom[p.peer_idx]);
-                if (cx != pivot_cx) has_run = true;
-                lo = @min(lo, cx);
-                hi = @max(hi, cx);
-                try edges.append(a, .{
-                    .from = nodeId(lg, f.pivot_idx),
-                    .to = leafOf(graph, lg, f, p),
-                    .blocks_leaf_trace = blocking.contains(p.edge_id),
-                    .style = style_of.get(p.edge_id) orelse 0,
-                    .fusion_closed = closed.contains(p.edge_id),
-                });
+        const out = f.direction == .out;
+        for (f.peers) |p| {
+            if (!p.shared) continue;
+            if (invisible.contains(p.edge_id)) {
+                if (rc.contains(bundles.discharged, p.edge_id)) try pruned_gaps.put(a, f.source_layer, {});
+                continue;
             }
-        } else {
-            for (f.peers) |p| {
-                if (!p.shared) continue;
-                if (invisible.contains(p.edge_id)) {
-                    if (rc.contains(bundles.discharged, p.edge_id)) try pruned_gaps.put(a, f.source_layer, {});
-                    continue;
-                }
-                if (fanout_edges.contains(p.edge_id)) continue;
-                const cx = centerX(G, geom[p.peer_idx]);
-                if (cx != pivot_cx) has_run = true;
-                lo = @min(lo, cx);
-                hi = @max(hi, cx);
-                try edges.append(a, .{
-                    .from = leafOf(graph, lg, f, p),
-                    .to = nodeId(lg, f.pivot_idx),
-                    .blocks_leaf_trace = blocking.contains(p.edge_id),
-                    .style = style_of.get(p.edge_id) orelse 0,
-                    .fusion_closed = closed.contains(p.edge_id),
-                });
-            }
+            if (!out and fanout_edges.contains(p.edge_id)) continue;
+            const cx = geom[p.peer_idx].centerX();
+            if (cx != pivot_cx) has_run = true;
+            lo = @min(lo, cx);
+            hi = @max(hi, cx);
+            const pivot = nodeId(lg, f.pivot_idx);
+            const leaf = leafOf(graph, lg, f, p);
+            try edges.append(a, .{ .from = if (out) pivot else leaf, .to = if (out) leaf else pivot, .blocks_leaf_trace = blocking.contains(p.edge_id), .style = style_of.get(p.edge_id) orelse 0, .fusion_closed = closed.contains(p.edge_id) });
         }
         if (edges.items.len == 0) {
             edges.deinit(a);
             continue;
         }
-        try rails.append(a, .{
-            .fan_idx = @intCast(fi),
-            .gap = f.source_layer,
-            .lo = lo,
-            .hi = hi,
-            .edges = try edges.toOwnedSlice(a),
-            .has_run = has_run,
-            .phantom = f.direction == .out and allPeersJoinArrivals(f, bundles),
-        });
+        try rails.append(a, .{ .fan_idx = @intCast(fi), .gap = f.source_layer, .lo = lo, .hi = hi, .edges = try edges.toOwnedSlice(a), .has_run = has_run, .phantom = f.direction == .out and allPeersJoinArrivals(f, bundles) });
     }
-
     var gap: u32 = 0;
     while (gap < ngaps) : (gap += 1) {
         var members: std.ArrayListUnmanaged(u32) = .empty;
@@ -164,13 +114,11 @@ pub fn assignLanes(
         if (members.items.len < 2) continue;
         try processGap(a, rails.items, members.items, fans, pruned_gaps.contains(gap));
     }
-
     if (bundles.memberships.len == 0) {
         try refuseSharedOnly(a, graph, lg, fans, invisible);
         separatePrivatePeers(fans);
         return;
     }
-
     for (fans) |*fan| {
         if (fanSelected(fan.*, bundles)) continue;
         if (fan.direction == .out and allPeersJoinArrivals(fan.*, bundles)) continue;
@@ -238,9 +186,7 @@ fn anySelected(fan: Fan, bundles: pb.RealizedBundles) bool {
         if (!peer.shared) continue;
         const membership = membershipFor(bundles.memberships, peer.edge_id) orelse continue;
         const disposition = if (fan.direction == .out) membership.source else membership.target;
-        if (disposition) |value| {
-            if (value == .selected) return true;
-        }
+        if (disposition) |value| if (value == .selected) return true;
     }
     return false;
 }
@@ -273,24 +219,15 @@ fn membershipFor(memberships: []const pb.RealizedEdgeMembership, edge: pb.EdgeId
     return null;
 }
 
-fn processGap(
-    a: std.mem.Allocator,
-    rails: []const Rail,
-    members: []const u32,
-    fans: []Fan,
-    gap_pruned: bool,
-) error{OutOfMemory}!void {
+fn processGap(a: std.mem.Allocator, rails: []const Rail, members: []const u32, fans: []Fan, gap_pruned: bool) error{OutOfMemory}!void {
     const n = members.len;
     const parent = try Sets.init(a, n);
     defer a.free(parent.parent);
     for (0..n) |i| {
         for (i + 1..n) |j| {
-            if (spansTouch(rails[members[i]], rails[members[j]])) {
-                _ = parent.join(@intCast(i), @intCast(j), .first);
-            }
+            if (spansTouch(rails[members[i]], rails[members[j]])) _ = parent.join(@intCast(i), @intCast(j), .first);
         }
     }
-
     var seen: std.ArrayListUnmanaged(u32) = .empty;
     defer seen.deinit(a);
     for (0..n) |i| {
@@ -304,7 +241,6 @@ fn processGap(
         }
         if (already) continue;
         try seen.append(a, r);
-
         var group: std.ArrayListUnmanaged(u32) = .empty;
         defer group.deinit(a);
         for (0..n) |k| {
@@ -315,16 +251,8 @@ fn processGap(
     }
 }
 
-fn laneAssignGroup(
-    a: std.mem.Allocator,
-    rails: []const Rail,
-    members: []const u32,
-    group: []const u32,
-    fans: []Fan,
-    gap_pruned: bool,
-) error{OutOfMemory}!void {
+fn laneAssignGroup(a: std.mem.Allocator, rails: []const Rail, members: []const u32, group: []const u32, fans: []Fan, gap_pruned: bool) error{OutOfMemory}!void {
     if (!fusionClosed(rails, members, group) and !fusionForbidden(a, rails, members, group, gap_pruned)) return;
-
     var runs: std.ArrayListUnmanaged(u32) = .empty;
     defer runs.deinit(a);
     for (group) |gi| if (rails[members[gi]].has_run) try runs.append(a, gi);
@@ -342,7 +270,6 @@ fn laneAssignGroup(
             break :blk nclaims - 1;
         };
     }
-
     var min_x: i32 = std.math.maxInt(i32);
     for (runs.items) |gi| min_x = @min(min_x, rails[members[gi]].lo);
 
@@ -359,10 +286,7 @@ fn laneAssignGroup(
     }
     var asg = try lanes.assign(a, demands, 1);
     defer asg.deinit(a);
-
-    for (runs.items, claim_of) |gi, c| {
-        fans[rails[members[gi]].fan_idx].lane = asg.lane_of[c];
-    }
+    for (runs.items, claim_of) |gi, c| fans[rails[members[gi]].fan_idx].lane = asg.lane_of[c];
 }
 
 fn sameFusionClass(rails: []const Rail, members: []const u32, fans: []const Fan, x_gi: u32, y_gi: u32) bool {
@@ -425,13 +349,7 @@ fn fusionClosed(rails: []const Rail, members: []const u32, group: []const u32) b
     return false;
 }
 
-fn fusionForbidden(
-    a: std.mem.Allocator,
-    rails: []const Rail,
-    members: []const u32,
-    group: []const u32,
-    gap_pruned: bool,
-) bool {
+fn fusionForbidden(a: std.mem.Allocator, rails: []const Rail, members: []const u32, group: []const u32, gap_pruned: bool) bool {
     var srcs: std.ArrayListUnmanaged(sg.NodeId) = .empty;
     defer srcs.deinit(a);
     var tgts: std.ArrayListUnmanaged(sg.NodeId) = .empty;
@@ -469,8 +387,4 @@ fn addUniquePair(a: std.mem.Allocator, list: *std.ArrayListUnmanaged(Pair), e: E
 fn addUnique(a: std.mem.Allocator, list: *std.ArrayListUnmanaged(sg.NodeId), v: sg.NodeId) !void {
     for (list.items) |x| if (x == v) return;
     try list.append(a, v);
-}
-
-test {
-    _ = @import("fan_lanes_test.zig");
 }

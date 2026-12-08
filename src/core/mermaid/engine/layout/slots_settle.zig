@@ -12,14 +12,7 @@ const Ink = struct {
     nodes: []const sketch.NodePlacement,
 };
 
-pub fn settle(
-    a: std.mem.Allocator,
-    claimed: []const Slot,
-    edges: []const sketch.EdgePath,
-    rails: []const sketch.Rail,
-    nodes: []const sketch.NodePlacement,
-    flip: bool,
-) error{OutOfMemory}![]Slot {
+pub fn settle(a: std.mem.Allocator, claimed: []const Slot, edges: []const sketch.EdgePath, rails: []const sketch.Rail, nodes: []const sketch.NodePlacement, flip: bool) error{OutOfMemory}![]Slot {
     const out = try a.dupe(Slot, claimed);
     const none = try a.alloc(bool, out.len);
     @memset(none, false);
@@ -40,14 +33,7 @@ pub fn settle(
     return out[0..n];
 }
 
-pub fn standing(
-    a: std.mem.Allocator,
-    claimed: []const Slot,
-    edges: []const sketch.EdgePath,
-    rails: []const sketch.Rail,
-    nodes: []const sketch.NodePlacement,
-    clusters: []const sketch.ClusterFrame,
-) error{OutOfMemory}![]const Slot {
+pub fn standing(a: std.mem.Allocator, claimed: []const Slot, edges: []const sketch.EdgePath, rails: []const sketch.Rail, nodes: []const sketch.NodePlacement, clusters: []const sketch.ClusterFrame) error{OutOfMemory}![]const Slot {
     if (claimed.len == 0) return claimed;
     const ink: Ink = .{ .edges = edges, .rails = rails, .nodes = nodes };
     var out: std.ArrayListUnmanaged(Slot) = .empty;
@@ -231,8 +217,4 @@ fn inkLength(edge: sketch.EdgeId, edges: []const sketch.EdgePath) i32 {
         if (ep.declaredId() == edge) total += sketch.length(ep.polyline);
     }
     return total;
-}
-
-test {
-    _ = @import("slots_settle_test.zig");
 }

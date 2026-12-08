@@ -4,7 +4,6 @@ const sketch = @import("../sketch.zig");
 const sketch_clearance = @import("../sketch_clearance.zig");
 const sugiyama = @import("sugiyama.zig");
 const node_geom = @import("node_geom.zig");
-const rt = @import("routing_terminal.zig");
 const lanes = @import("lanes.zig");
 const port_offsets = @import("ports.zig");
 
@@ -17,14 +16,8 @@ const RAIL_PAD: i32 = 1;
 const RAIL_STACK_GAP: i32 = 1;
 
 pub fn findRail(rails: []const BackEdgeRail, eid: sg.EdgeId) i32 {
-    for (rails) |r| {
-        if (r.edge_id == eid) return r.rail_pos;
-    }
+    for (rails) |r| if (r.edge_id == eid) return r.rail_pos;
     return 0;
-}
-
-fn nodeGeomIndex(lg: sugiyama.LayeredGraph, nid: sg.NodeId) ?u32 {
-    return lg.real_index.get(nid);
 }
 
 const Item = struct {
@@ -37,13 +30,7 @@ const Item = struct {
     base: i32,
 };
 
-pub fn allocateBackEdgeRails(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    geom: []const node_geom.NodeGeom,
-    placements: []const sketch.NodePlacement,
-) error{OutOfMemory}![]const BackEdgeRail {
+pub fn allocateBackEdgeRails(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []const node_geom.NodeGeom, placements: []const sketch.NodePlacement) error{OutOfMemory}![]const BackEdgeRail {
     const lower = try allocateTrack(a, graph, lg, geom, placements, false);
     if (lg.upper_back_edges.len == 0) return lower;
     const upper = try allocateTrack(a, graph, lg, geom, try mirrorPlacements(a, graph.direction, placements), true);
@@ -52,41 +39,27 @@ pub fn allocateBackEdgeRails(
     return std.mem.concat(a, BackEdgeRail, &.{ lower, upper });
 }
 
-fn allocateTrack(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    geom: []const node_geom.NodeGeom,
-    placements: []const sketch.NodePlacement,
-    upper: bool,
-) error{OutOfMemory}![]const BackEdgeRail {
+fn allocateTrack(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []const node_geom.NodeGeom, placements: []const sketch.NodePlacement, upper: bool) error{OutOfMemory}![]const BackEdgeRail {
     var items: std.ArrayListUnmanaged(Item) = .empty;
     defer items.deinit(a);
 
     const horizontal = (graph.direction == .LR or graph.direction == .RL);
-
     for (graph.edges) |orig| {
-        if (orig.from == orig.to) continue;
-        if (!rt.isReversed(lg, orig.id)) continue;
-        if (isUpper(lg, orig.id) != upper) continue;
-
-        const src_geom_idx = nodeGeomIndex(lg, orig.from) orelse continue;
-        const dst_geom_idx = nodeGeomIndex(lg, orig.to) orelse continue;
+        if (orig.from == orig.to or !lg.isReversed(orig.id) or isUpper(lg, orig.id) != upper) continue;
+        const src_geom_idx = lg.real_index.get(orig.from) orelse continue;
+        const dst_geom_idx = lg.real_index.get(orig.to) orelse continue;
         const sl = geom[src_geom_idx].layer;
         const dl = geom[dst_geom_idx].layer;
-        const lo = if (sl < dl) sl else dl;
-        const hi = if (sl < dl) dl else sl;
-
+        const lo = @min(sl, dl);
+        const hi = @max(sl, dl);
         var max_extent: i32 = 0;
         for (placements) |p| {
-            const pidx = nodeGeomIndex(lg, p.id) orelse continue;
+            const pidx = lg.real_index.get(p.id) orelse continue;
             const player = geom[pidx].layer;
             if (player < lo or player > hi) continue;
-            const ext: i32 = if (horizontal) p.rect.bottom() else p.rect.right();
-            if (ext > max_extent) max_extent = ext;
+            max_extent = @max(max_extent, if (horizontal) p.rect.bottom() else p.rect.right());
         }
         const fallback_base = max_extent + RAIL_PAD;
-
         const base = lanes.clearRunBase(
             horizontal,
             placements,
@@ -94,18 +67,8 @@ fn allocateTrack(
             orig.to,
             RAIL_PAD,
         ) orelse fallback_base;
-
-        try items.append(a, .{
-            .eid = orig.id,
-            .from = orig.from,
-            .to = orig.to,
-            .lo = lo,
-            .hi = hi,
-            .span = hi - lo,
-            .base = base,
-        });
+        try items.append(a, .{ .eid = orig.id, .from = orig.from, .to = orig.to, .lo = lo, .hi = hi, .span = hi - lo, .base = base });
     }
-
     var members: std.ArrayListUnmanaged(BackEdgeRail) = .empty;
     defer members.deinit(a);
     var k: usize = 0;
@@ -135,16 +98,13 @@ fn allocateTrack(
         }
     };
     std.mem.sort(Item, items.items, SortCtx{}, SortCtx.lt);
-
     var demands = try a.alloc(lanes.LaneClaim, items.items.len);
     defer a.free(demands);
     for (items.items, 0..) |it, i| {
         demands[i] = .{ .lo = it.lo, .hi = it.hi, .base = it.base };
     }
-
     var asg = try lanes.assign(a, demands, RAIL_STACK_GAP);
     defer asg.deinit(a);
-
     var rails = try a.alloc(BackEdgeRail, items.items.len + members.items.len);
     for (items.items, 0..) |it, i| {
         rails[i] = .{ .edge_id = it.eid, .rail_pos = asg.posOf(i) };
@@ -152,7 +112,6 @@ fn allocateTrack(
     for (members.items, items.items.len..) |m, i| {
         rails[i] = .{ .edge_id = m.edge_id, .rail_pos = findRail(rails[0..items.items.len], @intCast(m.rail_pos)) };
     }
-
     return rails;
 }
 
@@ -175,7 +134,7 @@ pub fn groupLeader(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, eid: sg.EdgeId
 }
 
 fn groupable(lg: sugiyama.LayeredGraph, e: sg.Edge) bool {
-    return e.from != e.to and e.kind != .invisible and rt.isReversed(lg, e.id) and e.arrow_from == .none and e.arrow_to != .none;
+    return e.from != e.to and e.kind != .invisible and lg.isReversed(e.id) and e.arrow_from == .none and e.arrow_to != .none;
 }
 
 fn nearer(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, x: sg.Edge, y: sg.Edge) bool {
@@ -208,18 +167,12 @@ pub fn splitTracks(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.Layere
     var items: std.ArrayListUnmanaged(TrackItem) = .empty;
     defer items.deinit(a);
     for (graph.edges) |e| {
-        if (e.from == e.to or !rt.isReversed(lg, e.id)) continue;
+        if (e.from == e.to or !lg.isReversed(e.id)) continue;
         const v = lg.real_index.get(e.from) orelse continue;
         const w = lg.real_index.get(e.to) orelse continue;
         const from = graph.nodeById(e.from) orelse continue;
         const to = graph.nodeById(e.to) orelse continue;
-        try items.append(a, .{
-            .edge = e.id,
-            .layer = layer_of[v],
-            .span = if (layer_of[v] > layer_of[w]) layer_of[v] - layer_of[w] else layer_of[w] - layer_of[v],
-            .from = from.raw_id,
-            .to = to.raw_id,
-        });
+        try items.append(a, .{ .edge = e.id, .layer = layer_of[v], .span = if (layer_of[v] > layer_of[w]) layer_of[v] - layer_of[w] else layer_of[w] - layer_of[v], .from = from.raw_id, .to = to.raw_id });
     }
     std.mem.sort(TrackItem, items.items, {}, TrackItem.lessThan);
     var upper: std.ArrayListUnmanaged(sg.EdgeId) = .empty;
@@ -246,17 +199,10 @@ const TrackItem = struct {
     fn lessThan(_: void, x: TrackItem, y: TrackItem) bool {
         if (x.layer != y.layer) return x.layer < y.layer;
         if (x.span != y.span) return x.span < y.span;
-        switch (std.mem.order(u8, x.from, y.from)) {
-            .lt => return true,
-            .gt => return false,
-            .eq => {},
-        }
-        switch (std.mem.order(u8, x.to, y.to)) {
-            .lt => return true,
-            .gt => return false,
-            .eq => {},
-        }
-        return x.edge < y.edge;
+        const by_from = std.mem.order(u8, x.from, y.from);
+        if (by_from != .eq) return by_from == .lt;
+        const by_to = std.mem.order(u8, x.to, y.to);
+        return if (by_to != .eq) by_to == .lt else x.edge < y.edge;
     }
 };
 
@@ -265,10 +211,6 @@ pub fn backEdgePortFrom(dir: sg.Direction, p: sketch.NodePlacement, upper: bool)
         .TD, .BT => .{ .node = p.id, .side = if (upper) .west else .east, .offset = port_offsets.ruledOffsetAt(p.rect.h, p.rules, 1, 0) },
         .LR, .RL => .{ .node = p.id, .side = if (upper) .north else .south, .offset = @divTrunc(p.rect.w, 2) },
     };
-}
-
-pub fn backEdgePortTo(dir: sg.Direction, p: sketch.NodePlacement, upper: bool) sketch.Port {
-    return backEdgePortFrom(dir, p, upper);
 }
 
 pub const EndPorts = struct {
@@ -293,62 +235,41 @@ const FaceEnd = struct {
         if (x.toward_low != y.toward_low) return x.toward_low;
         if (x.other != y.other) return x.other > y.other;
         if (x.depth != y.depth) return if (x.toward_low) x.depth < y.depth else x.depth > y.depth;
-        switch (std.mem.order(u8, x.other_name, y.other_name)) {
-            .lt => return true,
-            .gt => return false,
-            .eq => {},
-        }
-        if (x.is_from != y.is_from) return x.is_from;
-        if (x.edge != y.edge) return x.edge < y.edge;
-        return false;
+        const by_name = std.mem.order(u8, x.other_name, y.other_name);
+        if (by_name != .eq) return by_name == .lt;
+        return if (x.is_from != y.is_from) x.is_from else x.edge < y.edge;
     }
 };
 
+fn byRows(dir: sg.Direction) bool {
+    return dir == .TD or dir == .BT;
+}
+
 fn faceCenter(dir: sg.Direction, r: sketch.Rect) i32 {
-    return switch (dir) {
-        .TD, .BT => r.y + @divTrunc(@as(i32, @intCast(r.h)), 2),
-        .LR, .RL => r.x + @divTrunc(@as(i32, @intCast(r.w)), 2),
-    };
+    return if (byRows(dir)) r.center().y else r.center().x;
 }
 
 fn faceLength(dir: sg.Direction, r: sketch.Rect) i32 {
-    return @intCast(switch (dir) {
-        .TD, .BT => r.h,
-        .LR, .RL => r.w,
-    });
+    return @intCast(if (byRows(dir)) r.h else r.w);
 }
 
 fn faceRules(dir: sg.Direction, p: sketch.NodePlacement) []const u32 {
-    return switch (dir) {
-        .TD, .BT => p.rules,
-        .LR, .RL => &.{},
-    };
+    return if (byRows(dir)) p.rules else &.{};
 }
 
 fn railDepth(dir: sg.Direction, p: sketch.NodePlacement, rail_pos: i32, upper: bool) i32 {
     const r = if (upper) mirror(dir).rect(p.rect) else p.rect;
-    const face = switch (dir) {
-        .TD, .BT => r.x + @as(i32, @intCast(r.w)),
-        .LR, .RL => r.y + @as(i32, @intCast(r.h)),
-    };
-    return rail_pos - face;
+    return rail_pos - (if (byRows(dir)) r.right() else r.bottom());
 }
 
-pub fn spreadPorts(
-    a: std.mem.Allocator,
-    dir: sg.Direction,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    placements: []const sketch.NodePlacement,
-    rails: []const BackEdgeRail,
-) error{OutOfMemory}![]const EndPorts {
+pub fn spreadPorts(a: std.mem.Allocator, dir: sg.Direction, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, placements: []const sketch.NodePlacement, rails: []const BackEdgeRail) error{OutOfMemory}![]const EndPorts {
     var ends: std.ArrayListUnmanaged(FaceEnd) = .empty;
     defer ends.deinit(a);
     var out: std.ArrayListUnmanaged(EndPorts) = .empty;
     for (graph.edges) |e| {
-        if (e.from == e.to or !rt.isReversed(lg, e.id)) continue;
-        const sp = findPlacementIn(placements, e.from) orelse continue;
-        const dp = findPlacementIn(placements, e.to) orelse continue;
+        if (e.from == e.to or !lg.isReversed(e.id)) continue;
+        const sp = sketch.placementById(placements, e.from) orelse continue;
+        const dp = sketch.placementById(placements, e.to) orelse continue;
         const upper = isUpper(lg, e.id);
         const rail = findRail(rails, e.id);
         const sc = faceCenter(dir, sp.rect);
@@ -356,14 +277,14 @@ pub fn spreadPorts(
         const leader = groupLeader(graph, lg, e.id);
         if (leader == null or leader.? == e.id) try ends.append(a, .{ .edge = e.id, .node = e.from, .upper = upper, .is_from = true, .other = dc, .toward_low = dc < sc, .depth = railDepth(dir, sp, rail, upper), .other_name = if (graph.nodeById(e.to)) |n| n.raw_id else "" });
         try ends.append(a, .{ .edge = e.id, .node = e.to, .upper = upper, .is_from = false, .other = sc, .toward_low = sc < dc, .depth = railDepth(dir, dp, rail, upper), .other_name = if (graph.nodeById(e.from)) |n| n.raw_id else "" });
-        try out.append(a, .{ .edge = e.id, .from = backEdgePortFrom(dir, sp, upper), .to = backEdgePortTo(dir, dp, upper) });
+        try out.append(a, .{ .edge = e.id, .from = backEdgePortFrom(dir, sp, upper), .to = backEdgePortFrom(dir, dp, upper) });
     }
     std.mem.sort(FaceEnd, ends.items, {}, FaceEnd.lessThan);
     var i: usize = 0;
     while (i < ends.items.len) {
         var j = i + 1;
         while (j < ends.items.len and ends.items[j].node == ends.items[i].node and ends.items[j].upper == ends.items[i].upper) j += 1;
-        const p = findPlacementIn(placements, ends.items[i].node).?;
+        const p = sketch.placementById(placements, ends.items[i].node).?;
         const rules = faceRules(dir, p);
         const len = faceLength(dir, p.rect) - @as(i32, @intCast(rules.len));
         const k: i32 = @intCast(j - i);
@@ -391,7 +312,7 @@ pub fn applyEndDemand(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.Lay
     @memset(lower, 0);
     @memset(upper, 0);
     for (graph.edges) |e| {
-        if (e.from == e.to or !rt.isReversed(lg, e.id)) continue;
+        if (e.from == e.to or !lg.isReversed(e.id)) continue;
         const counts = if (isUpper(lg, e.id)) upper else lower;
         const leader = groupLeader(graph, lg, e.id);
         if (leader == null or leader.? == e.id) if (lg.real_index.get(e.from)) |v| {
@@ -417,7 +338,7 @@ pub fn selfLoopFlips(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, node: sg.Nod
     var lower: u32 = 0;
     var upper: u32 = 0;
     for (graph.edges) |e| {
-        if (e.from == e.to or !rt.isReversed(lg, e.id)) continue;
+        if (e.from == e.to or !lg.isReversed(e.id)) continue;
         if (e.from != node and e.to != node) continue;
         if (isUpper(lg, e.id)) upper += 1 else lower += 1;
     }
@@ -426,11 +347,6 @@ pub fn selfLoopFlips(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, node: sg.Nod
 
 pub fn endPortsOf(ports: []const EndPorts, eid: sg.EdgeId) ?EndPorts {
     for (ports) |p| if (p.edge == eid) return p;
-    return null;
-}
-
-fn findPlacementIn(placements: []const sketch.NodePlacement, id: sg.NodeId) ?sketch.NodePlacement {
-    for (placements) |p| if (p.id == id) return p;
     return null;
 }
 
@@ -462,38 +378,17 @@ fn lowerSide(port: sketch.Port) sketch.Port {
 
 pub const Unshared = enum { shared, plain, decorated_from };
 
-pub fn backEdgePolylineAt(
-    a: std.mem.Allocator,
-    dir: sg.Direction,
-    src_p: sketch.NodePlacement,
-    dst_p: sketch.NodePlacement,
-    port_from: sketch.Port,
-    port_to: sketch.Port,
-    rail_pos: i32,
-    placements: []const sketch.NodePlacement,
-    upper: bool,
-    unshared: Unshared,
-) error{OutOfMemory}![]sketch.Point {
+pub fn backEdgePolylineAt(a: std.mem.Allocator, dir: sg.Direction, src_p: sketch.NodePlacement, dst_p: sketch.NodePlacement, port_from: sketch.Port, port_to: sketch.Port, rail_pos: i32, placements: []const sketch.NodePlacement, upper: bool, unshared: Unshared) error{OutOfMemory}![]sketch.Point {
     if (!upper) return lowerPolyline(a, dir, src_p, dst_p, port_from, port_to, rail_pos, placements, unshared);
     const poly = try lowerPolyline(a, dir, mirrorPlacement(dir, src_p), mirrorPlacement(dir, dst_p), lowerSide(port_from), lowerSide(port_to), rail_pos, try mirrorPlacements(a, dir, placements), unshared);
     for (poly) |*pt| pt.* = mirror(dir).point(pt.*);
     return poly;
 }
 
-fn lowerPolyline(
-    a: std.mem.Allocator,
-    dir: sg.Direction,
-    src_p: sketch.NodePlacement,
-    dst_p: sketch.NodePlacement,
-    port_from: sketch.Port,
-    port_to: sketch.Port,
-    rail_pos: i32,
-    placements: []const sketch.NodePlacement,
-    unshared: Unshared,
-) error{OutOfMemory}![]sketch.Point {
+fn lowerPolyline(a: std.mem.Allocator, dir: sg.Direction, src_p: sketch.NodePlacement, dst_p: sketch.NodePlacement, port_from: sketch.Port, port_to: sketch.Port, rail_pos: i32, placements: []const sketch.NodePlacement, unshared: Unshared) error{OutOfMemory}![]sketch.Point {
     const sr = src_p.rect;
     const dr = dst_p.rect;
-    const rows = (dir == .TD or dir == .BT);
+    const rows = dir == .TD or dir == .BT;
 
     const src_line: i32 = if (rows) sr.y + @as(i32, @intCast(port_from.offset)) else sr.x + @as(i32, @intCast(port_from.offset));
     const dst_line: i32 = if (rows) dr.y + @as(i32, @intCast(port_to.offset)) else dr.x + @as(i32, @intCast(port_to.offset));
@@ -503,10 +398,8 @@ fn lowerPolyline(
     const end_along: i32 = if (rows) dr.right() else dr.bottom() - 1;
 
     const pt = sketch.Point.on;
-
     var poly: std.ArrayListUnmanaged(sketch.Point) = .empty;
     try poly.append(a, pt(rows, src_on, src_line));
-
     var rail_start_line = src_line;
     if (sketch_clearance.lineTouchesAny(rows, src_line, src_out, rail_pos, placements, src_p.id, dst_p.id)) {
         const esc = sketch_clearance.clearLine(rows, src_line, src_out, rail_pos, placements, src_p.id, dst_p.id, .{ .toward = dst_line });
@@ -519,7 +412,6 @@ fn lowerPolyline(
         }
     }
     try poly.append(a, pt(rows, rail_pos, rail_start_line));
-
     if (sketch_clearance.lineTouchesAny(rows, dst_line, dst_out, rail_pos, placements, src_p.id, dst_p.id)) {
         const ent = sketch_clearance.clearLine(rows, dst_line, dst_out, rail_pos, placements, src_p.id, dst_p.id, .{ .toward = src_line });
         if (ent != dst_line) {
@@ -534,10 +426,5 @@ fn lowerPolyline(
     }
     try poly.append(a, pt(rows, rail_pos, dst_line));
     try poly.append(a, pt(rows, end_along, dst_line));
-
     return try poly.toOwnedSlice(a);
-}
-
-test {
-    _ = @import("back_edges_test.zig");
 }

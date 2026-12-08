@@ -35,25 +35,19 @@ pub const CoordsError = error{
 
 const NodeGeom = node_geom.NodeGeom;
 
-pub fn layout(
-    allocator: std.mem.Allocator,
-    graph: sg.SemGraph,
-    opts: LayoutOptions,
-) CoordsError!sketch.Sketch {
+pub fn layout(allocator: std.mem.Allocator, graph: sg.SemGraph, opts: LayoutOptions) CoordsError!sketch.Sketch {
     if (graph.nodes.len == 0) return error.EmptyGraph;
 
     const source_direction = graph.direction;
     var layout_graph = graph;
     const use_bt_mirror = source_direction == .BT;
     if (use_bt_mirror) layout_graph.direction = .TD;
-
     var lg = sugiyama.assignLayers(allocator, layout_graph) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.EmptyGraph => return error.EmptyGraph,
         error.InconsistentEdge => return error.EmptyGraph,
     };
     defer lg.deinit(allocator);
-
     if (opts.back_edge_tracks != .lower) lg.upper_back_edges = try back_edges.splitTracks(lg.arena.?.allocator(), layout_graph, lg, opts.back_edge_tracks == .zigzag);
     try crossing.reduceCrossings(allocator, &lg);
 
@@ -64,7 +58,6 @@ pub fn layout(
         allocator.destroy(arena);
     }
     const a = arena.allocator();
-
     var result = try buildSketch(a, layout_graph, lg, opts, use_bt_mirror);
     if (layout_graph.degradation.unshare_strays and layout_graph.direction == .TD) {
         var keyed = layout_graph;
@@ -106,13 +99,7 @@ pub fn flowRanks(allocator: std.mem.Allocator, graph: sg.SemGraph) CoordsError![
     return ranks;
 }
 
-fn buildSketch(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    opts: LayoutOptions,
-    flip_rules: bool,
-) error{OutOfMemory}!sketch.Sketch {
+fn buildSketch(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, opts: LayoutOptions, flip_rules: bool) error{OutOfMemory}!sketch.Sketch {
     const total = lg.nodes.len;
     const geom = try a.alloc(NodeGeom, total);
     const node_lines = try a.alloc([]const []const u8, total);
@@ -127,18 +114,12 @@ fn buildSketch(
     const v_sp_per_gap = try gaps(a, graph.direction, lg, opts.v_spacing);
 
     const compact_x = (graph.direction == .TD) and !opts.is_direction_rotated;
-
     try x_assign.spread(a, graph, geom, lg, layerSpacing(graph.direction, opts), compact_x);
-
-    if (fans.len > 0) fan_mod.gateFanInSharedLabels(NodeGeom, fans, geom);
-    if (fans.len > 0) try fan_lanes.assignLanes(NodeGeom, a, graph, lg, geom, fans, decision.bundles);
-
+    if (fans.len > 0) fan_mod.gateFanInSharedLabels(fans, geom);
+    if (fans.len > 0) try fan_lanes.assignLanes(a, graph, lg, geom, fans, decision.bundles);
     if (fans.len > 0) fan_mod.refreshLabelWidths(graph, fans);
-
     assignY(geom, lg.layers, layer_h, v_sp_per_gap);
-
     try pressure.run(a, graph, lg, geom, fans, v_sp_per_gap, opts, compact_x);
-
     if (fans.len > 0) fan_mod.assignRoles(fans, try x_assign.centersX(a, geom));
     foldLayerOffsets(lg, geom, layer_h);
 
@@ -147,17 +128,13 @@ fn buildSketch(
     for (opts.fixed_sizes, supers) |fixed, *sup| sup.* = .{ .node = fixed.node, .drawn = !fixed.synthetic };
     const rows = try gap_rows.buildPiece(a, graph, lg, geom, fans, decision.bundles, predicted_ports, v_sp_per_gap, supers, opts.departures, .{ .mid = opts.label_room, .denied = opts.room_denied });
     restack(lg, geom, layer_h, v_sp_per_gap, rows);
-
     mirror.applyDirection(geom, graph.direction);
 
     const placements = try sizing.buildPlacements(a, graph, lg, geom, node_lines, flip_rules);
     const allocated_ports = try port_plan.allocate(a, graph, placements, decision.attachments, decision.bundles);
     const route_ports = if (decision.port_active) allocated_ports else try port_plan.midpoint(a, graph, placements);
     const claimed = try a.dupe(sketch.Slot, try slots_mod.claim(a, graph, placements, route_ports, flip_rules));
-    const edges_result = if (decision.port_active)
-        try routing.buildEdgesWithPlan(a, graph, lg, geom, placements, fans, decision.bundles, allocated_ports, rows, claimed, opts.max_width)
-    else
-        try routing.buildEdges(a, graph, lg, geom, placements, fans, rows, route_ports, claimed, opts.max_width);
+    const edges_result = try routing.buildEdges(.{ .a = a, .graph = graph, .lg = lg, .geom = geom, .placements = placements, .fans = fans, .bundles = if (decision.port_active) decision.bundles else .{}, .ports = route_ports, .rows = rows, .slots = claimed, .cut_width = opts.max_width });
     const edges_out = edges_result.edges;
 
     const rails_drawn = try a.alloc(sketch.Rail, edges_result.rails.len);
@@ -168,12 +145,8 @@ fn buildSketch(
         (graph.direction == .TD) and !opts.is_direction_rotated;
     const bbox = bounds.computeBbox(placements, edges_out, graph.end_labels, edges_result.polylines, edges_result.rails, slots, rail_lever, opts.max_width);
     var diagnostics: std.ArrayListUnmanaged(sketch.Diagnostic) = .empty;
-    if (bbox.w > opts.max_width) {
-        try diagnostics.append(a, .width_overflow);
-    }
-    if (opts.max_label_width != null) {
-        try diagnostics.appendSlice(a, try sizing.forcedWraps(a, graph, lg, node_lines));
-    }
+    if (bbox.w > opts.max_width) try diagnostics.append(a, .width_overflow);
+    if (opts.max_label_width != null) try diagnostics.appendSlice(a, try sizing.forcedWraps(a, graph, lg, node_lines));
 
     const rails_out = try a.alloc(sketch.Rail, edges_result.rails.len);
     for (edges_result.rails, rails_out) |b, *out| out.* = b.rail;
@@ -189,11 +162,7 @@ fn buildSketch(
         .clusters = &.{},
         .edges = edges_out,
         .rails = rails_out,
-        .sharing = .{
-            .realized = decision.bundles,
-            .bundles = sketch_ports.appendPortShares(a, base_sets, edges_out) catch base_sets,
-            .claims = edges_result.claims,
-        },
+        .sharing = .{ .realized = decision.bundles, .bundles = sketch_ports.appendPortShares(a, base_sets, edges_out) catch base_sets, .claims = edges_result.claims },
         .edge_colours = graph.edge_colours,
         .end_labels = graph.end_labels,
         .end_side = graph.end_side,
@@ -317,6 +286,17 @@ pub fn restack(lg: sugiyama.LayeredGraph, geom: []NodeGeom, layer_h: []u32, v_sp
 }
 
 test {
-    _ = @import("layout/layout_test.zig");
-    _ = @import("layout/layer_axis_test.zig");
+    _ = @import("layout/bundle_commit_test.zig");
+    _ = @import("layout/fan_lanes_test.zig");
+    _ = @import("layout/fan_provenance_test.zig");
+    _ = @import("layout/fan_test.zig");
+    _ = @import("layout/gap_rows_test.zig");
+    _ = @import("layout/place_test.zig");
+    _ = @import("layout/port_plan_test.zig");
+    _ = @import("layout/ports_test.zig");
+    _ = @import("layout/route_clearance_test.zig");
+    _ = @import("layout/sketch_props_test.zig");
+    _ = @import("layout/slots_border_test.zig");
+    _ = @import("layout/slots_settle_test.zig");
+    _ = @import("layout/slots_test.zig");
 }

@@ -23,25 +23,15 @@ pub fn shapeMinDims(shape: sg.NodeShape) Dims {
     };
 }
 
-pub fn labelLines(
-    a: std.mem.Allocator,
-    label: []const u8,
-    max_label_width: ?u32,
-) error{OutOfMemory}![]const []const u8 {
-    if (max_label_width) |cap| {
-        return prim.wrapToWidth(a, label, cap);
-    }
+pub fn labelLines(a: std.mem.Allocator, label: []const u8, max_label_width: ?u32) error{OutOfMemory}![]const []const u8 {
+    if (max_label_width) |cap| return prim.wrapToWidth(a, label, cap);
     var lines: std.ArrayListUnmanaged([]const u8) = .empty;
     var it = std.mem.splitScalar(u8, label, prim.LINE_BREAK);
     while (it.next()) |seg| try lines.append(a, seg);
     return try lines.toOwnedSlice(a);
 }
 
-pub fn nodeLines(
-    a: std.mem.Allocator,
-    node: sg.Node,
-    max_label_width: ?u32,
-) error{OutOfMemory}![]const []const u8 {
+pub fn nodeLines(a: std.mem.Allocator, node: sg.Node, max_label_width: ?u32) error{OutOfMemory}![]const []const u8 {
     const starts = node.compartment_starts;
     if (starts.len == 0 and node.head_breaks == .anywhere) return labelLines(a, node.label, max_label_width);
     const head_end = if (starts.len == 0) std.math.maxInt(u32) else starts[0];
@@ -79,94 +69,54 @@ pub fn ruleOffsets(a: std.mem.Allocator, node: sg.Node, lines: []const []const u
 pub fn dimsFromLines(lines: []const []const u8, shape: sg.NodeShape, node_padding: u32) Dims {
     const min = shapeMinDims(shape);
     var widest: u32 = 0;
-    for (lines) |line| {
-        const w = prim.displayWidth(line);
-        if (w > widest) widest = w;
-    }
-    const padded_w = widest + node_padding * 2 + 2;
-    const w = if (padded_w > min.w) padded_w else min.w;
-    const line_count: u32 = @intCast(if (lines.len == 0) 1 else lines.len);
-    const h_text: u32 = line_count + 2;
-    const h = if (h_text > min.h) h_text else min.h;
-    return .{ .w = w, .h = h };
+    for (lines) |line| widest = @max(widest, prim.displayWidth(line));
+    return .{ .w = @max(widest + node_padding * 2 + 2, min.w), .h = @max(@as(u32, @intCast(@max(lines.len, 1))) + 2, min.h) };
 }
 
 pub fn fixedSize(overrides: []const FixedSize, id: sg.NodeId) ?Dims {
-    for (overrides) |f| {
-        if (f.node == id) return .{ .w = f.w, .h = f.h };
-    }
+    for (overrides) |f| if (f.node == id) return .{ .w = f.w, .h = f.h };
     return null;
 }
 
 pub fn realNode(graph: sg.SemGraph, id: sg.NodeId) sg.Node {
-    for (graph.nodes) |n| {
-        if (n.id == id) return n;
-    }
+    for (graph.nodes) |n| if (n.id == id) return n;
     return graph.nodes[0];
 }
 
-pub fn sizeNodes(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    geom: []NodeGeom,
-    node_padding: u32,
-    fixed_sizes: []const FixedSize,
-    max_label_width: ?u32,
-    node_lines: [][]const []const u8,
-) error{OutOfMemory}!void {
+pub fn sizeNodes(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []NodeGeom, node_padding: u32, fixed_sizes: []const FixedSize, max_label_width: ?u32, node_lines: [][]const []const u8) error{OutOfMemory}!void {
     const swap = (graph.direction == .LR or graph.direction == .RL);
-    for (lg.nodes, 0..) |n, i| {
-        switch (n) {
-            .real => |nid| {
-                const node = realNode(graph, nid);
-                const lines = try nodeLines(a, node, max_label_width);
-                node_lines[i] = lines;
-                const dims = fixedSize(fixed_sizes, nid) orelse ruled(dimsFromLines(lines, node.shape, node_padding), node);
-                const w = if (swap) dims.h else dims.w;
-                const h = if (swap) dims.w else dims.h;
-                geom[i] = .{ .x = 0, .y = 0, .w = w, .h = h, .layer = 0 };
-            },
-            .virtual => {
-                node_lines[i] = &.{};
-                geom[i] = .{ .x = 0, .y = 0, .w = 1, .h = 1, .layer = 0 };
-            },
-        }
-    }
+    for (lg.nodes, geom, node_lines) |n, *g, *lines| switch (n) {
+        .real => |nid| {
+            const node = realNode(graph, nid);
+            lines.* = try nodeLines(a, node, max_label_width);
+            const own = dimsFromLines(lines.*, node.shape, node_padding);
+            const dims = fixedSize(fixed_sizes, nid) orelse Dims{ .w = own.w, .h = own.h + @as(u32, @intCast(node.compartment_starts.len)) };
+            g.* = .{ .x = 0, .y = 0, .w = if (swap) dims.h else dims.w, .h = if (swap) dims.w else dims.h, .layer = 0 };
+        },
+        .virtual => {
+            lines.* = &.{};
+            g.* = .{ .x = 0, .y = 0, .w = 1, .h = 1, .layer = 0 };
+        },
+    };
     for (lg.layers, 0..) |row, layer| {
         for (row) |idx| geom[idx].layer = @intCast(layer);
     }
 }
 
-fn ruled(dims: Dims, node: sg.Node) Dims {
-    return .{ .w = dims.w, .h = dims.h + @as(u32, @intCast(node.compartment_starts.len)) };
-}
-
-pub fn forcedWraps(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    node_lines: []const []const []const u8,
-) error{OutOfMemory}![]const sketch.Diagnostic {
+pub fn forcedWraps(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, node_lines: []const []const []const u8) error{OutOfMemory}![]const sketch.Diagnostic {
     var out: std.ArrayListUnmanaged(sketch.Diagnostic) = .empty;
     for (lg.nodes, node_lines) |ln, lines| {
         const nid = switch (ln) {
             .real => |id| id,
             .virtual => continue,
         };
-        if (lines.len > hardSegmentCount(realNode(graph, nid).label)) {
-            try out.append(a, .{ .forced_label_wrap = .{ .node = nid } });
-        }
+        if (lines.len > hardSegmentCount(realNode(graph, nid).label)) try out.append(a, .{ .forced_label_wrap = .{ .node = nid } });
     }
     return try out.toOwnedSlice(a);
 }
 
 fn hardSegmentCount(label: []const u8) usize {
-    var n: usize = 1;
-    for (label) |c| {
-        if (c == prim.LINE_BREAK) n += 1;
-    }
-    return n;
+    return 1 + std.mem.count(u8, label, &.{prim.LINE_BREAK});
 }
 
 pub fn applyPortDemand(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []NodeGeom, derived: []const ports.DerivedAttachment, crossing_ends: []const CrossingEnd) void {
@@ -189,61 +139,26 @@ pub fn applyPortDemand(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []No
             const rules: u32 = if (@max(demand.east, demand.west) > 0) @intCast(realNode(graph, id).compartment_starts.len) else 0;
             const across = min.w_min + @max(extra.north, extra.south);
             const along = min.h_min + rules + @max(extra.east, extra.west);
-            const want_w = if (swap) along else across;
-            const want_h = if (swap) across else along;
-            geom[i].w = @max(geom[i].w, want_w);
-            geom[i].h = @max(geom[i].h, want_h);
+            geom[i].w = @max(geom[i].w, if (swap) along else across);
+            geom[i].h = @max(geom[i].h, if (swap) across else along);
         },
     };
 }
 
-pub fn buildPlacements(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    geom: []const NodeGeom,
-    node_lines: []const []const []const u8,
-    flip_rules: bool,
-) error{OutOfMemory}![]sketch.NodePlacement {
+pub fn buildPlacements(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []const NodeGeom, node_lines: []const []const []const u8, flip_rules: bool) error{OutOfMemory}![]sketch.NodePlacement {
     var out: std.ArrayListUnmanaged(sketch.NodePlacement) = .empty;
-    for (lg.nodes, 0..) |ln, i| {
-        switch (ln) {
-            .real => |nid| {
-                const node = realNode(graph, nid);
-                const g = geom[i];
-                try out.append(a, .{
-                    .id = nid,
-                    .rect = .{ .x = g.x, .y = g.y, .w = g.w, .h = g.h },
-                    .shape = mapShape(node.shape),
-                    .lines = node_lines[i],
-                    .cluster_id = null,
-                    .outline = node.outline,
-                    .head_lines = headLines(node, node_lines[i]),
-                    .rules = try ruleOffsets(a, node, node_lines[i], g.h, flip_rules),
-                });
-            },
-            .virtual => {},
-        }
-    }
-    return try out.toOwnedSlice(a);
-}
-
-fn mapShape(s: sg.NodeShape) sketch.Shape {
-    return switch (s) {
-        .rect => .rect,
-        .round => .round,
-        .stadium => .stadium,
-        .subroutine => .subroutine,
-        .cylinder => .cylinder,
-        .circle, .double_circle => .circle,
-        .asymmetric_right => .asymmetric_right,
-        .rhombus => .rhombus,
-        .hexagon => .hexagon,
-        .parallelogram, .parallelogram_alt => .parallelogram,
-        .trapezoid, .trapezoid_alt => .trapezoid,
+    for (lg.nodes, geom, node_lines) |ln, g, lines| switch (ln) {
+        .real => |nid| {
+            const node = realNode(graph, nid);
+            const shape: sketch.Shape = switch (node.shape) {
+                .double_circle => .circle,
+                .parallelogram_alt => .parallelogram,
+                .trapezoid_alt => .trapezoid,
+                inline else => |t| @field(sketch.Shape, @tagName(t)),
+            };
+            try out.append(a, .{ .id = nid, .rect = .{ .x = g.x, .y = g.y, .w = g.w, .h = g.h }, .shape = shape, .lines = lines, .cluster_id = null, .outline = node.outline, .head_lines = headLines(node, lines), .rules = try ruleOffsets(a, node, lines, g.h, flip_rules) });
+        },
+        .virtual => {},
     };
-}
-
-test {
-    _ = @import("sizing_test.zig");
+    return try out.toOwnedSlice(a);
 }

@@ -14,13 +14,7 @@ const Claim = struct {
     claiming: bool,
 };
 
-pub fn refuseUndeclared(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    fans: []Fan,
-    invisible: std.AutoHashMapUnmanaged(sg.EdgeId, void),
-) error{OutOfMemory}!void {
+pub fn refuseUndeclared(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, fans: []Fan, invisible: std.AutoHashMapUnmanaged(sg.EdgeId, void)) error{OutOfMemory}!void {
     const claims = try a.alloc(Claim, fans.len);
     defer a.free(claims);
     for (fans, claims) |f, *claim| {
@@ -52,7 +46,6 @@ pub fn refuseUndeclared(
 
     const refused = try reserve(a, claims);
     defer a.free(refused);
-
     for (fans, claims, refused) |*f, claim, lost_pair| {
         defer a.free(claim.members);
         if (lost_pair) {
@@ -97,35 +90,18 @@ fn widestFirst(claims: []const Claim, x: usize, y: usize) bool {
     return if (nx == ny) x < y else nx > ny;
 }
 
-fn membersOf(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    lg: sugiyama.LayeredGraph,
-    f: Fan,
-    invisible: std.AutoHashMapUnmanaged(sg.EdgeId, void),
-) error{OutOfMemory}![]rc.Member {
+fn membersOf(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, f: Fan, invisible: std.AutoHashMapUnmanaged(sg.EdgeId, void)) error{OutOfMemory}![]rc.Member {
     var out: std.ArrayListUnmanaged(rc.Member) = .empty;
     for (f.peers) |p| {
         if (invisible.contains(p.edge_id)) continue;
         const edge = graph.edgeById(p.edge_id) orelse continue;
         const leaf = if (p.long) (if (f.direction == .out) edge.to else edge.from) else nodeId(lg, p.peer_idx);
-        out.append(a, .{
-            .edge = p.edge_id,
-            .leaf = leaf,
-            .kind = tie_break.edgeKindOrdinal(edge.kind),
-            .arrow_free = sg.arrowFree(edge),
-            .undecorated = sg.undecorated(edge),
-        }) catch return error.OutOfMemory;
+        out.append(a, .{ .edge = p.edge_id, .leaf = leaf, .kind = tie_break.edgeKindOrdinal(edge.kind), .arrow_free = sg.arrowFree(edge), .undecorated = sg.undecorated(edge) }) catch return error.OutOfMemory;
     }
     return out.toOwnedSlice(a);
 }
 
-fn assignPrivateLanes(
-    f: *Fan,
-    members: []const rc.Member,
-    kept: []const rc.EdgeId,
-    invisible: std.AutoHashMapUnmanaged(sg.EdgeId, void),
-) void {
+fn assignPrivateLanes(f: *Fan, members: []const rc.Member, kept: []const rc.EdgeId, invisible: std.AutoHashMapUnmanaged(sg.EdgeId, void)) void {
     var next: u32 = if (kept.len == 0) 0 else 1;
     for (f.peers) |*peer| {
         if (invisible.contains(peer.edge_id) or rc.contains(kept, peer.edge_id)) continue;

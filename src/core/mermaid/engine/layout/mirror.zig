@@ -28,7 +28,3 @@ pub fn applyDirection(geom: []NodeGeom, dir: sketch.Direction) void {
         },
     }
 }
-
-test {
-    _ = @import("mirror_test.zig");
-}

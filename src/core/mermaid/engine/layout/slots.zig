@@ -6,13 +6,7 @@ const border = @import("slots_border.zig");
 
 const Slot = sketch.Slot;
 
-pub fn claim(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    placements: []const sketch.NodePlacement,
-    plan: anytype,
-    flip: bool,
-) error{OutOfMemory}![]const Slot {
+pub fn claim(a: std.mem.Allocator, graph: sg.SemGraph, placements: []const sketch.NodePlacement, plan: anytype, flip: bool) error{OutOfMemory}![]const Slot {
     if (graph.end_labels.len == 0) return &.{};
     var out: std.ArrayListUnmanaged(Slot) = .empty;
     for (graph.edges) |e| {
@@ -81,20 +75,7 @@ fn tryBorder(a: std.mem.Allocator, sl: Slot, edge: sg.EdgeId, placements: []cons
 }
 
 pub fn place(edge: sg.EdgeId, end: u1, el: prim.EndLabel, port: sketch.Point, side: sketch.Dir4, decorated: bool, flip: bool) Slot {
-    const s: Slot = .{
-        .edge = edge,
-        .end = end,
-        .node = el.node,
-        .text = el.text,
-        .port = port,
-        .step = side.delta(),
-        .first_host = 0,
-        .last_host = 0,
-        .row = 0,
-        .first = 0,
-        .last = 0,
-        .decorated = decorated,
-    };
+    const s: Slot = .{ .edge = edge, .end = end, .node = el.node, .text = el.text, .port = port, .step = side.delta(), .first_host = 0, .last_host = 0, .row = 0, .first = 0, .last = 0, .decorated = decorated };
     return hostedAt(s, firstHost(decorated), flip);
 }
 
@@ -213,10 +194,4 @@ pub fn at(slots: []const Slot, edge: sg.EdgeId, node: sg.NodeId) bool {
 pub fn lastHostAt(slots: []const Slot, edge: sg.EdgeId, node: sg.NodeId) u32 {
     for (slots) |s| if (s.edge == edge and s.node == node) return s.last_host;
     return 0;
-}
-
-test {
-    _ = @import("slots_test.zig");
-    _ = @import("slots_border.zig");
-    _ = @import("slots_settle.zig");
 }

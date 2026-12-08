@@ -5,15 +5,7 @@ const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");
 const fan_mod = @import("fan.zig");
 
-pub fn build(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    placements: []const sketch.NodePlacement,
-    fans: []const fan_mod.Fan,
-    bundles: ledger.RealizedBundles,
-    paths: []const sketch.EdgePath,
-    rails: []const sketch.Rail,
-) error{OutOfMemory}![]const rail_star.RailClaim {
+pub fn build(a: std.mem.Allocator, graph: sg.SemGraph, placements: []const sketch.NodePlacement, fans: []const fan_mod.Fan, bundles: ledger.RealizedBundles, paths: []const sketch.EdgePath, rails: []const sketch.Rail) error{OutOfMemory}![]const rail_star.RailClaim {
     var out: std.ArrayListUnmanaged(rail_star.RailClaim) = .empty;
     for (fans) |f| {
         if (deferredToArrivals(bundles, f)) continue;
@@ -23,7 +15,6 @@ pub fn build(
             if (!effective(bundles, seed_edge)) continue;
             const lane = fan_mod.effectiveLane(f, seed.lane);
             if (groupSeen(graph, f, bundles, f.peers[0..i], lane)) continue;
-
             var members: std.ArrayListUnmanaged(rail_star.RailClaimMember) = .empty;
             for (f.peers) |peer| {
                 if (!peer.shared) continue;
@@ -36,13 +27,8 @@ pub fn build(
                 members.deinit(a);
                 continue;
             }
-
             const owned = try members.toOwnedSlice(a);
-            const claim: rail_star.RailClaim = .{
-                .id = @intCast(out.items.len + 1),
-                .polarity = if (f.direction == .out) .out else .in,
-                .members = owned,
-            };
+            const claim: rail_star.RailClaim = .{ .id = @intCast(out.items.len + 1), .polarity = if (f.direction == .out) .out else .in, .members = owned };
             std.debug.assert(rail_star.check(claim).derived_pivot == f.pivot);
             try out.append(a, claim);
         }
@@ -50,49 +36,21 @@ pub fn build(
     return out.toOwnedSlice(a);
 }
 
-fn memberFor(
-    f: fan_mod.Fan,
-    semantic: sg.Edge,
-    placements: []const sketch.NodePlacement,
-    paths: []const sketch.EdgePath,
-    rails: []const sketch.Rail,
-) rail_star.RailClaimMember {
+fn memberFor(f: fan_mod.Fan, semantic: sg.Edge, placements: []const sketch.NodePlacement, paths: []const sketch.EdgePath, rails: []const sketch.Rail) rail_star.RailClaimMember {
     if (railMember(f, semantic, placements, paths, rails)) |member| return member;
     if (sketch.pathById(paths, semantic.id)) |path| {
         var member = memberFromPath(f, path);
         member.stands_for = semantic.stands_for;
         return member;
     }
-
-    return .{
-        .edge = semantic.id,
-        .endpoints = .{ semantic.from, semantic.to },
-        .sites = .{ null, null },
-        .arrows = .{ semantic.arrow_from, semantic.arrow_to },
-        .stands_for = semantic.stands_for,
-        .kind = semantic.kind,
-        .pivot_end = if (f.direction == .out) .source else .target,
-    };
+    return .{ .edge = semantic.id, .endpoints = .{ semantic.from, semantic.to }, .sites = .{ null, null }, .arrows = .{ semantic.arrow_from, semantic.arrow_to }, .stands_for = semantic.stands_for, .kind = semantic.kind, .pivot_end = if (f.direction == .out) .source else .target };
 }
 
 fn memberFromPath(f: fan_mod.Fan, path: sketch.EdgePath) rail_star.RailClaimMember {
-    return .{
-        .edge = path.id,
-        .endpoints = .{ path.from, path.to },
-        .sites = .{ path.port_from.of(path.from), path.port_to.of(path.to) },
-        .arrows = .{ path.arrow_from, path.arrow_to },
-        .kind = path.kind,
-        .pivot_end = if (f.direction == .out) .source else .target,
-    };
+    return .{ .edge = path.id, .endpoints = .{ path.from, path.to }, .sites = .{ path.port_from.of(path.from), path.port_to.of(path.to) }, .arrows = .{ path.arrow_from, path.arrow_to }, .kind = path.kind, .pivot_end = if (f.direction == .out) .source else .target };
 }
 
-fn railMember(
-    f: fan_mod.Fan,
-    semantic: sg.Edge,
-    placements: []const sketch.NodePlacement,
-    paths: []const sketch.EdgePath,
-    rails: []const sketch.Rail,
-) ?rail_star.RailClaimMember {
+fn railMember(f: fan_mod.Fan, semantic: sg.Edge, placements: []const sketch.NodePlacement, paths: []const sketch.EdgePath, rails: []const sketch.Rail) ?rail_star.RailClaimMember {
     for (rails) |rail| {
         if (rail.pivot != f.pivot or !roleMatches(f.direction, rail.role) or rail.stem.len == 0) continue;
         for (rail.taps) |tap| {

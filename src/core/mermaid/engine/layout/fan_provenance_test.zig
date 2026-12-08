@@ -37,9 +37,7 @@ test "fan provenance: realized fan-in Rail claims the pivot; feasible labeled fa
     };
     const permits: ledger.BundlePermits = .{ .policy = .joined, .groups = &groups, .memberships = &memberships };
 
-    const rail = try coords.layout(kit.arena(), graph(.TD, &nodes, &edges, &.{}), .{
-        .bundle_permits = &permits,
-    });
+    const rail = try coords.layout(kit.arena(), graph(.TD, &nodes, &edges, &.{}), .{ .bundle_permits = &permits });
     try testing.expectEqual(@as(usize, 1), rail.rails.len);
     try testing.expectEqual(sketch.EdgeRole.fan_in_dropper, rail.rails[0].role);
     try testing.expectEqual(@as(usize, 1), rail.sharing.claims.len);
@@ -155,18 +153,7 @@ test "fan provenance: missing artifact stays unresolved and a private singleton 
         .{ .id = 3, .rect = .{ .x = 16, .y = 6, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
     };
     const line = [_]sketch.Point{ .{ .x = 6, .y = 2 }, .{ .x = 2, .y = 6 } };
-    const paths = [_]sketch.EdgePath{.{
-        .id = 0,
-        .from = 0,
-        .to = 1,
-        .polyline = &line,
-        .port_from = .{ .node = 0, .side = .south, .offset = 2 },
-        .port_to = .{ .node = 1, .side = .north, .offset = 2 },
-        .arrow_from = .none,
-        .arrow_to = .filled,
-        .label = null,
-        .kind = .solid,
-    }};
+    const paths = [_]sketch.EdgePath{.{ .id = 0, .from = 0, .to = 1, .polyline = &line, .port_from = .{ .node = 0, .side = .south, .offset = 2 }, .port_to = .{ .node = 1, .side = .north, .offset = 2 }, .arrow_from = .none, .arrow_to = .filled, .label = null, .kind = .solid }};
     var peers = [_]fan.FanEdge{
         .{ .edge_id = 0, .peer_idx = 1, .role = .leftmost },
         .{ .edge_id = 1, .peer_idx = 2, .role = .rightmost },
@@ -191,10 +178,8 @@ test "fan provenance: duplicate leaf is private on flat and clustered peer paths
     };
     const cluster = [_]sg.Cluster{.{ .id = 7, .raw_id = "G", .label = "G", .parent = null, .members = &.{2}, .sub_clusters = &.{} }};
     const clustered_nodes = [_]sg.Node{ kit.mkNodeIn(0, "P", null), kit.mkNodeIn(1, "A", null), kit.mkNodeIn(2, "B", 7) };
-
     inline for (.{ graph(.TD, &plain_nodes, &edges, &.{}), graph(.TD, &clustered_nodes, &edges, &cluster) }) |g| {
         const s = try coords.layout(kit.arena(), g, .{});
-
         try testing.expectEqual(@as(usize, 0), s.rails.len);
         try testing.expectEqual(@as(usize, 3), s.edges.len);
         try testing.expectEqual(@as(usize, 1), s.sharing.claims.len);
@@ -203,7 +188,6 @@ test "fan provenance: duplicate leaf is private on flat and clustered peer paths
         try testing.expect(hasMember(s.sharing.claims[0], 12));
         try testing.expect(!hasMember(s.sharing.claims[0], 11));
         try testing.expect(rail_star.check(s.sharing.claims[0]).isValid());
-
         var private: ?sketch.EdgePath = null;
         for (s.edges) |path| if (path.id == 11) {
             private = path;
@@ -231,7 +215,6 @@ test "fan provenance: several clustered private members receive unique ports" {
     const clusters = [_]sg.Cluster{.{ .id = 7, .raw_id = "G", .label = "G", .parent = null, .members = &.{2}, .sub_clusters = &.{} }};
     const a = kit.arena();
     const s = try coords.layout(a, graph(.TD, &nodes, &edges, &clusters), .{});
-
     var source_offsets: [4]u32 = undefined;
     var target_offsets: [3]u32 = undefined;
     for (s.edges) |path| {
@@ -266,7 +249,6 @@ test "labeled fan-in with feasible on-run bands realizes ONE rail: every tap on 
     const permits: ledger.BundlePermits = .{ .policy = .joined, .groups = &groups, .memberships = &memberships };
     const a = kit.arena();
     const s = try coords.layout(a, graph(.TD, &nodes, &edges, &.{}), .{ .bundle_permits = &permits });
-
     try testing.expectEqual(@as(usize, 1), s.rails.len);
     const rail = s.rails[0];
     try testing.expectEqual(sketch.EdgeRole.fan_in_dropper, rail.role);
