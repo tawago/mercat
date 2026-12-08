@@ -47,43 +47,16 @@ pub fn backersOf(a: std.mem.Allocator, graph: sg.SemGraph, members: []const rc.M
     outer: for (graph.edges) |edge| {
         if (edge.from == edge.to or edge.isStandIn() or (members.len != 0 and (edge.share_key == null or edge.share_key != key))) continue;
         for (members) |m| if (m.edge == edge.id) continue :outer;
-        try out.append(a, .{
-            .edge = edge.id,
-            .a = edge.from,
-            .b = edge.to,
-            .kind = tie_break.edgeKindOrdinal(edge.kind),
-            .undecorated = sg.undecorated(edge),
-            .unlabeled = edge.labelText() == null,
-        });
+        try out.append(a, .{ .edge = edge.id, .a = edge.from, .b = edge.to, .kind = tie_break.edgeKindOrdinal(edge.kind), .undecorated = sg.undecorated(edge), .unlabeled = edge.labelText() == null });
     }
     return out.toOwnedSlice(a);
 }
 
-const Slot = union(enum) {
-    none,
-    refused,
-    rail: Rail,
-};
+const Slot = union(enum) { none, refused, rail: Rail };
+const Rail = struct { members: []const pb.EdgeId, discharges: []const rc.Discharge = &.{} };
+const Ctx = struct { a: std.mem.Allocator, graph: sg.SemGraph, plan: pb.BundlePermits, reversed: []const pb.EdgeId };
 
-const Rail = struct {
-    members: []const pb.EdgeId,
-    discharges: []const rc.Discharge = &.{},
-};
-
-const Ctx = struct {
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    plan: pb.BundlePermits,
-    reversed: []const pb.EdgeId,
-};
-
-pub fn realize(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    permits: ?*const pb.BundlePermits,
-    reversed: []const pb.EdgeId,
-    long: []const pb.EdgeId,
-) error{OutOfMemory}!pb.RealizedBundles {
+pub fn realize(a: std.mem.Allocator, graph: sg.SemGraph, permits: ?*const pb.BundlePermits, reversed: []const pb.EdgeId, long: []const pb.EdgeId) error{OutOfMemory}!pb.RealizedBundles {
     const plan = (permits orelse return .{}).*;
     const c: Ctx = .{ .a = a, .graph = graph, .plan = plan, .reversed = reversed };
     const slots = try a.alloc(Slot, plan.groups.len);
@@ -104,13 +77,7 @@ fn closureLicence(c: Ctx, group: pb.CandidateBundle, rail: []const pb.EdgeId) er
     const members = try c.a.alloc(rc.Member, rail.len);
     for (rail, members) |id, *m| {
         const edge = c.graph.edgeById(id) orelse return .{ .rail = .{ .members = rail } };
-        m.* = .{
-            .edge = id,
-            .leaf = divergentOf(group.direction, edge),
-            .kind = tie_break.edgeKindOrdinal(edge.kind),
-            .arrow_free = sg.arrowFree(edge),
-            .undecorated = sg.undecorated(edge),
-        };
+        m.* = .{ .edge = id, .leaf = divergentOf(group.direction, edge), .kind = tie_break.edgeKindOrdinal(edge.kind), .arrow_free = sg.arrowFree(edge), .undecorated = sg.undecorated(edge) };
     }
     const verdict = try rc.decide(c.a, members, try backersOf(c.a, c.graph, members));
     if (verdict.outcome == .refuse) return .refused;
@@ -196,11 +163,7 @@ fn realized(c: Ctx, slots: []const Slot) error{OutOfMemory}!pb.RealizedBundles {
         }
     }
     const memberships = try c.a.alloc(pb.RealizedEdgeMembership, c.plan.memberships.len);
-    for (c.plan.memberships, memberships) |m, *out| out.* = .{
-        .edge = m.edge,
-        .source = disposition(c, slots, selected_id, m.source_group, m.edge),
-        .target = disposition(c, slots, selected_id, m.target_group, m.edge),
-    };
+    for (c.plan.memberships, memberships) |m, *out| out.* = .{ .edge = m.edge, .source = disposition(c, slots, selected_id, m.source_group, m.edge), .target = disposition(c, slots, selected_id, m.target_group, m.edge) };
     return .{ .selected_bundles = selected.items, .memberships = memberships, .discharged = discharged.items, .fused = try fusion(c, selected.items) };
 }
 

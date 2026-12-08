@@ -1,10 +1,5 @@
 const std = @import("std");
-
-pub const LaneClaim = struct {
-    lo: u32,
-    hi: u32,
-    base: i32,
-};
+pub const LaneClaim = struct { lo: u32, hi: u32, base: i32 };
 
 pub const Assignment = struct {
     lane_of: []u32,
@@ -31,10 +26,7 @@ fn overlapsAny(claims: []const LaneClaim, members: []const u32, c: LaneClaim) bo
 pub fn assign(a: std.mem.Allocator, claims: []const LaneClaim, stack_gap: i32) error{OutOfMemory}!Assignment {
     const lane_of = try a.alloc(u32, claims.len);
     errdefer a.free(lane_of);
-    const Lane = struct {
-        members: std.ArrayListUnmanaged(u32),
-        max_base: i32,
-    };
+    const Lane = struct { members: std.ArrayListUnmanaged(u32), max_base: i32 };
     var lanes_buf: std.ArrayListUnmanaged(Lane) = .empty;
     defer {
         for (lanes_buf.items) |*ln| ln.members.deinit(a);

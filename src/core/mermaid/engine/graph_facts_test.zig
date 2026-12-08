@@ -7,7 +7,6 @@ const sem_graph = @import("sem_graph.zig");
 const permits = @import("ledger/permits.zig");
 const sugiyama = @import("layout/sugiyama.zig");
 const back_edges = @import("layout/back_edges.zig");
-
 const testing = std.testing;
 
 fn drawn(a: std.mem.Allocator, g: sem_graph.SemGraph, w: u32) ![]const u8 {

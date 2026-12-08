@@ -2,7 +2,6 @@ const std = @import("std");
 const kit = @import("../../kit_test.zig");
 const sg = @import("../sem_graph.zig");
 const motif = @import("../motif.zig");
-
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const mkEdge = kit.mkEdge;
@@ -50,8 +49,8 @@ test "microservices-shaped scope: merge node hoisted, pairs fuse into parallel" 
 test "no node sits in two branches and no branch spans a cluster border, on a random-ish 15-node graph" {
     var nodes = plain(15);
     const edges = [_]sg.Edge{
-        mkEdge(0, 0, 1),   mkEdge(1, 1, 2),   mkEdge(2, 2, 3),    mkEdge(3, 3, 4),   mkEdge(4, 3, 5),
-        mkEdge(5, 3, 6),   mkEdge(6, 6, 7),   mkEdge(7, 7, 6),    mkEdge(8, 5, 8),   mkEdge(9, 8, 9),
+        mkEdge(0, 0, 1),   mkEdge(1, 1, 2),   mkEdge(2, 2, 3),   mkEdge(3, 3, 4),    mkEdge(4, 3, 5),
+        mkEdge(5, 3, 6),   mkEdge(6, 6, 7),   mkEdge(7, 7, 6),   mkEdge(8, 5, 8),    mkEdge(9, 8, 9),
         mkEdge(10, 9, 10), mkEdge(11, 4, 11), mkEdge(12, 5, 11), mkEdge(13, 12, 13), mkEdge(14, 11, 11),
     };
     const g = clustered(&nodes, &edges, 0, &.{ 8, 9 });

@@ -3,7 +3,6 @@ const ledger = @import("ledger.zig");
 const bundle_mod = @import("bundle.zig");
 const bundle_plan = @import("bundle_plan.zig");
 const sharing_mod = @import("sharing.zig");
-
 const EdgeId = ledger.EdgeId;
 const ANY: bundle_mod.BundleCell = .{ .x = 0, .y = 0 };
 
@@ -18,9 +17,7 @@ test "sameBundle: bundle membership answers what the plan answers" {
     const bundles: ledger.RealizedBundles = .{ .selected_bundles = &sel };
     const derived = try bundle_plan.bundlesFromPlan(std.testing.allocator, bundles);
     defer std.testing.allocator.free(derived);
-    for ([_]EdgeId{ 10, 11, 12, 20, 21, 99 }) |a| {
-        for ([_]EdgeId{ 10, 11, 12, 20, 21, 99 }) |b| try std.testing.expectEqual(sharingOf(bundles, &.{}).sameBundle(a, b, ANY), sharingOf(.{}, derived).sameBundle(a, b, ANY));
-    }
+    for ([_]EdgeId{ 10, 11, 12, 20, 21, 99 }) |a| for ([_]EdgeId{ 10, 11, 12, 20, 21, 99 }) |b| try std.testing.expectEqual(sharingOf(bundles, &.{}).sameBundle(a, b, ANY), sharingOf(.{}, derived).sameBundle(a, b, ANY));
     var fan = [_]EdgeId{ 4, 5 };
     const fan_sets = [_]bundle_mod.Bundle{.{ .origin = .fan_rail, .members = &fan }};
     try std.testing.expect(sharingOf(.{}, &fan_sets).sameBundle(4, 5, ANY));

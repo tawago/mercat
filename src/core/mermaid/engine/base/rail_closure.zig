@@ -1,43 +1,11 @@
 const std = @import("std");
-
 pub const NodeId = u32;
 pub const EdgeId = u32;
-
-pub const Member = struct {
-    edge: EdgeId,
-    leaf: NodeId,
-    kind: u8,
-    arrow_free: bool,
-    undecorated: bool,
-};
-
-pub const Backer = struct {
-    edge: EdgeId,
-    a: NodeId,
-    b: NodeId,
-    kind: u8,
-    undecorated: bool,
-    unlabeled: bool,
-};
-
-pub const Discharge = struct {
-    pair: [2]NodeId,
-    backer: EdgeId,
-};
-
-pub const Outcome = enum {
-    untouched,
-    keep,
-    salvage,
-    refuse,
-};
-
-pub const Verdict = struct {
-    outcome: Outcome,
-    members: []const EdgeId = &.{},
-    discharges: []const Discharge = &.{},
-};
-
+pub const Member = struct { edge: EdgeId, leaf: NodeId, kind: u8, arrow_free: bool, undecorated: bool };
+pub const Backer = struct { edge: EdgeId, a: NodeId, b: NodeId, kind: u8, undecorated: bool, unlabeled: bool };
+pub const Discharge = struct { pair: [2]NodeId, backer: EdgeId };
+pub const Outcome = enum { untouched, keep, salvage, refuse };
+pub const Verdict = struct { outcome: Outcome, members: []const EdgeId = &.{}, discharges: []const Discharge = &.{} };
 pub const max_salvage_members: usize = 16;
 
 pub fn decide(allocator: std.mem.Allocator, members: []const Member, backers: []const Backer) error{OutOfMemory}!Verdict {

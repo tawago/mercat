@@ -6,7 +6,6 @@ const coords = @import("layout.zig");
 const permits_mod = @import("ledger/permits.zig");
 const raster = @import("raster.zig");
 const painter = @import("paint.zig");
-
 const testing = std.testing;
 
 fn styledEdge(id: u32, from: u32, to: u32, kind: sg.EdgeKind, from_arrow: sg.ArrowEnd, to_arrow: sg.ArrowEnd, label: ?[]const u8) sg.Edge {

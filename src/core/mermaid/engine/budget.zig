@@ -6,15 +6,7 @@ const sem_graph = @import("sem_graph.zig");
 const coords = @import("layout.zig");
 const recurse = @import("recurse.zig");
 const slots = @import("layout/slots.zig");
-
-pub const Rung = enum(u8) {
-    natural = 0,
-    tight = 1,
-    wrap_labels = 2,
-    switch_direction = 3,
-    truncate = 4,
-};
-
+pub const Rung = enum(u8) { natural = 0, tight = 1, wrap_labels = 2, switch_direction = 3, truncate = 4 };
 pub const Candidate = struct { rung: Rung, sketch: sketch.Sketch, transform: Transform = .raw };
 
 pub const Transform = struct {

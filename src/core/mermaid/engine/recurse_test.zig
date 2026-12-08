@@ -11,12 +11,10 @@ const raster = @import("raster.zig");
 const ledger = @import("base/ledger.zig");
 const bundle_mod = @import("base/bundle.zig");
 const rail_star = @import("base/rail_star.zig");
-
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const frame = kit.frame;
 const placed = kit.placed;
-
 const chain = "a[alphaalpha]\nb[bravobravo]\nc[charliecharlie]\nd[deltadelta]\nend\nTop --> a --> b --> c --> d";
 const nested = "flowchart TD\nTop\nsubgraph S\nsubgraph T\ndirection LR\n" ++ chain ++ "\nend";
 const single = "flowchart TD\nTop\nsubgraph S\ndirection LR\n" ++ chain;
@@ -246,7 +244,6 @@ test "two bridges into one port are one selected bundle at the target end and de
     }
     try expectEqual(@as(usize, 2), arrivals);
     try expectEqual(@as(usize, 2), s.sharing.realized.selected_bundles[bundle.?].members.len);
-
     const sd = try lay(source, .{ .max_width = 120 });
     var checked = false;
     for (sd.edges, 0..) |first, i| for (sd.edges[i + 1 ..]) |second| {

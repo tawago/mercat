@@ -1,18 +1,10 @@
 const std = @import("std");
 const sketch = @import("sketch.zig");
 const bundle_mod = @import("base/bundle.zig");
-
 const EdgeId = sketch.EdgeId;
 const Point = sketch.Point;
 const BundleCell = bundle_mod.BundleCell;
-
-pub const CarrierTrace = struct {
-    id: EdgeId,
-    first: Point,
-    last: Point,
-    cells: []const BundleCell,
-    rail: bool,
-};
+pub const CarrierTrace = struct { id: EdgeId, first: Point, last: Point, cells: []const BundleCell, rail: bool };
 
 pub fn portShareBundles(arena: std.mem.Allocator, edges: []const sketch.EdgePath) error{OutOfMemory}![]const bundle_mod.Bundle {
     return portShareBundlesFromTraces(arena, try finalCarrierTraces(arena, edges, &.{}));
@@ -72,13 +64,7 @@ fn portShareBundlesFromTraces(arena: std.mem.Allocator, traces: []const CarrierT
 
 const TerminalFilter = enum { any, paths, source, target };
 
-fn appendPortSet(
-    arena: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(bundle_mod.Bundle),
-    traces: []const CarrierTrace,
-    port: BundleCell,
-    filter: TerminalFilter,
-) error{OutOfMemory}!void {
+fn appendPortSet(arena: std.mem.Allocator, out: *std.ArrayListUnmanaged(bundle_mod.Bundle), traces: []const CarrierTrace, port: BundleCell, filter: TerminalFilter) error{OutOfMemory}!void {
     var members: std.ArrayListUnmanaged(EdgeId) = .empty;
     for (traces) |trace| if (terminalAt(trace, port, filter)) try members.append(arena, trace.id);
     if (members.items.len < 2) return;
@@ -95,12 +81,7 @@ fn appendPortSet(
         }
     }
     if (cells.items.len == 0) return;
-    try out.append(arena, .{
-        .origin = .port_share,
-        .members = try members.toOwnedSlice(arena),
-        .cells = try cells.toOwnedSlice(arena),
-        .pairwise = try pairwise.toOwnedSlice(arena),
-    });
+    try out.append(arena, .{ .origin = .port_share, .members = try members.toOwnedSlice(arena), .cells = try cells.toOwnedSlice(arena), .pairwise = try pairwise.toOwnedSlice(arena) });
 }
 
 fn terminalAt(trace: CarrierTrace, port: BundleCell, filter: TerminalFilter) bool {
@@ -175,12 +156,7 @@ pub fn appendPortShares(arena: std.mem.Allocator, existing: []const bundle_mod.B
     return bundle_mod.concatBundles(arena, try withoutPortShares(arena, existing), try portShareBundles(arena, edges));
 }
 
-pub fn rebuildFinalPortShares(
-    arena: std.mem.Allocator,
-    existing: []const bundle_mod.Bundle,
-    edges: []const sketch.EdgePath,
-    rails_buf: []const sketch.Rail,
-) error{OutOfMemory}![]const bundle_mod.Bundle {
+pub fn rebuildFinalPortShares(arena: std.mem.Allocator, existing: []const bundle_mod.Bundle, edges: []const sketch.EdgePath, rails_buf: []const sketch.Rail) error{OutOfMemory}![]const bundle_mod.Bundle {
     const structural = try withoutPortShares(arena, existing);
     const traces = try finalCarrierTraces(arena, edges, rails_buf);
     var mixed: std.ArrayListUnmanaged(bundle_mod.Bundle) = .empty;

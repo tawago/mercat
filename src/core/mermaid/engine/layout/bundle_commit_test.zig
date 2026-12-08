@@ -5,7 +5,6 @@ const bundle_commit = @import("bundle_commit.zig");
 const pb = @import("../base/ledger.zig");
 const rc = @import("../base/rail_closure.zig");
 const sg = @import("../sem_graph.zig");
-
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const Pair = [2][]const u8;
@@ -190,8 +189,6 @@ test "a part cut from a graph whose plan is flat reads that plan by place, not b
     part.nodes = &.{ r.graph.nodes[r.node("C")], r.graph.nodes[r.node("A")] };
     part.edges = &.{r.graph.edges[ca]};
     const read = (try bundle_commit.effectivePlan(a, part, &r.plan, true)).?;
-    for (r.plan.groups, read.groups) |want, got| for (want.members, got.members) |m, got_m| {
-        if (m == 0) try expectEqual(ca, got_m) else try expect(part.edgeById(got_m) == null);
-    };
+    for (r.plan.groups, read.groups) |want, got| for (want.members, got.members) |m, got_m| if (m == 0) try expectEqual(ca, got_m) else try expect(part.edgeById(got_m) == null);
     for (r.plan.memberships, read.memberships) |want, got| if (want.edge == 0) try expectEqual(ca, got.edge) else try expect(part.edgeById(got.edge) == null);
 }

@@ -3,7 +3,6 @@ const kit = @import("../kit_test.zig");
 const sketch = @import("sketch.zig");
 const sketch_ports = @import("sketch_ports.zig");
 const bundle_mod = @import("base/bundle.zig");
-
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const Point = sketch.Point;

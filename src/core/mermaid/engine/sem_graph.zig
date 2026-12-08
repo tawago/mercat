@@ -1,13 +1,10 @@
 const std = @import("std");
 const prim = @import("prim");
-
 pub const NodeId = prim.NodeId;
 pub const EdgeId = prim.EdgeId;
 pub const ClusterId = prim.ClusterId;
 pub const ClassId = u32;
-
 pub const SENTINEL: u32 = std.math.maxInt(u32);
-
 pub const Direction = prim.Direction;
 
 pub const NodeShape = enum {
@@ -28,7 +25,6 @@ pub const NodeShape = enum {
 };
 
 pub const EdgeKind = prim.EdgeKind;
-
 pub const ArrowEnd = prim.ArrowKind;
 
 pub const Node = struct {
@@ -137,11 +133,7 @@ pub const Cluster = struct {
     synthetic: bool = false,
 };
 
-pub const ClassDef = struct {
-    id: ClassId,
-    name: []const u8,
-    style: []const u8,
-};
+pub const ClassDef = struct { id: ClassId, name: []const u8, style: []const u8 };
 
 pub const SemGraph = struct {
     direction: Direction,

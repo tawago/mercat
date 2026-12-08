@@ -1,5 +1,4 @@
 const sketch = @import("sketch.zig");
-
 const NodePlacement = sketch.NodePlacement;
 const NodeId = sketch.NodeId;
 
@@ -19,11 +18,7 @@ pub fn rowTouchesAny(y: i32, x_left: i32, x_right: i32, placements: []const Node
 }
 
 const MARGIN_BOUND: i32 = 24;
-
-pub const ClearLineOpts = struct {
-    margin: bool = false,
-    toward: ?i32 = null,
-};
+pub const ClearLineOpts = struct { margin: bool = false, toward: ?i32 = null };
 
 pub fn clearLine(horizontal: bool, want: i32, lo: i32, hi: i32, placements: []const NodePlacement, skip_a: NodeId, skip_b: NodeId, opts: ClearLineOpts) i32 {
     const clear = struct {

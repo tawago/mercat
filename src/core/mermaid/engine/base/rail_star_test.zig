@@ -1,7 +1,6 @@
 const std = @import("std");
 const prim = @import("prim");
 const rs = @import("rail_star.zig");
-
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const Member = rs.RailClaimMember;

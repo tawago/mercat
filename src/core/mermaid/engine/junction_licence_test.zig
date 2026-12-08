@@ -8,10 +8,8 @@ const raster = @import("raster.zig");
 const crossings = @import("raster/crossings.zig");
 const sketch_mod = @import("sketch.zig");
 const sem_graph = @import("sem_graph.zig");
-
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
-
 const Rendered = struct { graph: sem_graph.SemGraph, sketch: sketch_mod.Sketch, report: raster.RasterReport };
 
 fn render(source: []const u8, width: u32) !Rendered {
@@ -58,9 +56,7 @@ test "a stitched rail's natural candidate keeps its arrowhead clear of every oth
     const a = kit.arena();
     const graph = try kit.graph("flowchart TD\nsubgraph S1\n  A1 --> C\n  A2 --> C\n  A3 --> C\nend\nsubgraph S2\n  B1 --> D\n  B2 --> D\nend\nH --> A1\nC --> E\nC --> H\n");
     const plan = (try select.resolvePermits(a, graph)).plan;
-    for (try select.enumerateAll(a, graph, &plan, 120)) |cand| {
-        if (cand.rung == .natural and cand.transform.isRaw()) try expectNoRasterDefect(try raster.rasterize(a, cand.sketch, .bridge), false);
-    }
+    for (try select.enumerateAll(a, graph, &plan, 120)) |cand| if (cand.rung == .natural and cand.transform.isRaw()) try expectNoRasterDefect(try raster.rasterize(a, cand.sketch, .bridge), false);
 }
 
 fn edgeId(graph: sem_graph.SemGraph, from: []const u8, to: []const u8) ledger.EdgeId {

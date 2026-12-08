@@ -1,7 +1,6 @@
 const std = @import("std");
 const kit = @import("../../kit_test.zig");
 const sg = @import("../sem_graph.zig");
-
 pub const Vert = union(enum) { node: sg.NodeId, cluster: sg.ClusterId };
 pub const Scope = struct { verts: []const Vert, edges: []const [2]u32 };
 

@@ -1,26 +1,8 @@
 const std = @import("std");
-
 const EdgeId = u32;
-
-pub const BundleOrigin = enum {
-    selected_bundle,
-    fan_rail,
-    port_share,
-};
-
-pub const Bundle = struct {
-    origin: BundleOrigin,
-    members: []const EdgeId,
-    cells: ?[]const BundleCell = null,
-    pairwise: ?[]const PairCells = null,
-};
-
-pub const PairCells = struct {
-    a: EdgeId,
-    b: EdgeId,
-    cells: []const BundleCell,
-};
-
+pub const BundleOrigin = enum { selected_bundle, fan_rail, port_share };
+pub const Bundle = struct { origin: BundleOrigin, members: []const EdgeId, cells: ?[]const BundleCell = null, pairwise: ?[]const PairCells = null };
+pub const PairCells = struct { a: EdgeId, b: EdgeId, cells: []const BundleCell };
 pub const BundleCell = @import("prim").Point;
 
 pub fn concatBundles(allocator: std.mem.Allocator, head: []const Bundle, tail: []const Bundle) error{OutOfMemory}![]const Bundle {

@@ -3,9 +3,7 @@ const prim = @import("prim");
 const pb = @import("../base/ledger.zig");
 const tie_break = @import("../base/tie_break.zig");
 const sg = @import("../sem_graph.zig");
-
 pub const BuildError = error{ OutOfMemory, InvalidSemGraph };
-
 pub const BuildResult = struct { plan: pb.BundlePermits };
 
 pub fn prepareRailMembers(a: std.mem.Allocator, graph: sg.SemGraph, direction: pb.BundleDirection, pivot: sg.NodeId, source: []const pb.EdgeId) error{OutOfMemory}![]const pb.EdgeId {
@@ -82,9 +80,7 @@ fn pivotArrow(direction: pb.BundleDirection, edge: sg.Edge) sg.ArrowEnd {
 
 pub fn build(allocator: std.mem.Allocator, graph: sg.SemGraph, policy: pb.BundlePolicy) BuildError!BuildResult {
     if (graph.clusters.len != 0) return .{ .plan = .{ .policy = policy, .scope = .skipped_clustered } };
-    for (graph.nodes, 0..) |node, i| for (graph.nodes[0..i]) |prior| {
-        if (prior.id == node.id or std.mem.eql(u8, prior.raw_id, node.raw_id)) return error.InvalidSemGraph;
-    };
+    for (graph.nodes, 0..) |node, i| for (graph.nodes[0..i]) |prior| if (prior.id == node.id or std.mem.eql(u8, prior.raw_id, node.raw_id)) return error.InvalidSemGraph;
     for (graph.edges, 0..) |edge, i| {
         if (graph.nodeById(edge.from) == null or graph.nodeById(edge.to) == null) return error.InvalidSemGraph;
         for (graph.edges[0..i]) |prior| if (prior.id == edge.id) return error.InvalidSemGraph;
@@ -153,6 +149,6 @@ const EdgeSort = struct {
         const edge = self.graph.edgeById(id) orelse return null;
         const from = self.graph.nodeById(edge.from) orelse return null;
         const to = self.graph.nodeById(edge.to) orelse return null;
-        return .{ .from = from.raw_id, .to = to.raw_id, .kind = @intFromEnum(edge.kind), .arrow_from = @intFromEnum(edge.arrow_from), .arrow_to = @intFromEnum(edge.arrow_to), .label = edge.label };
+        return .{ .from = from.raw_id, .to = to.raw_id, .kind = @backingInt(edge.kind), .arrow_from = @backingInt(edge.arrow_from), .arrow_to = @backingInt(edge.arrow_to), .label = edge.label };
     }
 };

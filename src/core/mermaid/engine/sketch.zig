@@ -3,23 +3,15 @@ const prim = @import("prim");
 const sharing_mod = @import("base/sharing.zig");
 const bundle_mod = @import("base/bundle.zig");
 const rail_star = @import("base/rail_star.zig");
-
 pub const NodeId = prim.NodeId;
-
 pub const EdgeId = prim.EdgeId;
-
 pub const ClusterId = prim.ClusterId;
-
 pub const geom = prim.geom;
 pub const Point = prim.Point;
 pub const Rect = prim.Rect;
-
 pub const Dir4 = prim.Dir4;
-
 pub const Direction = prim.Direction;
-
 pub const Shape = prim.Shape;
-
 pub const Port = geom.Port;
 pub const Motion = geom.Motion;
 
@@ -83,7 +75,6 @@ pub const NodePlacement = struct {
 };
 
 pub const Fitted = struct { text: []const u8, width: u32, truncated: bool };
-
 pub const TextLine = struct { off: u32, first: i32, fit: Fitted };
 
 pub fn fitToWidth(text: []const u8, max: u32) Fitted {
@@ -104,9 +95,7 @@ pub const ClusterFrame = struct {
 };
 
 pub const ArrowKind = prim.ArrowKind;
-
 pub const EdgeKind = prim.EdgeKind;
-
 pub const EdgeRole = prim.EdgeRole;
 
 pub const EdgePath = struct {
@@ -198,10 +187,7 @@ pub fn length(points: []const Point) i32 {
     return total;
 }
 
-pub const WidthBudget = struct {
-    max_width: u32,
-    rung: u8,
-};
+pub const WidthBudget = struct { max_width: u32, rung: u8 };
 
 pub const Diagnostic = union(enum) {
     width_overflow,

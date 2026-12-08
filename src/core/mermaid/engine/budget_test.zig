@@ -3,10 +3,8 @@ const kit = @import("../kit_test.zig");
 const ledger = @import("base/ledger.zig");
 const budget = @import("budget.zig");
 const sem_graph = @import("sem_graph.zig");
-
 const Rung = budget.Rung;
 const hasWidthOverflow = budget.hasWidthOverflow;
-
 const test_bundle_permits: ledger.BundlePermits = .{ .policy = .joined };
 
 fn testBundlePermits() *const ledger.BundlePermits {

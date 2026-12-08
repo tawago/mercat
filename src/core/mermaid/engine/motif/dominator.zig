@@ -1,11 +1,6 @@
 const std = @import("std");
-
 pub const ROOT: u32 = std.math.maxInt(u32);
-
-pub const DomTree = struct {
-    children: []const []const u32,
-    roots: []const u32,
-};
+pub const DomTree = struct { children: []const []const u32, roots: []const u32 };
 
 pub fn compute(a: std.mem.Allocator, n: usize, edges_in: []const [2]u32) error{OutOfMemory}!DomTree {
     if (n == 0) return .{ .children = &.{}, .roots = &.{} };

@@ -2,7 +2,6 @@ const std = @import("std");
 const kit = @import("../kit_test.zig");
 const sketch = @import("sketch.zig");
 const sketch_clearance = @import("sketch_clearance.zig");
-
 const NodePlacement = sketch.NodePlacement;
 
 test "clearLine prefers a margined line over a closer touch-free-only line" {

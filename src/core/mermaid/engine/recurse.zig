@@ -8,9 +8,7 @@ const cluster_stitch = @import("cluster/stitch.zig");
 const molecules = @import("cluster/molecules.zig");
 const bundle_commit = @import("layout/bundle_commit.zig");
 const ledger = @import("base/ledger.zig");
-
 pub const RecurseError = coords.CoordsError || cluster_stitch.StitchError;
-
 pub const hasLabelledCrossing = cluster_split.hasLabelledCrossing;
 
 pub fn layoutPieces(arena: std.mem.Allocator, graph: sem_graph.SemGraph, opts: coords.LayoutOptions) RecurseError!sketch.Sketch {
@@ -46,24 +44,13 @@ pub fn layoutClustered(arena: std.mem.Allocator, graph: sem_graph.SemGraph, opts
     return declared_out;
 }
 
-fn stitchChoices(
-    arena: std.mem.Allocator,
-    sr: cluster_split.SplitResult,
-    opts: coords.LayoutOptions,
-    choices: []const ChildChoice,
-    flipped: bool,
-) RecurseError!cluster_stitch.Clustered {
+fn stitchChoices(arena: std.mem.Allocator, sr: cluster_split.SplitResult, opts: coords.LayoutOptions, choices: []const ChildChoice, flipped: bool) RecurseError!cluster_stitch.Clustered {
     const children = try arena.alloc(cluster_stitch.Clustered, sr.pieces.len);
     for (choices[1..], 1..) |c, i| children[i] = if (flipped) c.flipped orelse c.declared else c.declared;
     return stitchOuter(arena, sr, opts, children);
 }
 
-pub fn stitchOuter(
-    arena: std.mem.Allocator,
-    sr: cluster_split.SplitResult,
-    opts: coords.LayoutOptions,
-    children: []cluster_stitch.Clustered,
-) RecurseError!cluster_stitch.Clustered {
+pub fn stitchOuter(arena: std.mem.Allocator, sr: cluster_split.SplitResult, opts: coords.LayoutOptions, children: []cluster_stitch.Clustered) RecurseError!cluster_stitch.Clustered {
     const fixed = try arena.alloc(coords.FixedSize, sr.supers.len);
     for (sr.supers, 0..) |super, i| {
         const sz = cluster_stitch.superSize(children[super.child_piece].sketch.bbox, opts.spacing_scale, super.synthetic);
@@ -121,10 +108,7 @@ pub fn pieceFrameOverheadX(sr: cluster_split.SplitResult, piece_idx: usize, scal
     return prim.frameOverheadX(scale);
 }
 
-const ChildChoice = struct {
-    declared: cluster_stitch.Clustered,
-    flipped: ?cluster_stitch.Clustered,
-};
+const ChildChoice = struct { declared: cluster_stitch.Clustered, flipped: ?cluster_stitch.Clustered };
 
 pub fn layoutChild(arena: std.mem.Allocator, graph: sem_graph.SemGraph, child_opts: coords.LayoutOptions, inherited: cluster_split.Inherited) RecurseError!ChildChoice {
     const declared = try layoutClustered(arena, graph, child_opts, inherited);

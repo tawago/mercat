@@ -2,9 +2,7 @@ const std = @import("std");
 const sg = @import("sem_graph.zig");
 const scope_mod = @import("motif/scope.zig");
 const dom_mod = @import("motif/dominator.zig");
-
 const Error = error{OutOfMemory};
-
 pub const Branch = struct { parent: ?sg.ClusterId, nodes: []const sg.NodeId };
 
 // test: "parallel TD graph: one synthetic cluster per branch, members reassigned"
@@ -116,9 +114,7 @@ const Walk = struct {
 
     fn simplePath(w: *Walk, v: u32) bool {
         var cur = v;
-        while (w.verts[cur] == .node) : (cur = w.kids.children[cur][0]) {
-            if (w.kids.children[cur].len != 1) return w.kids.children[cur].len == 0;
-        }
+        while (w.verts[cur] == .node) : (cur = w.kids.children[cur][0]) if (w.kids.children[cur].len != 1) return w.kids.children[cur].len == 0;
         return false;
     }
 

@@ -7,7 +7,6 @@ const paint = @import("paint.zig");
 const pb = @import("base/ledger.zig");
 const sg = @import("sem_graph.zig");
 const Sketch = @import("sketch.zig").Sketch;
-
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 
@@ -34,9 +33,7 @@ const Won = struct {
     }
 
     fn fanIn(w: Won, realized: pb.RealizedBundles, pivot: []const u8) ?pb.SelectedBundle {
-        for (realized.selected_bundles) |sj| for (w.plan.groups) |g| {
-            if (g.id == sj.candidate_bundle and g.direction == .in and g.pivot == w.node(pivot)) return sj;
-        };
+        for (realized.selected_bundles) |sj| for (w.plan.groups) |g| if (g.id == sj.candidate_bundle and g.direction == .in and g.pivot == w.node(pivot)) return sj;
         return null;
     }
 

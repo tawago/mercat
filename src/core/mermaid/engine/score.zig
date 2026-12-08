@@ -2,11 +2,8 @@ const std = @import("std");
 const sketch = @import("sketch.zig");
 const validate = @import("layout/validate.zig");
 const geom = @import("score_geom.zig");
-
 pub const Direction = sketch.Direction;
-
 pub const RUNG_SCALE = [5]u64{ 16, 30, 32, SWITCH_TO_VERTICAL_SCALE, 50 };
-
 pub const SWITCH_TO_VERTICAL_SCALE: u64 = 36;
 pub const SWITCH_TO_HORIZONTAL_SCALE: u64 = 44;
 
@@ -37,11 +34,8 @@ pub const W_FOREIGN_JUNCTION: u64 = 8192;
 pub const W_ARROWHEAD_TRANSIT: u64 = 8192;
 pub const W_ARROW_BASE: u64 = 4096;
 pub const W_ARM_INTO_HEAD: u64 = 8192;
-
 pub const W_CELL_LOST: u64 = 512;
-
 pub const W_LABEL_DISPLACED: u64 = 592;
-
 pub const NATURAL_PREFERENCE_MARGIN: u64 = 128;
 
 pub fn displacesNatural(challenger: Score, natural: Score) bool {

@@ -5,9 +5,7 @@ const raster = @import("raster.zig");
 const sketch = @import("sketch.zig");
 const paint = @import("paint.zig");
 const BundlePermits = @import("base/ledger.zig").BundlePermits;
-
 pub const sem_graph = @import("sem_graph.zig");
-
 const EdgeId = sem_graph.EdgeId;
 
 pub const RenderResult = struct {
@@ -20,10 +18,7 @@ pub const RenderResult = struct {
     clipped: bool = false,
 };
 
-pub const RenderOptions = struct {
-    max_width: u32 = 120,
-    subgraph_edges: prim.SubgraphEdges = .bridge,
-};
+pub const RenderOptions = struct { max_width: u32 = 120, subgraph_edges: prim.SubgraphEdges = .bridge };
 
 fn axisName(d: sem_graph.Direction) []const u8 {
     return if (d == .TD) "TB" else @tagName(d);
@@ -64,15 +59,7 @@ pub fn renderGraph(allocator: std.mem.Allocator, graph: sem_graph.SemGraph, opti
     };
     const clipped = true_width > budget;
     if (clipped) std.log.warn("mermaid: diagram clipped: true width {d} > budget {d}", .{ true_width, budget });
-    return .{
-        .output = painted.text,
-        .runs = painted.runs,
-        .width = @min(true_width, budget),
-        .height = raster_report.lattice.height,
-        .is_fallback = false,
-        .fallback_reason = null,
-        .clipped = clipped,
-    };
+    return .{ .output = painted.text, .runs = painted.runs, .width = @min(true_width, budget), .height = raster_report.lattice.height, .is_fallback = false, .fallback_reason = null, .clipped = clipped };
 }
 
 fn chooseFor(aa: std.mem.Allocator, graph: sem_graph.SemGraph, bundle_permits: *const BundlePermits, options: RenderOptions) !select.Chosen {

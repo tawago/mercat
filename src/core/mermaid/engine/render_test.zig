@@ -6,7 +6,6 @@ const ladder = @import("budget.zig");
 const entry = @import("../flowchart/entry.zig");
 const select = @import("select.zig");
 const sem_graph = @import("sem_graph.zig");
-
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 

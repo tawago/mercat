@@ -1,6 +1,5 @@
 const std = @import("std");
 const prim = @import("prim");
-
 const displayWidth = prim.displayWidth;
 const wrapToWidth = prim.wrapToWidth;
 
@@ -33,12 +32,7 @@ test "prim: wrapToWidth splits on spaces, hard breaks and grapheme boundaries" {
 
 test "prim: wrapToWidth never exceeds its cap on text the strict measure rejects" {
     const a = std.testing.allocator;
-    const inputs = [_][]const u8{
-        "e\u{0301}\u{200B}e\u{0301}e\u{0301}",
-        "\u{00AD}e\u{0301}e\u{0301}e\u{0301}",
-        "e\u{0301}\x01e\u{0301}e\u{0301}",
-        "e\u{0301}\xffe\u{0301}e\u{0301} \x80\x80e\u{0301}",
-    };
+    const inputs = [_][]const u8{ "e\u{0301}\u{200B}e\u{0301}e\u{0301}", "\u{00AD}e\u{0301}e\u{0301}e\u{0301}", "e\u{0301}\x01e\u{0301}e\u{0301}", "e\u{0301}\xffe\u{0301}e\u{0301} \x80\x80e\u{0301}" };
     for (inputs) |text| {
         var cap: u32 = 1;
         while (cap <= 4) : (cap += 1) {
@@ -77,6 +71,6 @@ test "line breaks become the label line break; a break marker tolerates blanks a
 }
 
 test "edge kind and arrow ordinals are pinned" {
-    inline for (.{ "solid", "dotted", "thick", "invisible" }, 0..) |name, i| try std.testing.expectEqual(i, @intFromEnum(@field(prim.EdgeKind, name)));
-    inline for (.{ "none", "open", "filled", "circle", "cross", "diamond_filled", "diamond_hollow" }, 0..) |name, i| try std.testing.expectEqual(i, @intFromEnum(@field(prim.ArrowKind, name)));
+    inline for (.{ "solid", "dotted", "thick", "invisible" }, 0..) |name, i| try std.testing.expectEqual(i, @backingInt(@field(prim.EdgeKind, name)));
+    inline for (.{ "none", "open", "filled", "circle", "cross", "diamond_filled", "diamond_hollow" }, 0..) |name, i| try std.testing.expectEqual(i, @backingInt(@field(prim.ArrowKind, name)));
 }

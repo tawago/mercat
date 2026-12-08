@@ -9,17 +9,13 @@ const score_mod = @import("score.zig");
 const raster = @import("raster.zig");
 const motif_mod = @import("motif.zig");
 const ink_faults = @import("raster/ink_faults.zig");
-
 const Candidate = ladder.Candidate;
 
 pub fn resolvePermits(aa: std.mem.Allocator, graph: sem_graph.SemGraph) !permits_mod.BuildResult {
     return permits_mod.build(aa, graph, .joined);
 }
 
-pub const Chosen = struct {
-    cand: Candidate,
-    report: raster.RasterReport,
-};
+pub const Chosen = struct { cand: Candidate, report: raster.RasterReport };
 
 pub fn choose(aa: std.mem.Allocator, graph: sem_graph.SemGraph, bundle_permits: *const ledger.BundlePermits, max_width: u32, subgraph_edges: prim.SubgraphEdges) !Chosen {
     const candidates = try enumerateAll(aa, graph, bundle_permits, max_width);
@@ -28,10 +24,7 @@ pub fn choose(aa: std.mem.Allocator, graph: sem_graph.SemGraph, bundle_permits: 
     return .{ .cand = candidates[i], .report = evals[i].report };
 }
 
-pub const Settled = struct {
-    graph: sem_graph.SemGraph,
-    chosen: Chosen,
-};
+pub const Settled = struct { graph: sem_graph.SemGraph, chosen: Chosen };
 
 pub fn settle(aa: std.mem.Allocator, graph: sem_graph.SemGraph, max_width: u32, subgraph_edges: prim.SubgraphEdges) !Settled {
     const framed = try settleKeys(aa, graph, max_width, subgraph_edges);
@@ -183,11 +176,7 @@ fn labelCells(aa: std.mem.Allocator, lat: @FieldType(raster.RasterReport, "latti
     return out.items;
 }
 
-pub const Evaluation = struct {
-    counts: score_mod.RasterCounts,
-    score: score_mod.Score,
-    report: raster.RasterReport,
-};
+pub const Evaluation = struct { counts: score_mod.RasterCounts, score: score_mod.Score, report: raster.RasterReport };
 
 pub fn evaluate(aa: std.mem.Allocator, s: sketch_mod.Sketch, source_direction: sem_graph.Direction, index: u32, subgraph_edges: prim.SubgraphEdges) !Evaluation {
     const report = try raster.rasterize(aa, s, subgraph_edges);

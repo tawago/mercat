@@ -6,17 +6,9 @@ const ladder = @import("budget.zig");
 const select = @import("select.zig");
 const raster = @import("raster.zig");
 const paint = @import("paint.zig");
-
 pub const Candidate = ladder.Candidate;
-
 pub const Evaluation = select.Evaluation;
-
-pub const Drawn = struct {
-    text: []const u8,
-    true_width: u32,
-    height: u32,
-    budget_width: u32,
-};
+pub const Drawn = struct { text: []const u8, true_width: u32, height: u32, budget_width: u32 };
 
 pub fn list(aa: std.mem.Allocator, graph_in: sem_graph.SemGraph, max_width: u32) ![]const Candidate {
     const graph = if (graph_in.degradation.unshare_strays) (try select.settle(aa, graph_in, max_width, .bridge)).graph else graph_in;

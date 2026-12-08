@@ -3,7 +3,6 @@ const kit = @import("../../kit_test.zig");
 const sg = @import("../sem_graph.zig");
 const pb = @import("../base/ledger.zig");
 const planner = @import("permits.zig");
-
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const mkEdge = kit.mkEdge;

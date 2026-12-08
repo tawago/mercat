@@ -1,5 +1,4 @@
 const prim = @import("prim");
-
 pub const NodeId = prim.NodeId;
 pub const EdgeId = prim.EdgeId;
 pub const Dir4 = prim.Dir4;
@@ -14,7 +13,7 @@ pub const RailPolarity = enum(u1) {
     in = 1,
 
     pub fn pivotEnd(self: RailPolarity) Endpoint {
-        return @enumFromInt(@intFromEnum(self));
+        return @fromBackingInt(@intCast(@backingInt(self)));
     }
 };
 
@@ -23,11 +22,11 @@ pub const Endpoint = enum(u1) {
     target = 1,
 
     pub fn index(self: Endpoint) usize {
-        return @intFromEnum(self);
+        return @backingInt(self);
     }
 
     pub fn opposite(self: Endpoint) Endpoint {
-        return @enumFromInt(1 - self.index());
+        return @fromBackingInt(@intCast(1 - self.index()));
     }
 };
 

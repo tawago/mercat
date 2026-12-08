@@ -3,7 +3,6 @@ const kit = @import("../kit_test.zig");
 const sketch = @import("sketch.zig");
 const score = @import("score.zig");
 const geom = @import("score_geom.zig");
-
 const Score = score.Score;
 const eval = score.eval;
 const RUNG_SCALE = score.RUNG_SCALE;
@@ -11,7 +10,6 @@ const deadSpace = geom.deadSpace;
 const edgeStretch = geom.edgeStretch;
 const bends = geom.bends;
 const countCrossings = geom.countCrossings;
-
 const t = std.testing;
 
 fn testEdge(id: u32, polyline: []const sketch.Point) sketch.EdgePath {

@@ -1,15 +1,14 @@
 const std = @import("std");
 const ledger = @import("ledger.zig");
-
 const Order = std.math.Order;
 
 // test: "edge kind and arrow ordinals are pinned"
 pub fn edgeKindOrdinal(kind: anytype) u8 {
-    return @intFromEnum(kind);
+    return @backingInt(kind);
 }
 
 pub fn arrowEndOrdinal(arrow: anytype) u8 {
-    return @intFromEnum(arrow);
+    return @backingInt(arrow);
 }
 
 pub fn nodeKeyOrder(a: []const u8, b: []const u8) Order {
@@ -30,7 +29,7 @@ pub fn edgeKeyOrder(a: EdgeKey, b: EdgeKey) Order {
 pub const AttachmentKey = struct { opposite: []const u8, endpoint_side: ledger.EndpointSide, kind: u8, arrow_from: u8, arrow_to: u8, label: ?[]const u8 };
 
 pub fn attachmentKeyOrder(a: AttachmentKey, b: AttachmentKey) Order {
-    return first(&.{ nodeKeyOrder(a.opposite, b.opposite), std.math.order(@intFromEnum(a.endpoint_side), @intFromEnum(b.endpoint_side)), styleOrder(a, b) });
+    return first(&.{ nodeKeyOrder(a.opposite, b.opposite), std.math.order(@backingInt(a.endpoint_side), @backingInt(b.endpoint_side)), styleOrder(a, b) });
 }
 
 fn styleOrder(a: anytype, b: @TypeOf(a)) Order {

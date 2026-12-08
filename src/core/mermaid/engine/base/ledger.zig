@@ -1,26 +1,12 @@
 const std = @import("std");
-
 pub const NodeId = u32;
 pub const EdgeId = u32;
 pub const CandidateBundleId = u32;
 pub const SelectedBundleId = u32;
-
 pub const BundlePolicy = enum { joined };
-
 pub const BundleDirection = enum { out, in };
-
-pub const CandidateBundle = struct {
-    id: CandidateBundleId,
-    direction: BundleDirection,
-    pivot: NodeId,
-    members: []const EdgeId,
-};
-
-pub const BundleMembership = struct {
-    edge: EdgeId,
-    source_group: ?CandidateBundleId,
-    target_group: ?CandidateBundleId,
-};
+pub const CandidateBundle = struct { id: CandidateBundleId, direction: BundleDirection, pivot: NodeId, members: []const EdgeId };
+pub const BundleMembership = struct { edge: EdgeId, source_group: ?CandidateBundleId, target_group: ?CandidateBundleId };
 
 pub const BundlePermits = struct {
     policy: BundlePolicy,
@@ -45,18 +31,8 @@ pub const MembershipDisposition = union(enum) {
     },
 };
 
-pub const SelectedBundle = struct {
-    id: SelectedBundleId,
-    candidate_bundle: CandidateBundleId,
-    members: []const EdgeId,
-};
-
-pub const RealizedEdgeMembership = struct {
-    edge: EdgeId,
-    source: ?MembershipDisposition,
-    target: ?MembershipDisposition,
-};
-
+pub const SelectedBundle = struct { id: SelectedBundleId, candidate_bundle: CandidateBundleId, members: []const EdgeId };
+pub const RealizedEdgeMembership = struct { edge: EdgeId, source: ?MembershipDisposition, target: ?MembershipDisposition };
 pub const EndpointSide = enum(u1) { source_exit = 0, target_entry = 1 };
 
 pub const RealizedBundles = struct {
