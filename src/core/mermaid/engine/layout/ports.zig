@@ -93,11 +93,7 @@ pub fn derive(a: std.mem.Allocator, graph: sg.SemGraph, plan: pb.BundlePermits, 
     for (graph.edges) |edge| {
         if (edge.from == edge.to) {
             inline for ([2]pb.EndpointSide{ .source_exit, .target_entry }) |es| {
-                try out.append(a, .{
-                    .node = edge.from,
-                    .side = selfLoopSide(direction, es),
-                    .attachment = .{ .key = try edgeAttachmentKey(graph, edge, es), .edge = edge.id },
-                });
+                try out.append(a, .{ .node = edge.from, .side = selfLoopSide(direction, es), .attachment = .{ .key = try edgeAttachmentKey(graph, edge, es), .edge = edge.id } });
             }
             continue;
         }
@@ -122,15 +118,7 @@ pub fn derive(a: std.mem.Allocator, graph: sg.SemGraph, plan: pb.BundlePermits, 
                 if (fused_u) |ui| {
                     try fused_leaves.append(a, .{ .u = ui, .node = n, .side = sd, .es = es, .edge = edge.id });
                 } else {
-                    try out.append(a, .{
-                        .node = n,
-                        .side = sd,
-                        .attachment = .{
-                            .key = try edgeAttachmentKey(graph, edge, es),
-                            .edge = edge.id,
-                            .group = independentGroup(disp),
-                        },
-                    });
+                    try out.append(a, .{ .node = n, .side = sd, .attachment = .{ .key = try edgeAttachmentKey(graph, edge, es), .edge = edge.id, .group = independentGroup(disp) } });
                 }
             }
         }
@@ -139,11 +127,7 @@ pub fn derive(a: std.mem.Allocator, graph: sg.SemGraph, plan: pb.BundlePermits, 
         const gi = groupIndexById(plan.groups, sel.candidate_bundle) orelse return error.InvalidSemGraph;
         const group = plan.groups[gi];
         const es: pb.EndpointSide = if (group.direction == .out) .source_exit else .target_entry;
-        try out.append(a, .{
-            .node = group.pivot,
-            .side = forwardSide(direction, es),
-            .attachment = try railPivot(graph, es, sel.members, sel.candidate_bundle),
-        });
+        try out.append(a, .{ .node = group.pivot, .side = forwardSide(direction, es), .attachment = try railPivot(graph, es, sel.members, sel.candidate_bundle) });
     }
     for (fused_leaves.items, 0..) |head, i| {
         if (seenLeaf(fused_leaves.items[0..i], head)) continue;
@@ -151,11 +135,7 @@ pub fn derive(a: std.mem.Allocator, graph: sg.SemGraph, plan: pb.BundlePermits, 
         for (fused_leaves.items[i..]) |leaf| {
             if (leaf.u == head.u and leaf.node == head.node and leaf.side == head.side) try members.append(a, leaf.edge);
         }
-        try out.append(a, .{
-            .node = head.node,
-            .side = head.side,
-            .attachment = try railPivot(graph, head.es, try members.toOwnedSlice(a), null),
-        });
+        try out.append(a, .{ .node = head.node, .side = head.side, .attachment = try railPivot(graph, head.es, try members.toOwnedSlice(a), null) });
     }
     return try out.toOwnedSlice(a);
 }
@@ -190,11 +170,7 @@ pub fn deriveFanAttachments(a: std.mem.Allocator, graph: sg.SemGraph, direction:
                 try out.append(a, .{ .node = node, .side = side, .attachment = rail });
                 continue;
             }
-            try out.append(a, .{
-                .node = node,
-                .side = side,
-                .attachment = .{ .key = try edgeAttachmentKey(graph, edge, endpoint), .edge = edge.id },
-            });
+            try out.append(a, .{ .node = node, .side = side, .attachment = .{ .key = try edgeAttachmentKey(graph, edge, endpoint), .edge = edge.id } });
         }
     }
     return try out.toOwnedSlice(a);
@@ -228,24 +204,14 @@ fn railPivot(graph: sg.SemGraph, endpoint: pb.EndpointSide, members: []const pb.
             best_edge = member;
         }
     }
-    return .{
-        .class = .rail_pivot,
-        .key = best orelse return error.InvalidSemGraph,
-        .edge = best_edge,
-        .group = group,
-        .members = members,
-    };
+    return .{ .class = .rail_pivot, .key = best orelse return error.InvalidSemGraph, .edge = best_edge, .group = group, .members = members };
 }
 
 pub fn withoutDischarged(a: std.mem.Allocator, derived: []const DerivedAttachment, bundles: pb.RealizedBundles) error{OutOfMemory}![]const DerivedAttachment {
     if (bundles.discharged.len == 0) return derived;
     var out: std.ArrayListUnmanaged(DerivedAttachment) = .empty;
     for (derived) |item| {
-        const edge = item.attachment.edge orelse {
-            try out.append(a, item);
-            continue;
-        };
-        if (rail_closure.contains(bundles.discharged, edge)) continue;
+        if (item.attachment.edge) |edge| if (rail_closure.contains(bundles.discharged, edge)) continue;
         try out.append(a, item);
     }
     return out.toOwnedSlice(a);
@@ -266,10 +232,7 @@ pub fn sideDemand(derived: []const DerivedAttachment, node: pb.NodeId) SideDeman
     for (derived) |item| {
         if (item.node != node) continue;
         switch (item.side) {
-            .north => d.north += 1,
-            .south => d.south += 1,
-            .east => d.east += 1,
-            .west => d.west += 1,
+            inline else => |side| @field(d, @tagName(side)) += 1,
         }
     }
     return d;
@@ -307,15 +270,15 @@ pub fn allocateRuled(a: std.mem.Allocator, side_len: u32, rules: []const u32, at
     if (hasKeyCollision(attachments)) return .key_collision;
     const demand: u32 = @intCast(attachments.len);
     if (!satisfiable(freeLen(side_len, rules), demand)) return .capacity_exceeded;
+    return .{ .assigned = try assignSorted(a, side_len, rules, attachments) };
+}
+
+pub fn assignSorted(a: std.mem.Allocator, side_len: u32, rules: []const u32, attachments: []const Attachment) error{OutOfMemory}![]const Assignment {
     const sorted = try a.dupe(Attachment, attachments);
     std.mem.sort(Attachment, sorted, {}, attachmentLess);
     const out = try a.alloc(Assignment, sorted.len);
-    for (sorted, out, 0..) |att, *slot, i| slot.* = .{
-        .attachment = att,
-        .ordinal = @intCast(i),
-        .offset = ruledOffsetAt(side_len, rules, demand, @intCast(i)),
-    };
-    return .{ .assigned = out };
+    for (sorted, out, 0..) |att, *slot, i| slot.* = .{ .attachment = att, .ordinal = @intCast(i), .offset = ruledOffsetAt(side_len, rules, @intCast(sorted.len), @intCast(i)) };
+    return out;
 }
 
 fn hasKeyCollision(attachments: []const Attachment) bool {

@@ -116,7 +116,7 @@ fn buildSketch(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGra
     const compact_x = (graph.direction == .TD) and !opts.is_direction_rotated;
     try x_assign.spread(a, graph, geom, lg, layerSpacing(graph.direction, opts), compact_x);
     if (fans.len > 0) fan_mod.gateFanInSharedLabels(fans, geom);
-    if (fans.len > 0) try fan_lanes.assignLanes(NodeGeom, a, graph, lg, geom, fans, decision.bundles);
+    if (fans.len > 0) try fan_lanes.assignLanes(a, graph, lg, geom, fans, decision.bundles);
     if (fans.len > 0) fan_mod.refreshLabelWidths(graph, fans);
     assignY(geom, lg.layers, layer_h, v_sp_per_gap);
     try pressure.run(a, graph, lg, geom, fans, v_sp_per_gap, opts, compact_x);
@@ -166,11 +166,7 @@ fn buildSketch(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGra
         .clusters = &.{},
         .edges = edges_out,
         .rails = rails_out,
-        .sharing = .{
-            .realized = decision.bundles,
-            .bundles = sketch_ports.appendPortShares(a, base_sets, edges_out) catch base_sets,
-            .claims = edges_result.claims,
-        },
+        .sharing = .{ .realized = decision.bundles, .bundles = sketch_ports.appendPortShares(a, base_sets, edges_out) catch base_sets, .claims = edges_result.claims },
         .edge_colours = graph.edge_colours,
         .end_labels = graph.end_labels,
         .end_side = graph.end_side,

@@ -76,15 +76,7 @@ fn allocateTrack(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredG
             orig.to,
             RAIL_PAD,
         ) orelse fallback_base;
-        try items.append(a, .{
-            .eid = orig.id,
-            .from = orig.from,
-            .to = orig.to,
-            .lo = lo,
-            .hi = hi,
-            .span = hi - lo,
-            .base = base,
-        });
+        try items.append(a, .{ .eid = orig.id, .from = orig.from, .to = orig.to, .lo = lo, .hi = hi, .span = hi - lo, .base = base });
     }
     var members: std.ArrayListUnmanaged(BackEdgeRail) = .empty;
     defer members.deinit(a);
@@ -189,13 +181,7 @@ pub fn splitTracks(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.Layere
         const w = lg.real_index.get(e.to) orelse continue;
         const from = graph.nodeById(e.from) orelse continue;
         const to = graph.nodeById(e.to) orelse continue;
-        try items.append(a, .{
-            .edge = e.id,
-            .layer = layer_of[v],
-            .span = if (layer_of[v] > layer_of[w]) layer_of[v] - layer_of[w] else layer_of[w] - layer_of[v],
-            .from = from.raw_id,
-            .to = to.raw_id,
-        });
+        try items.append(a, .{ .edge = e.id, .layer = layer_of[v], .span = if (layer_of[v] > layer_of[w]) layer_of[v] - layer_of[w] else layer_of[w] - layer_of[v], .from = from.raw_id, .to = to.raw_id });
     }
     std.mem.sort(TrackItem, items.items, {}, TrackItem.lessThan);
     var upper: std.ArrayListUnmanaged(sg.EdgeId) = .empty;

@@ -75,20 +75,7 @@ fn tryBorder(a: std.mem.Allocator, sl: Slot, edge: sg.EdgeId, placements: []cons
 }
 
 pub fn place(edge: sg.EdgeId, end: u1, el: prim.EndLabel, port: sketch.Point, side: sketch.Dir4, decorated: bool, flip: bool) Slot {
-    const s: Slot = .{
-        .edge = edge,
-        .end = end,
-        .node = el.node,
-        .text = el.text,
-        .port = port,
-        .step = side.delta(),
-        .first_host = 0,
-        .last_host = 0,
-        .row = 0,
-        .first = 0,
-        .last = 0,
-        .decorated = decorated,
-    };
+    const s: Slot = .{ .edge = edge, .end = end, .node = el.node, .text = el.text, .port = port, .step = side.delta(), .first_host = 0, .last_host = 0, .row = 0, .first = 0, .last = 0, .decorated = decorated };
     return hostedAt(s, firstHost(decorated), flip);
 }
 

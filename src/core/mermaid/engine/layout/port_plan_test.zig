@@ -14,9 +14,7 @@ fn edge(id: u32, to: u32, kind: sg.EdgeKind) sg.Edge {
 
 fn productionLayout(a: std.mem.Allocator, g: sg.SemGraph) !sk.Sketch {
     const built = try permits.build(a, g, .joined);
-    return coords.layout(a, g, .{
-        .bundle_permits = &built.plan,
-    });
+    return coords.layout(a, g, .{ .bundle_permits = &built.plan });
 }
 
 fn pathById(s: sk.Sketch, id: pb.EdgeId) sk.EdgePath {
@@ -321,11 +319,7 @@ test "allocated east ports on a ruled placement skip its rule rows and keep thei
     const edges = [_]sg.Edge{ link(0, 0, 1), link(1, 0, 2), link(2, 0, 3) };
     const graph = kit.mkGraph(.TD, &nodes, &edges);
     var derived: [3]ports.DerivedAttachment = undefined;
-    for (&derived, 0..) |*d, i| d.* = .{
-        .node = 0,
-        .side = .east,
-        .attachment = .{ .key = try ports.edgeAttachmentKey(graph, edges[i], .source_exit), .edge = @intCast(i) },
-    };
+    for (&derived, 0..) |*d, i| d.* = .{ .node = 0, .side = .east, .attachment = .{ .key = try ports.edgeAttachmentKey(graph, edges[i], .source_exit), .edge = @intCast(i) } };
     const placements = [_]sk.NodePlacement{
         .{ .id = 0, .rect = .{ .x = 0, .y = 0, .w = 7, .h = 9 }, .shape = .rect, .lines = &.{}, .cluster_id = null, .rules = &.{ 3, 6 } },
         .{ .id = 1, .rect = .{ .x = 12, .y = 0, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },

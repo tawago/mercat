@@ -96,13 +96,7 @@ fn membersOf(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph
         if (invisible.contains(p.edge_id)) continue;
         const edge = graph.edgeById(p.edge_id) orelse continue;
         const leaf = if (p.long) (if (f.direction == .out) edge.to else edge.from) else nodeId(lg, p.peer_idx);
-        out.append(a, .{
-            .edge = p.edge_id,
-            .leaf = leaf,
-            .kind = tie_break.edgeKindOrdinal(edge.kind),
-            .arrow_free = sg.arrowFree(edge),
-            .undecorated = sg.undecorated(edge),
-        }) catch return error.OutOfMemory;
+        out.append(a, .{ .edge = p.edge_id, .leaf = leaf, .kind = tie_break.edgeKindOrdinal(edge.kind), .arrow_free = sg.arrowFree(edge), .undecorated = sg.undecorated(edge) }) catch return error.OutOfMemory;
     }
     return out.toOwnedSlice(a);
 }

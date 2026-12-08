@@ -255,13 +255,7 @@ fn buildEdgesOrdered(j: Job, ahead: []const sg.EdgeId) error{OutOfMemory}!EdgesR
         try out.append(a, rp.path(orig, poly, port_from, port_to, role));
         try polys.append(a, poly);
     }
-    return .{
-        .edges = out.items,
-        .polylines = polys.items,
-        .rails = drawn.rails,
-        .bundles = try fan_mod.coSets(a, j.fans),
-        .claims = try fan_provenance.build(a, graph, placements, j.fans, bundles, out.items, bar_views),
-    };
+    return .{ .edges = out.items, .polylines = polys.items, .rails = drawn.rails, .bundles = try fan_mod.coSets(a, j.fans), .claims = try fan_provenance.build(a, graph, placements, j.fans, bundles, out.items, bar_views) };
 }
 
 fn hitOf(fans: []const fan_mod.Fan, edge: sg.EdgeId) ?fan_mod.LookupHit {

@@ -37,9 +37,7 @@ test "fan provenance: realized fan-in Rail claims the pivot; feasible labeled fa
     };
     const permits: ledger.BundlePermits = .{ .policy = .joined, .groups = &groups, .memberships = &memberships };
 
-    const rail = try coords.layout(kit.arena(), graph(.TD, &nodes, &edges, &.{}), .{
-        .bundle_permits = &permits,
-    });
+    const rail = try coords.layout(kit.arena(), graph(.TD, &nodes, &edges, &.{}), .{ .bundle_permits = &permits });
     try testing.expectEqual(@as(usize, 1), rail.rails.len);
     try testing.expectEqual(sketch.EdgeRole.fan_in_dropper, rail.rails[0].role);
     try testing.expectEqual(@as(usize, 1), rail.sharing.claims.len);

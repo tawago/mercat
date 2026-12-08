@@ -28,11 +28,7 @@ pub fn build(a: std.mem.Allocator, graph: sg.SemGraph, placements: []const sketc
                 continue;
             }
             const owned = try members.toOwnedSlice(a);
-            const claim: rail_star.RailClaim = .{
-                .id = @intCast(out.items.len + 1),
-                .polarity = if (f.direction == .out) .out else .in,
-                .members = owned,
-            };
+            const claim: rail_star.RailClaim = .{ .id = @intCast(out.items.len + 1), .polarity = if (f.direction == .out) .out else .in, .members = owned };
             std.debug.assert(rail_star.check(claim).derived_pivot == f.pivot);
             try out.append(a, claim);
         }

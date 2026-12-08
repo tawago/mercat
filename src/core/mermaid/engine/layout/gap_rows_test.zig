@@ -56,10 +56,7 @@ test "pack row precedence: arrivals sit nearer the target, stems wait for foreig
             .{ .gap = 0, .lo = 0, .hi = 10, .kind = .fan_out, .stems = &.{10}, .taps = &.{ 0, 10 } },
             .{ .gap = 0, .lo = 10, .hi = 30, .kind = .fan_out, .stems = &.{30}, .taps = &.{ 10, 30 } },
         }, .rows = &.{ .{ .lo = 0, .row = 1 }, .{ .lo = 10, .row = 0 } } },
-        .{ .claims = &.{
-            .{ .gap = 0, .lo = 0, .hi = 20, .kind = .fan_in, .stems = &.{0}, .taps = &.{ 0, 20 } },
-            .{ .gap = 0, .lo = 0, .hi = 20, .kind = .fan_in, .stems = &.{20}, .taps = &.{ 0, 20 } },
-        }, .rows_used = 2 },
+        .{ .claims = &.{ .{ .gap = 0, .lo = 0, .hi = 20, .kind = .fan_in, .stems = &.{0}, .taps = &.{ 0, 20 } }, .{ .gap = 0, .lo = 0, .hi = 20, .kind = .fan_in, .stems = &.{20}, .taps = &.{ 0, 20 } } }, .rows_used = 2 },
         .{ .claims = &.{
             .{ .gap = 0, .lo = 30, .hi = 59, .kind = .corridor_entry, .end = .entry, .stems = &.{51}, .taps = &.{59} },
             .{ .gap = 0, .lo = 51, .hi = 71, .kind = .fan_out, .stems = &.{71}, .taps = &.{51} },

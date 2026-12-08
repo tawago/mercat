@@ -120,10 +120,7 @@ test "a rail honours a foreign decorated terminal's reservation and ignores its 
     }, .kind = .solid };
     const flat = B(&.{ .{ 10, 0, 5, 3 }, .{ 0, 10, 5, 3 }, .{ 20, 10, 5, 3 }, .{ 10, 10, 5, 3 } });
     const tall = B(&.{ .{ 10, 0, 5, 3 }, .{ 0, 10, 5, 3 }, .{ 20, 10, 5, 3 }, .{ 14, 8, 5, 3 } });
-    try expect(!try scene(flat, &.{
-        .{ .edge = 0, .source = S2, .target = N2, .target_decorated = true },
-        .{ .edge = 1, .source = S2, .target = port(2, .north, 2), .target_decorated = true },
-    }).railReserved(rail));
+    try expect(!try scene(flat, &.{ .{ .edge = 0, .source = S2, .target = N2, .target_decorated = true }, .{ .edge = 1, .source = S2, .target = port(2, .north, 2), .target_decorated = true } }).railReserved(rail));
     try expect(!try scene(tall, &.{.{ .edge = 7, .source = port(0, .south, 0), .target = port(3, .north, 2) }}).railReserved(rail));
     try expect(try scene(tall, &.{.{ .edge = 7, .source = port(0, .south, 0), .target = port(3, .north, 2), .target_decorated = true }}).railReserved(rail));
     try expect(!try scene(flat, &.{.{ .edge = 7, .source = port(3, .south, 2), .target = N2, .target_decorated = true }}).railReserved(rail));
@@ -157,10 +154,7 @@ test "a pushed detour run takes the next gap row and is null where the push meet
 }
 
 test "decorated terminal pseudo-boxes cover the head cell and its laterals for foreign edges only" {
-    const sc = scene(B(&two), &.{
-        .{ .edge = 0, .source = S2, .target = N2, .target_decorated = true },
-        .{ .edge = 1, .source = port(1, .east, 1), .target = port(0, .east, 1) },
-    });
+    const sc = scene(B(&two), &.{ .{ .edge = 0, .source = S2, .target = N2, .target_decorated = true }, .{ .edge = 1, .source = port(1, .east, 1), .target = port(0, .east, 1) } });
     const foreign = try sc.guarded(5);
     try eq(3, foreign.len);
     try eq(lk.rect(.{ 1, 9, 3, 1 }), foreign[2].rect);

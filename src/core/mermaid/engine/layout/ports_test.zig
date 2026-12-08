@@ -6,11 +6,7 @@ const sg = @import("../sem_graph.zig");
 const sk = @import("../sketch.zig");
 
 fn att(opposite: []const u8, es: pb.EndpointSide, edge_id: u32, center: i32) ports.Attachment {
-    return .{
-        .key = .{ .opposite = opposite, .endpoint_side = es, .kind = 0, .arrow_from = 0, .arrow_to = 2, .label = null },
-        .edge = edge_id,
-        .opposite_center = center,
-    };
+    return .{ .key = .{ .opposite = opposite, .endpoint_side = es, .kind = 0, .arrow_from = 0, .arrow_to = 2, .label = null }, .edge = edge_id, .opposite_center = center };
 }
 
 fn assigned(result: ports.Allocation) ![]const ports.Assignment {
@@ -175,20 +171,10 @@ test "derivation: a committed group consumes one rail pivot attachment keyed by 
     const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 0, 2) };
     const graph = kit.mkGraph(.TD, &nodes, &edges);
     const groups = [_]pb.CandidateBundle{.{ .id = 0, .direction = .out, .pivot = 0, .members = &.{ 0, 1 } }};
-    const plan: pb.BundlePermits = .{
-        .policy = .joined,
-        .groups = &groups,
-        .memberships = &.{
-            .{ .edge = 0, .source_group = 0, .target_group = null },
-            .{ .edge = 1, .source_group = 0, .target_group = null },
-        },
-    };
+    const plan: pb.BundlePermits = .{ .policy = .joined, .groups = &groups, .memberships = &.{ .{ .edge = 0, .source_group = 0, .target_group = null }, .{ .edge = 1, .source_group = 0, .target_group = null } } };
     const bundles: pb.RealizedBundles = .{
         .selected_bundles = &.{.{ .id = 0, .candidate_bundle = 0, .members = &.{ 0, 1 } }},
-        .memberships = &.{
-            .{ .edge = 0, .source = .{ .selected = 0 }, .target = null },
-            .{ .edge = 1, .source = .{ .selected = 0 }, .target = null },
-        },
+        .memberships = &.{ .{ .edge = 0, .source = .{ .selected = 0 }, .target = null }, .{ .edge = 1, .source = .{ .selected = 0 }, .target = null } },
     };
     const derived = try ports.derive(a, graph, plan, bundles, .TD, &.{}, &.{});
     const south = try ports.forSide(a, derived, 0, .south);
@@ -220,10 +206,7 @@ test "a fused union's leaf node exits through one shared attachment" {
         .{ .edge = 3, .source_group = null, .target_group = 1 },
     } };
     const bundles: pb.RealizedBundles = .{
-        .selected_bundles = &.{
-            .{ .id = 0, .candidate_bundle = 0, .members = &.{ 0, 2 } },
-            .{ .id = 1, .candidate_bundle = 1, .members = &.{ 1, 3 } },
-        },
+        .selected_bundles = &.{ .{ .id = 0, .candidate_bundle = 0, .members = &.{ 0, 2 } }, .{ .id = 1, .candidate_bundle = 1, .members = &.{ 1, 3 } } },
         .memberships = &.{
             .{ .edge = 0, .source = null, .target = .{ .selected = 0 } },
             .{ .edge = 1, .source = null, .target = .{ .selected = 1 } },
@@ -284,10 +267,7 @@ test "V-D-PORT-06: realized Km1 fan-IN derives one north pivot attachment and ke
     const memberships = [_]pb.RealizedEdgeMembership{
         .{ .edge = 0, .source = null, .target = .{ .selected = 0 } }, .{ .edge = 1, .source = null, .target = .{ .selected = 0 } },
     };
-    const bundles: pb.RealizedBundles = .{
-        .selected_bundles = &.{.{ .id = 0, .candidate_bundle = 0, .members = &.{ 0, 1 } }},
-        .memberships = &memberships,
-    };
+    const bundles: pb.RealizedBundles = .{ .selected_bundles = &.{.{ .id = 0, .candidate_bundle = 0, .members = &.{ 0, 1 } }}, .memberships = &memberships };
     const derived = try ports.derive(a, graph, permit, bundles, .TD, &.{}, &.{});
     const target = try ports.forSide(a, derived, 2, .north);
     try std.testing.expectEqual(@as(usize, 1), target.len);

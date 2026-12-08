@@ -46,11 +46,5 @@ pub fn decide(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGrap
     } else if (private_peers) {
         attachments = ports.deriveFanAttachments(a, graph, graph.direction, lg.reversed_edges, lg.upper_back_edges, fans.items) catch &.{};
     }
-    return .{
-        .fans = fans.items,
-        .bundles = bundles,
-        .attachments = attachments,
-        .port_active = port_active,
-        .plan_realized = if (plan) |p| p.scope == .flat or (p.scope == .piece and bundles.selected_bundles.len != 0) else false,
-    };
+    return .{ .fans = fans.items, .bundles = bundles, .attachments = attachments, .port_active = port_active, .plan_realized = if (plan) |p| p.scope == .flat or (p.scope == .piece and bundles.selected_bundles.len != 0) else false };
 }

@@ -31,10 +31,6 @@ const Rail = struct {
     phantom: bool,
 };
 
-fn centerX(comptime G: type, g: G) i32 {
-    return g.x + @divTrunc(@as(i32, @intCast(g.w)), 2);
-}
-
 fn nodeId(lg: sugiyama.LayeredGraph, idx: u32) sg.NodeId {
     return switch (lg.nodes[idx]) {
         .real => |id| id,
@@ -48,7 +44,7 @@ fn leafOf(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, f: Fan, p: fan_mod.FanE
     return nodeId(lg, p.peer_idx);
 }
 
-pub fn assignLanes(comptime G: type, a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []const G, fans: []Fan, bundles: pb.RealizedBundles) error{OutOfMemory}!void {
+pub fn assignLanes(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []const @import("node_geom.zig").NodeGeom, fans: []Fan, bundles: pb.RealizedBundles) error{OutOfMemory}!void {
     if (fans.len == 0 or lg.layers.len < 2) return;
     const ngaps: u32 = @intCast(lg.layers.len - 1);
     var invisible: std.AutoHashMapUnmanaged(sg.EdgeId, void) = .empty;
@@ -80,65 +76,33 @@ pub fn assignLanes(comptime G: type, a: std.mem.Allocator, graph: sg.SemGraph, l
     }
     for (fans, 0..) |f, fi| {
         if (f.source_layer >= ngaps) continue;
-        const pivot_cx = centerX(G, geom[f.pivot_idx]);
+        const pivot_cx = geom[f.pivot_idx].centerX();
         var lo: i32 = pivot_cx;
         var hi: i32 = pivot_cx;
         var has_run = false;
         var edges: std.ArrayListUnmanaged(Edge) = .empty;
         errdefer edges.deinit(a);
-        if (f.direction == .out) {
-            for (f.peers) |p| {
-                if (!p.shared) continue;
-                if (invisible.contains(p.edge_id)) {
-                    if (rc.contains(bundles.discharged, p.edge_id)) try pruned_gaps.put(a, f.source_layer, {});
-                    continue;
-                }
-                const cx = centerX(G, geom[p.peer_idx]);
-                if (cx != pivot_cx) has_run = true;
-                lo = @min(lo, cx);
-                hi = @max(hi, cx);
-                try edges.append(a, .{
-                    .from = nodeId(lg, f.pivot_idx),
-                    .to = leafOf(graph, lg, f, p),
-                    .blocks_leaf_trace = blocking.contains(p.edge_id),
-                    .style = style_of.get(p.edge_id) orelse 0,
-                    .fusion_closed = closed.contains(p.edge_id),
-                });
+        const out = f.direction == .out;
+        for (f.peers) |p| {
+            if (!p.shared) continue;
+            if (invisible.contains(p.edge_id)) {
+                if (rc.contains(bundles.discharged, p.edge_id)) try pruned_gaps.put(a, f.source_layer, {});
+                continue;
             }
-        } else {
-            for (f.peers) |p| {
-                if (!p.shared) continue;
-                if (invisible.contains(p.edge_id)) {
-                    if (rc.contains(bundles.discharged, p.edge_id)) try pruned_gaps.put(a, f.source_layer, {});
-                    continue;
-                }
-                if (fanout_edges.contains(p.edge_id)) continue;
-                const cx = centerX(G, geom[p.peer_idx]);
-                if (cx != pivot_cx) has_run = true;
-                lo = @min(lo, cx);
-                hi = @max(hi, cx);
-                try edges.append(a, .{
-                    .from = leafOf(graph, lg, f, p),
-                    .to = nodeId(lg, f.pivot_idx),
-                    .blocks_leaf_trace = blocking.contains(p.edge_id),
-                    .style = style_of.get(p.edge_id) orelse 0,
-                    .fusion_closed = closed.contains(p.edge_id),
-                });
-            }
+            if (!out and fanout_edges.contains(p.edge_id)) continue;
+            const cx = geom[p.peer_idx].centerX();
+            if (cx != pivot_cx) has_run = true;
+            lo = @min(lo, cx);
+            hi = @max(hi, cx);
+            const pivot = nodeId(lg, f.pivot_idx);
+            const leaf = leafOf(graph, lg, f, p);
+            try edges.append(a, .{ .from = if (out) pivot else leaf, .to = if (out) leaf else pivot, .blocks_leaf_trace = blocking.contains(p.edge_id), .style = style_of.get(p.edge_id) orelse 0, .fusion_closed = closed.contains(p.edge_id) });
         }
         if (edges.items.len == 0) {
             edges.deinit(a);
             continue;
         }
-        try rails.append(a, .{
-            .fan_idx = @intCast(fi),
-            .gap = f.source_layer,
-            .lo = lo,
-            .hi = hi,
-            .edges = try edges.toOwnedSlice(a),
-            .has_run = has_run,
-            .phantom = f.direction == .out and allPeersJoinArrivals(f, bundles),
-        });
+        try rails.append(a, .{ .fan_idx = @intCast(fi), .gap = f.source_layer, .lo = lo, .hi = hi, .edges = try edges.toOwnedSlice(a), .has_run = has_run, .phantom = f.direction == .out and allPeersJoinArrivals(f, bundles) });
     }
     var gap: u32 = 0;
     while (gap < ngaps) : (gap += 1) {

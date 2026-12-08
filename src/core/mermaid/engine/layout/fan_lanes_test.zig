@@ -12,8 +12,7 @@ const NodeGeom = @import("node_geom.zig").NodeGeom;
 pub const Geom = struct { x: i32, w: u32, y: i32 = 0, h: u32 = 1 };
 
 pub fn buildPiece(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []const Geom, fans: []const fan.Fan, bundles: pb.RealizedBundles, plan: port_plan.Plan, bases: []const u32, supers: []const gap_rows.Super, departures: []const sg.NodeId) !gap_rows.Ledger {
-    const placed = try a.alloc(NodeGeom, geom.len);
-    for (geom, placed) |g, *out| out.* = .{ .x = g.x, .y = g.y, .w = g.w, .h = g.h, .layer = 0 };
+    const placed = try placedOf(a, geom);
     for (lg.layers, 0..) |row, layer| for (row) |idx| {
         placed[idx].layer = @intCast(layer);
     };
@@ -26,28 +25,19 @@ pub fn buildPiece(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.Layered
     return gap_rows.buildPiece(a, graph, indexed, placed, fans, bundles, plan, bases, supers, departures, .{});
 }
 
+pub fn placedOf(a: std.mem.Allocator, geom: []const Geom) ![]NodeGeom {
+    const placed = try a.alloc(NodeGeom, geom.len);
+    for (geom, placed) |g, *out| out.* = .{ .x = g.x, .y = g.y, .w = g.w, .h = g.h, .layer = 0 };
+    return placed;
+}
+
 pub fn mkLg(nodes: []sugiyama.LayerNode, layers: [][]u32, edges: []sugiyama.LayerEdge, reversed: []sg.EdgeId) sugiyama.LayeredGraph {
-    return .{
-        .nodes = nodes,
-        .layers = layers,
-        .edges = edges,
-        .reversed_edges = reversed,
-        .real_index = .empty,
-        .arena = null,
-    };
+    return .{ .nodes = nodes, .layers = layers, .edges = edges, .reversed_edges = reversed, .real_index = .empty, .arena = null };
 }
 
 pub fn mkGraph(a: std.mem.Allocator, ledges: []const sugiyama.LayerEdge) !sg.SemGraph {
     const es = try a.alloc(sg.Edge, ledges.len);
-    for (ledges, es) |le, *e| e.* = .{
-        .id = le.edge,
-        .from = le.from,
-        .to = le.to,
-        .kind = .solid,
-        .arrow_from = .none,
-        .arrow_to = .filled,
-        .label = null,
-    };
+    for (ledges, es) |le, *e| e.* = .{ .id = le.edge, .from = le.from, .to = le.to, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null };
     return .{ .direction = .TD, .nodes = &.{}, .edges = es, .clusters = &.{}, .classes = &.{}, .arena = null };
 }
 
@@ -86,7 +76,7 @@ test "incomplete overlapping fans get separate lanes" {
     const aa = arena.allocator();
     const graph = try mkGraph(aa, &edges);
     const fans = try fan.detect(aa, graph, lg);
-    try fan_lanes.assignLanes(Geom, aa, graph, lg, &geom, fans, .{});
+    try fan_lanes.assignLanes(aa, graph, lg, try placedOf(aa, &geom), fans, .{});
 
     const lane_a = laneOfPivot(fans, .out, 0);
     const lane_c = laneOfPivot(fans, .out, 2);
@@ -104,15 +94,7 @@ test "incomplete overlapping fans get separate lanes" {
 
 pub fn mkBareGraph(a: std.mem.Allocator, ledges: []const sugiyama.LayerEdge, extra: []const sg.Edge) !sg.SemGraph {
     const es = try a.alloc(sg.Edge, ledges.len + extra.len);
-    for (ledges, es[0..ledges.len]) |le, *e| e.* = .{
-        .id = le.edge,
-        .from = le.from,
-        .to = le.to,
-        .kind = .solid,
-        .arrow_from = .none,
-        .arrow_to = .none,
-        .label = null,
-    };
+    for (ledges, es[0..ledges.len]) |le, *e| e.* = .{ .id = le.edge, .from = le.from, .to = le.to, .kind = .solid, .arrow_from = .none, .arrow_to = .none, .label = null };
     @memcpy(es[ledges.len..], extra);
     return .{ .direction = .TD, .nodes = &.{}, .edges = es, .clusters = &.{}, .classes = &.{}, .arena = null };
 }
@@ -149,7 +131,7 @@ test "a clustered undirected fan with no declared leaf pairs unfuses onto separa
     {
         const graph = try mkBareGraph(aa, &edges, &.{});
         const fans = try fan.detect(aa, graph, lg);
-        try fan_lanes.assignLanes(Geom, aa, graph, lg, &geom, fans, .{});
+        try fan_lanes.assignLanes(aa, graph, lg, try placedOf(aa, &geom), fans, .{});
         var lanes = [_]u32{ 0, 0, 0 };
         peerLanes(fans, .in, 3, &lanes);
         try testing.expect(lanes[0] != lanes[1]);
@@ -164,7 +146,7 @@ test "a clustered undirected fan with no declared leaf pairs unfuses onto separa
         };
         const graph = try mkBareGraph(aa, &edges, &clique);
         const fans = try fan.detect(aa, graph, lg);
-        try fan_lanes.assignLanes(Geom, aa, graph, lg, &geom, fans, .{});
+        try fan_lanes.assignLanes(aa, graph, lg, try placedOf(aa, &geom), fans, .{});
         var lanes = [_]u32{ 9, 9, 9 };
         peerLanes(fans, .in, 3, &lanes);
         for (lanes) |l| try testing.expectEqual(@as(u32, 0), l);
@@ -195,7 +177,7 @@ test "a clustered fan of directed edges, or of placement proxies for directed cr
     for (@constCast(proxies.edges)) |*e| e.stands_for = .forward_one_way;
     for ([_]sg.SemGraph{ try mkGraph(aa, &edges), proxies }) |graph| {
         const fans = try fan.detect(aa, graph, lg);
-        try fan_lanes.assignLanes(Geom, aa, graph, lg, &geom, fans, .{});
+        try fan_lanes.assignLanes(aa, graph, lg, try placedOf(aa, &geom), fans, .{});
         var lanes = [_]u32{ 9, 9, 9 };
         peerLanes(fans, .in, 3, &lanes);
         for (lanes) |l| try testing.expectEqual(@as(u32, 0), l);
@@ -232,7 +214,7 @@ test "a salvaged fan's excluded members never land on the kept rail's lane" {
             .{ .edge = 12, .source = null, .target = .{ .independent = .{ .candidate_bundle = 0, .reason = .not_selected } } },
         },
     };
-    try fan_lanes.assignLanes(Geom, aa, graph, lg, &geom, fans, bundles);
+    try fan_lanes.assignLanes(aa, graph, lg, try placedOf(aa, &geom), fans, bundles);
     var lanes = [_]u32{ 9, 9, 9 };
     peerLanes(fans, .in, 3, &lanes);
     try testing.expectEqual(@as(u32, 0), lanes[0]);
@@ -269,18 +251,14 @@ test "a gap whose departures all defer lane-separates the arrival rails that dra
         .{ .id = 1, .candidate_bundle = 1, .members = &y_members },
     };
     var memberships: [5]pb.RealizedEdgeMembership = undefined;
-    for (&memberships, 0..) |*m, i| m.* = .{
-        .edge = @intCast(i),
-        .source = .{ .independent = .{ .candidate_bundle = 2, .reason = .not_selected } },
-        .target = .{ .selected = if (i == 0 or i == 2) 0 else 1 },
-    };
+    for (&memberships, 0..) |*m, i| m.* = .{ .edge = @intCast(i), .source = .{ .independent = .{ .candidate_bundle = 2, .reason = .not_selected } }, .target = .{ .selected = if (i == 0 or i == 2) 0 else 1 } };
     const bundles: pb.RealizedBundles = .{ .selected_bundles = &selected, .memberships = &memberships };
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
     const aa = arena.allocator();
     const graph = try mkGraph(aa, &edges);
     const fans = try fan.detect(aa, graph, lg);
-    try fan_lanes.assignLanes(Geom, aa, graph, lg, &geom, fans, bundles);
+    try fan_lanes.assignLanes(aa, graph, lg, try placedOf(aa, &geom), fans, bundles);
     try testing.expect(laneOfPivot(fans, .in, 3) != 0);
     try testing.expect(laneOfPivot(fans, .in, 3) != laneOfPivot(fans, .in, 4));
 }
@@ -312,7 +290,7 @@ test "two clustered rails implying one declared leaf pair both refuse" {
         const lg = mkLg(&nodes, &layers, &edges, &reversed);
         const graph = try mkBareGraph(aa, &edges, &declared_pair);
         const fans = try fan.detect(aa, graph, lg);
-        try fan_lanes.assignLanes(Geom, aa, graph, lg, &geom, fans, .{});
+        try fan_lanes.assignLanes(aa, graph, lg, try placedOf(aa, &geom), fans, .{});
         var z_lanes = [_]u32{ 0, 0 };
         peerLanes(fans, .in, 2, &z_lanes);
         var w_lanes = [_]u32{ 0, 0 };
@@ -329,7 +307,7 @@ test "two clustered rails implying one declared leaf pair both refuse" {
         const lg = mkLg(&nodes, &layers, &edges, &reversed);
         const graph = try mkBareGraph(aa, &edges, &declared_pair);
         const fans = try fan.detect(aa, graph, lg);
-        try fan_lanes.assignLanes(Geom, aa, graph, lg, &geom, fans, .{});
+        try fan_lanes.assignLanes(aa, graph, lg, try placedOf(aa, &geom), fans, .{});
         var z_lanes = [_]u32{ 9, 9 };
         peerLanes(fans, .in, 2, &z_lanes);
         for (z_lanes) |l| try testing.expectEqual(@as(u32, 0), l);
@@ -362,7 +340,7 @@ test "an arrow-free group whose declared set is complete still separates" {
     const aa = arena.allocator();
     const graph = try mkBareGraph(aa, &fixture.edges, &.{});
     const fans = try fan.detect(aa, graph, lg);
-    try fan_lanes.assignLanes(Geom, aa, graph, lg, &geom, fans, .{});
+    try fan_lanes.assignLanes(aa, graph, lg, try placedOf(aa, &geom), fans, .{});
     try testing.expect(laneOfPivot(fans, .out, 0) != laneOfPivot(fans, .out, 1));
 }
 
@@ -380,7 +358,7 @@ test "a directed group whose declared set is complete keeps one shared row" {
     const aa = arena.allocator();
     const graph = try mkGraph(aa, &fixture.edges);
     const fans = try fan.detect(aa, graph, lg);
-    try fan_lanes.assignLanes(Geom, aa, graph, lg, &geom, fans, .{});
+    try fan_lanes.assignLanes(aa, graph, lg, try placedOf(aa, &geom), fans, .{});
     for (fans) |f| try testing.expectEqual(@as(u32, 0), f.lane);
 }
 
@@ -427,7 +405,7 @@ test "a directed group whose declared set is short of complete still separates" 
     const aa = arena.allocator();
     const graph = try mkGraph(aa, &edges);
     const fans = try fan.detect(aa, graph, lg);
-    try fan_lanes.assignLanes(Geom, aa, graph, lg, &geom, fans, bundles);
+    try fan_lanes.assignLanes(aa, graph, lg, try placedOf(aa, &geom), fans, bundles);
     try testing.expect(laneOfPivot(fans, .out, 0) != laneOfPivot(fans, .out, 1));
 }
 
@@ -461,7 +439,7 @@ fn runFiveOfSix(cx_c: i32, bundles: pb.RealizedBundles) !bool {
     const aa = arena.allocator();
     const graph = try mkGraph(aa, &fixture.edges);
     const fans = try fan.detect(aa, graph, lg);
-    try fan_lanes.assignLanes(Geom, aa, graph, lg, &geom, fans, bundles);
+    try fan_lanes.assignLanes(aa, graph, lg, try placedOf(aa, &geom), fans, bundles);
     return laneOfPivot(fans, .out, 0) != laneOfPivot(fans, .out, 1);
 }
 
@@ -489,18 +467,10 @@ test "a two-sided group whose heads are direction-invariant still separates" {
         defer arena.deinit();
         const aa = arena.allocator();
         const es = try aa.alloc(sg.Edge, fixture.edges.len);
-        for (fixture.edges, es) |le, *e| e.* = .{
-            .id = le.edge,
-            .from = le.from,
-            .to = le.to,
-            .kind = .solid,
-            .arrow_from = heads[0],
-            .arrow_to = heads[1],
-            .label = null,
-        };
+        for (fixture.edges, es) |le, *e| e.* = .{ .id = le.edge, .from = le.from, .to = le.to, .kind = .solid, .arrow_from = heads[0], .arrow_to = heads[1], .label = null };
         const graph: sg.SemGraph = .{ .direction = .TD, .nodes = &.{}, .edges = es, .clusters = &.{}, .classes = &.{}, .arena = null };
         const fans = try fan.detect(aa, graph, lg);
-        try fan_lanes.assignLanes(Geom, aa, graph, lg, &geom, fans, .{});
+        try fan_lanes.assignLanes(aa, graph, lg, try placedOf(aa, &geom), fans, .{});
         try testing.expect(laneOfPivot(fans, .out, 0) != laneOfPivot(fans, .out, 1));
     }
 }
@@ -518,19 +488,11 @@ test "a two-sided group of double-headed members loses the star licence outright
     defer arena.deinit();
     const aa = arena.allocator();
     const es = try aa.alloc(sg.Edge, fixture.edges.len);
-    for (fixture.edges, es) |le, *e| e.* = .{
-        .id = le.edge,
-        .from = le.from,
-        .to = le.to,
-        .kind = .solid,
-        .arrow_from = .open,
-        .arrow_to = .open,
-        .label = null,
-    };
+    for (fixture.edges, es) |le, *e| e.* = .{ .id = le.edge, .from = le.from, .to = le.to, .kind = .solid, .arrow_from = .open, .arrow_to = .open, .label = null };
     const graph: sg.SemGraph = .{ .direction = .TD, .nodes = &.{}, .edges = es, .clusters = &.{}, .classes = &.{}, .arena = null };
     const fans = try fan.detect(aa, graph, lg);
     for (fans) |f| {
         for (f.peers) |p| try testing.expect(!p.shared);
     }
-    try fan_lanes.assignLanes(Geom, aa, graph, lg, &geom, fans, .{});
+    try fan_lanes.assignLanes(aa, graph, lg, try placedOf(aa, &geom), fans, .{});
 }

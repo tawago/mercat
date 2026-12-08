@@ -138,14 +138,7 @@ pub fn assignLayers(allocator: std.mem.Allocator, graph: sg.SemGraph) LayoutErro
     const layers = try a.alloc([]u32, depth);
     for (rows, layers) |row, *out| out.* = row.items;
     if (graph.direction == .BT or graph.direction == .RL) std.mem.reverse([]u32, layers);
-    return .{
-        .nodes = nodes.items,
-        .layers = layers,
-        .edges = edges.items,
-        .reversed_edges = reversed,
-        .real_index = index,
-        .arena = arena,
-    };
+    return .{ .nodes = nodes.items, .layers = layers, .edges = edges.items, .reversed_edges = reversed, .real_index = index, .arena = arena };
 }
 
 fn fromLayerFirst(layer_of: []const u32, x: LayerEdge, y: LayerEdge) bool {
