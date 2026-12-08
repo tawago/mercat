@@ -25,7 +25,6 @@ const slots_mod = @import("slots.zig");
 pub const findGraphEdge = rt.findGraphEdge;
 pub const findPlacement = rt.findPlacement;
 pub const isReversed = rt.isReversed;
-pub const mapArrow = rt.mapArrow;
 const collectVirtuals = rt.collectVirtuals;
 
 pub const NodeGeom = node_geom.NodeGeom;
@@ -333,8 +332,8 @@ fn buildEdgesOrdered(
                     .polyline = poly,
                     .port_from = ep.source,
                     .port_to = ep.target,
-                    .arrow_from = mapArrow(orig.arrow_from),
-                    .arrow_to = mapArrow(orig.arrow_to),
+                    .arrow_from = orig.arrow_from,
+                    .arrow_to = orig.arrow_to,
                     .label = orig.label,
                     .kind = orig.kind,
                     .role = role,
@@ -367,8 +366,8 @@ fn buildEdgesOrdered(
                 .polyline = sl.polyline,
                 .port_from = sl.port_from,
                 .port_to = sl.port_to,
-                .arrow_from = mapArrow(orig.arrow_from),
-                .arrow_to = mapArrow(orig.arrow_to),
+                .arrow_from = orig.arrow_from,
+                .arrow_to = orig.arrow_to,
                 .label = orig.label,
                 .kind = orig.kind,
                 .role = .self_loop,
@@ -399,8 +398,8 @@ fn buildEdgesOrdered(
                 .polyline = poly,
                 .port_from = port_from,
                 .port_to = port_to,
-                .arrow_from = mapArrow(orig.arrow_from),
-                .arrow_to = mapArrow(orig.arrow_to),
+                .arrow_from = orig.arrow_from,
+                .arrow_to = orig.arrow_to,
                 .label = orig.label,
                 .kind = orig.kind,
                 .role = .back_edge,
@@ -464,8 +463,8 @@ fn buildEdgesOrdered(
             .polyline = poly,
             .port_from = port_from,
             .port_to = port_to,
-            .arrow_from = mapArrow(orig.arrow_from),
-            .arrow_to = mapArrow(orig.arrow_to),
+            .arrow_from = orig.arrow_from,
+            .arrow_to = orig.arrow_to,
             .label = orig.label,
             .kind = orig.kind,
             .role = .forward,

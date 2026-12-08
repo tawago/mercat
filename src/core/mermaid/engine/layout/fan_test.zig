@@ -20,11 +20,6 @@ fn findById2(nodes: []const sketch.NodePlacement, id: sketch.NodeId) sketch.Node
     @panic("missing node");
 }
 
-fn deinitSketch2(s: *sketch.Sketch, allocator: std.mem.Allocator) void {
-    _ = s;
-    _ = allocator;
-}
-
 test "detect distinguishes fan-OUT and fan-IN in the same graph" {
     const a = testing.allocator;
     var nodes = [_]sugiyama.LayerNode{
@@ -187,8 +182,7 @@ test "5-source fan-IN sink recenters onto the exact mean of its sources" {
 
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
-    var s = try coords.layout(arena.allocator(), g, .{});
-    defer deinitSketch2(&s, arena.allocator());
+    const s = try coords.layout(arena.allocator(), g, .{});
 
     var sum_cx: i64 = 0;
     for (0..5) |i| {

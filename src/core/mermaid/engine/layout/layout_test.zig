@@ -3,7 +3,6 @@ const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");
 const sketch_clearance = @import("../sketch_clearance.zig");
 const coords = @import("../layout.zig");
-const node_geom = @import("node_geom.zig");
 
 const testing = std.testing;
 
@@ -30,18 +29,9 @@ pub fn mkEdge(id: sg.EdgeId, from: sg.NodeId, to: sg.NodeId) sg.Edge {
     };
 }
 
-fn mkGeom(x: i32, w: u32) node_geom.NodeGeom {
-    return .{ .x = x, .y = 0, .w = w, .h = 3, .layer = 0 };
-}
-
 fn findById(nodes: []const sketch.NodePlacement, id: sketch.NodeId) sketch.NodePlacement {
     for (nodes) |n| if (n.id == id) return n;
     @panic("missing node");
-}
-
-pub fn deinitSketch(s: *sketch.Sketch, allocator: std.mem.Allocator) void {
-    _ = s;
-    _ = allocator;
 }
 
 test "inter-layer gap is 2 rows for TD but 4 columns for LR (same graph, default v_spacing)" {
@@ -67,10 +57,8 @@ test "inter-layer gap is 2 rows for TD but 4 columns for LR (same graph, default
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
 
-    var s_td = try coords.layout(arena.allocator(), td_g, .{});
-    defer deinitSketch(&s_td, arena.allocator());
-    var s_lr = try coords.layout(arena.allocator(), lr_g, .{});
-    defer deinitSketch(&s_lr, arena.allocator());
+    const s_td = try coords.layout(arena.allocator(), td_g, .{});
+    const s_lr = try coords.layout(arena.allocator(), lr_g, .{});
 
     const a_td = findById(s_td.nodes, 0);
     const b_td = findById(s_td.nodes, 1);
@@ -96,8 +84,7 @@ test "BT mirrors canonical TD layout" {
 
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
-    var s = try coords.layout(arena.allocator(), g, .{});
-    defer deinitSketch(&s, arena.allocator());
+    const s = try coords.layout(arena.allocator(), g, .{});
 
     const a = findById(s.nodes, 0);
     const b = findById(s.nodes, 1);
@@ -131,8 +118,7 @@ test "drift compaction fires on natural TD but is suppressed by is_direction_rot
     defer arena.deinit();
 
     {
-        var s = try coords.layout(arena.allocator(), td_g, .{});
-        defer deinitSketch(&s, arena.allocator());
+        const s = try coords.layout(arena.allocator(), td_g, .{});
         const a = findById(s.nodes, 0);
         const b = findById(s.nodes, 1);
         const c = findById(s.nodes, 2);
@@ -144,8 +130,7 @@ test "drift compaction fires on natural TD but is suppressed by is_direction_rot
     }
 
     {
-        var s = try coords.layout(arena.allocator(), td_g, .{ .is_direction_rotated = true });
-        defer deinitSketch(&s, arena.allocator());
+        const s = try coords.layout(arena.allocator(), td_g, .{ .is_direction_rotated = true });
         const a = findById(s.nodes, 0);
         const b = findById(s.nodes, 1);
         const c = findById(s.nodes, 2);
@@ -171,10 +156,8 @@ test "drift compaction fires on natural TD but is suppressed by is_direction_rot
         .classes = &.{},
         .arena = null,
     };
-    var s_normal = try coords.layout(arena.allocator(), lr_g, .{});
-    defer deinitSketch(&s_normal, arena.allocator());
-    var s_flagged = try coords.layout(arena.allocator(), lr_g, .{ .is_direction_rotated = true });
-    defer deinitSketch(&s_flagged, arena.allocator());
+    const s_normal = try coords.layout(arena.allocator(), lr_g, .{});
+    const s_flagged = try coords.layout(arena.allocator(), lr_g, .{ .is_direction_rotated = true });
 
     for (0..4) |id| {
         const n_id: sketch.NodeId = @intCast(id);

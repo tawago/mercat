@@ -175,7 +175,7 @@ pub fn build(
             .at = .{ .x = tx, .y = rail_y },
             .landing = .{ .x = tx, .y = landing_y },
             .label = if (p.long) null else p.edge.label,
-            .arrow = rt.mapArrow(if (fan_in) p.edge.arrow_from else p.edge.arrow_to),
+            .arrow = if (fan_in) p.edge.arrow_from else p.edge.arrow_to,
             .continues = p.long,
             .origin = p.edge.answersAs() orelse sg.SENTINEL,
         };
@@ -191,7 +191,7 @@ pub fn build(
             .taps = taps,
             .kind = resolved.peers[0].edge.kind,
             .role = if (fan_in) .fan_in_dropper else .fan_out_dropper,
-            .pivot_arrow = rt.mapArrow(if (fan_in) resolved.peers[0].edge.arrow_to else resolved.peers[0].edge.arrow_from),
+            .pivot_arrow = if (fan_in) resolved.peers[0].edge.arrow_to else resolved.peers[0].edge.arrow_from,
         },
         .stem = stem,
         .taps = taps,

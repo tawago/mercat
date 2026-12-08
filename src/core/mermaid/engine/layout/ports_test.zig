@@ -45,7 +45,7 @@ test "V-D-PORT-03: offsets follow o_i = m-(p-1)+2i with pitch 2 and corners excl
             var atts: std.ArrayListUnmanaged(ports.Attachment) = .empty;
             for (names[0..p], 0..) |name, i|
                 try atts.append(a, att(name, .source_exit, @intCast(i), 0));
-            const out = try assigned(try ports.allocate(a, side_len, atts.items));
+            const out = try assigned(try ports.allocateRuled(a, side_len, &.{}, atts.items));
             try std.testing.expectEqual(@as(usize, p), out.len);
             var sum: u32 = 0;
             for (out, 0..) |assignment, i| {
@@ -81,9 +81,9 @@ test "V-D-PORT-04: capacity boundary L=2p+1 allocates and L=2p fails typed" {
         var atts: std.ArrayListUnmanaged(ports.Attachment) = .empty;
         for (names[0..p], 0..) |name, i|
             try atts.append(a, att(name, .source_exit, @intCast(i), 0));
-        const ok = try assigned(try ports.allocate(a, 2 * p + 1, atts.items));
+        const ok = try assigned(try ports.allocateRuled(a, 2 * p + 1, &.{}, atts.items));
         try std.testing.expectEqual(@as(usize, p), ok.len);
-        try std.testing.expect(try ports.allocate(a, 2 * p, atts.items) == .capacity_exceeded);
+        try std.testing.expect(try ports.allocateRuled(a, 2 * p, &.{}, atts.items) == .capacity_exceeded);
     }
 }
 
@@ -93,8 +93,8 @@ test "attachments whose keys are byte-identical collide whatever order they arri
     const a = arena.allocator();
     const twin_a = att("B", .source_exit, 9, 0);
     const twin_b = att("B", .source_exit, 4, 0);
-    try std.testing.expect(try ports.allocate(a, 9, &.{ twin_a, twin_b }) == .key_collision);
-    try std.testing.expect(try ports.allocate(a, 9, &.{ twin_b, twin_a }) == .key_collision);
+    try std.testing.expect(try ports.allocateRuled(a, 9, &.{}, &.{ twin_a, twin_b }) == .key_collision);
+    try std.testing.expect(try ports.allocateRuled(a, 9, &.{}, &.{ twin_b, twin_a }) == .key_collision);
 }
 
 test "V-D-PORT-02: attachment input permutation yields byte-identical assignments" {
@@ -112,11 +112,11 @@ test "V-D-PORT-02: attachment input permutation yields byte-identical assignment
         .{ 3, 2, 1, 0 },
         .{ 2, 0, 3, 1 },
     };
-    const reference = try assigned(try ports.allocate(a, 9, &base));
+    const reference = try assigned(try ports.allocateRuled(a, 9, &.{}, &base));
     for (perms) |perm| {
         var shuffled: [4]ports.Attachment = undefined;
         for (perm, 0..) |src, i| shuffled[i] = base[src];
-        const out = try assigned(try ports.allocate(a, 9, &shuffled));
+        const out = try assigned(try ports.allocateRuled(a, 9, &.{}, &shuffled));
         try std.testing.expectEqual(reference.len, out.len);
         for (reference, out) |want, got| {
             try std.testing.expectEqual(want.attachment.edge, got.attachment.edge);
@@ -140,7 +140,7 @@ test "clause-6 order: opposite center is primary, K breaks ties with no-label fi
     const far_entry = att("n", .target_entry, 4, 10);
 
     const atts = [_]ports.Attachment{ far_labeled, near_dotted, far_plain, far_thick, far_entry };
-    const out = try assigned(try ports.allocate(a, 11, &atts));
+    const out = try assigned(try ports.allocateRuled(a, 11, &.{}, &atts));
     const want_edges = [_]pb.EdgeId{ 1, 2, 0, 3, 4 };
     for (want_edges, out) |edge, assignment|
         try std.testing.expectEqual(@as(?pb.EdgeId, edge), assignment.attachment.edge);
@@ -186,7 +186,7 @@ test "V-D-PORT-09: reversed exit and entry both derive to east in TD and get dis
     try std.testing.expectEqual(@as(u32, 2), demand.east);
     try std.testing.expectEqual(@as(u32, 5), ports.demandDims(demand).h_min);
     const east = try ports.forSide(a, derived, 0, .east);
-    const out = try assigned(try ports.allocate(a, 5, east));
+    const out = try assigned(try ports.allocateRuled(a, 5, &.{}, east));
     try std.testing.expectEqual(@as(usize, 2), out.len);
     try std.testing.expectEqual(pb.EndpointSide.source_exit, out[0].attachment.key.endpoint_side);
     try std.testing.expectEqual(pb.EndpointSide.target_entry, out[1].attachment.key.endpoint_side);
@@ -227,7 +227,7 @@ test "derivation: a committed group consumes one rail pivot attachment keyed by 
     try std.testing.expectEqual(@as(usize, 2), south[0].members.len);
     try std.testing.expectEqual(@as(u32, 1), ports.sideDemand(derived, 1).north);
     try std.testing.expectEqual(@as(u32, 1), ports.sideDemand(derived, 2).north);
-    const out = try assigned(try ports.allocate(a, 7, south));
+    const out = try assigned(try ports.allocateRuled(a, 7, &.{}, south));
     try std.testing.expectEqual(@as(u32, 3), out[0].offset);
 }
 
@@ -293,7 +293,7 @@ test "a plain forward arrival co-located with a self-loop terminal joins the sid
         if (attachment.edge == 1) saw_self = true;
     }
     try std.testing.expect(saw_arrival and saw_self);
-    const out = try assigned(try ports.allocate(a, 7, north));
+    const out = try assigned(try ports.allocateRuled(a, 7, &.{}, north));
     try std.testing.expect(out[0].offset != out[1].offset);
     try std.testing.expectEqual(@as(u32, 0), ports.sideDemand(derived, 0).south);
     const plain_edges = [_]sg.Edge{mkEdge(0, 0, 1)};
@@ -327,7 +327,7 @@ test "V-D-PORT-06: realized Km1 fan-IN derives one north pivot attachment and ke
     try std.testing.expectEqual(ports.AttachmentClass.rail_pivot, target[0].class);
     try std.testing.expectEqual(pb.EndpointSide.target_entry, target[0].key.endpoint_side);
     try std.testing.expectEqual(@as(usize, 2), target[0].members.len);
-    const allocated = try assigned(try ports.allocate(a, 7, target));
+    const allocated = try assigned(try ports.allocateRuled(a, 7, &.{}, target));
     try std.testing.expectEqual(@as(usize, 1), allocated.len);
     try std.testing.expectEqual(@as(u32, 3), allocated[0].offset);
 
@@ -355,7 +355,7 @@ test "with no rule rows a face allocates exactly the unruled offsets" {
         while (d <= (len - 1) / 2) : (d += 1) {
             const atts = try distinctAttachments(a, d);
             const ruled = try assigned(try ports.allocateRuled(a, len, &.{}, atts));
-            const plain = try assigned(try ports.allocate(a, len, atts));
+            const plain = try assigned(try ports.allocateRuled(a, len, &.{}, atts));
             for (ruled, plain, 0..) |r, p, i| {
                 try std.testing.expectEqual(ports.offsetAt(len, d, @intCast(i)), r.offset);
                 try std.testing.expectEqual(p.offset, r.offset);

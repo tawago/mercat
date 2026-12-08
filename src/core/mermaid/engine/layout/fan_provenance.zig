@@ -68,7 +68,7 @@ fn memberFor(
         .edge = semantic.id,
         .endpoints = .{ semantic.from, semantic.to },
         .sites = .{ null, null },
-        .arrows = .{ mapArrow(semantic.arrow_from), mapArrow(semantic.arrow_to) },
+        .arrows = .{ semantic.arrow_from, semantic.arrow_to },
         .stands_for = semantic.stands_for,
         .kind = semantic.kind,
         .pivot_end = if (f.direction == .out) .source else .target,
@@ -186,14 +186,3 @@ fn roleMatches(direction: fan_mod.Direction, role: sketch.EdgeRole) bool {
     };
 }
 
-fn mapArrow(arrow: sg.ArrowEnd) sketch.ArrowKind {
-    return switch (arrow) {
-        .none => .none,
-        .open => .open,
-        .filled => .filled,
-        .circle => .circle,
-        .cross => .cross,
-        .diamond_filled => .diamond_filled,
-        .diamond_hollow => .diamond_hollow,
-    };
-}

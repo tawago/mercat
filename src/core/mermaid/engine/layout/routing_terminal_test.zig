@@ -1,22 +1,10 @@
 const std = @import("std");
-const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");
 const rt = @import("routing_terminal.zig");
 const testing = std.testing;
 
 fn mkPlacement(id: sketch.NodeId, rect: sketch.Rect) sketch.NodePlacement {
     return .{ .id = id, .rect = rect, .shape = .rect, .lines = &.{}, .cluster_id = null };
-}
-
-fn mkGraph(edges: []const sg.Edge) sg.SemGraph {
-    return .{
-        .direction = .TD,
-        .nodes = &.{},
-        .edges = edges,
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
 }
 
 test "terminalsStraight refuses a turn inside a decorated terminal cell at either end and admits one two cells out" {

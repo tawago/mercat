@@ -21,13 +21,6 @@ pub const SequenceArrowType = enum {
             else => false,
         };
     }
-
-    pub fn hasArrowhead(self: SequenceArrowType) bool {
-        return switch (self) {
-            .solid_arrow, .dashed_arrow, .solid_open, .dashed_open => true,
-            else => false,
-        };
-    }
 };
 
 pub const Participant = struct {

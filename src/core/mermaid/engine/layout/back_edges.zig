@@ -554,18 +554,6 @@ fn lowerPolyline(
     return try poly.toOwnedSlice(a);
 }
 
-pub fn backEdgePolyline(
-    a: std.mem.Allocator,
-    dir: sg.Direction,
-    src_p: sketch.NodePlacement,
-    dst_p: sketch.NodePlacement,
-    rail_pos: i32,
-    placements: []const sketch.NodePlacement,
-    upper: bool,
-) error{OutOfMemory}![]sketch.Point {
-    return backEdgePolylineAt(a, dir, src_p, dst_p, backEdgePortFrom(dir, src_p, upper), backEdgePortTo(dir, dst_p, upper), rail_pos, placements, upper, .shared);
-}
-
 test {
     _ = @import("back_edges_test.zig");
 }

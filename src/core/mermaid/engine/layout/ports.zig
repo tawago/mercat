@@ -315,10 +315,6 @@ pub fn ruledOffsetAt(side_len: u32, rules: []const u32, demand: u32, i: u32) u32
     return onFace(rules, offsetAt(freeLen(side_len, rules), demand, i));
 }
 
-pub fn allocate(a: std.mem.Allocator, side_len: u32, attachments: []const Attachment) error{OutOfMemory}!Allocation {
-    return allocateRuled(a, side_len, &.{}, attachments);
-}
-
 pub fn allocateRuled(a: std.mem.Allocator, side_len: u32, rules: []const u32, attachments: []const Attachment) error{OutOfMemory}!Allocation {
     if (hasKeyCollision(attachments)) return .key_collision;
     const demand: u32 = @intCast(attachments.len);

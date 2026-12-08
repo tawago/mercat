@@ -61,18 +61,6 @@ pub fn collectVirtuals(
     return try list.toOwnedSlice(a);
 }
 
-pub fn mapArrow(e: sg.ArrowEnd) sketch.ArrowKind {
-    return switch (e) {
-        .none => .none,
-        .open => .open,
-        .filled => .filled,
-        .circle => .circle,
-        .cross => .cross,
-        .diamond_filled => .diamond_filled,
-        .diamond_hollow => .diamond_hollow,
-    };
-}
-
 pub fn satisfyApproach(
     a: std.mem.Allocator,
     poly: []sketch.Point,

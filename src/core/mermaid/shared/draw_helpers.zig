@@ -27,11 +27,6 @@ pub fn processLabel(label: []const u8, buf: []u8) []const u8 {
     return buf[0..out_idx];
 }
 
-pub fn processedLabelLen(label: []const u8) usize {
-    var buf: [256]u8 = undefined;
-    return processLabel(label, &buf).len;
-}
-
 fn drawWrappedTextCentered(canvas: *Canvas, rect: Rect, raw_label: []const u8) void {
     var storage: [8][128]u8 = undefined;
     var lines: [8][]const u8 = undefined;

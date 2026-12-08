@@ -3,7 +3,6 @@ const prim = @import("prim");
 const sketch = @import("../sketch.zig");
 const split_mod = @import("split.zig");
 const corridors = @import("corridors.zig");
-const sg = @import("../sem_graph.zig");
 
 pub const EntrySide = sketch.Dir4;
 

@@ -58,31 +58,9 @@ fn faceRoom(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph)
     return room;
 }
 
-pub fn assignInitialX(geom: []NodeGeom, layers: [][]u32, h_spacing: u32) void {
-    for (layers) |row| {
-        var cursor: i32 = 0;
-        for (row) |idx| {
-            geom[idx].x = cursor;
-            cursor += @as(i32, @intCast(geom[idx].w)) + @as(i32, @intCast(h_spacing));
-        }
-    }
-}
-
 pub const SweepDir = enum { down, up };
 
-pub fn centerByBarycenter(
-    a: std.mem.Allocator,
-    graph: sg.SemGraph,
-    geom: []NodeGeom,
-    lg: sugiyama.LayeredGraph,
-    h_spacing: u32,
-    dir: SweepDir,
-    compact: bool,
-) error{OutOfMemory}!void {
-    return sweep(a, graph, geom, lg, .{ .base = h_spacing }, dir, compact);
-}
-
-fn sweep(
+pub fn sweep(
     a: std.mem.Allocator,
     graph: sg.SemGraph,
     geom: []NodeGeom,

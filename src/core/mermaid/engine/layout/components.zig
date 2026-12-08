@@ -296,3 +296,31 @@ test "packComponents: packed components are contiguous with exactly COMPONENT_GA
     try testing.expectEqual(spans[0].right + COMPONENT_GAP, spans[1].left);
     try testing.expectEqual(spans[1].right + COMPONENT_GAP, spans[2].left);
 }
+
+test "packComponents leaves node geometry unchanged for a single connected component" {
+    const nodes = [_]sg.Node{ mkNode(0, "A"), mkNode(1, "B"), mkNode(2, "C") };
+    const edges = [_]sg.Edge{ mkEdge(0, 0, 1), mkEdge(1, 1, 2) };
+    const g = sg.SemGraph{
+        .direction = .TD,
+        .nodes = &nodes,
+        .edges = &edges,
+        .clusters = &.{},
+        .classes = &.{},
+        .arena = null,
+    };
+
+    var lg = try sugiyama.assignLayers(testing.allocator, g);
+    defer lg.deinit(testing.allocator);
+
+    const geom = try testing.allocator.alloc(NodeGeom, lg.nodes.len);
+    defer testing.allocator.free(geom);
+    for (geom, 0..) |*gm, i| {
+        gm.* = .{ .x = @intCast(i * 10 + 3), .y = @intCast(i * 5 + 1), .w = 6, .h = 3, .layer = 0 };
+    }
+    const before = try testing.allocator.dupe(NodeGeom, geom);
+    defer testing.allocator.free(before);
+
+    try packComponents(testing.allocator, g, geom, lg);
+
+    try testing.expectEqualSlices(NodeGeom, before, geom);
+}
