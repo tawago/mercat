@@ -51,10 +51,7 @@ test "a placement edge records the directedness of the crossings it stands for" 
     };
     for (rows) |row| {
         const outer = (try cut(try pair(row[0], row[1]))).pieces[0].graph.edges;
-        try t.expectEqual(@as(usize, 1), outer.len);
-        try t.expectEqual(sg.ArrowEnd.none, outer[0].arrow_to);
-        try t.expectEqual(row[2], outer[0].stands_for);
-        try t.expectEqual(row[3], sg.arrowFree(outer[0]));
+        try t.expectEqual(.{ @as(usize, 1), sg.ArrowEnd.none, row[2], row[3] }, .{ outer.len, outer[0].arrow_to, outer[0].stands_for, sg.arrowFree(outer[0]) });
         try t.expectEqual(row[4], sg.forwardOneWayHead(outer[0]));
     }
 }
@@ -70,38 +67,25 @@ test "every piece edge carries its root origin; pre-stitching edges carry none" 
             continue;
         }
         const root = g.edges[e.origin];
-        try t.expectEqual(root.id, e.id);
-        try t.expectEqual(root.from, e.from);
-        try t.expectEqual(root.to, e.to);
-        try t.expectEqual(root.kind, e.kind);
-        try t.expectEqual(root.arrow_from, e.arrow_from);
-        try t.expectEqual(root.arrow_to, e.arrow_to);
-        try t.expectEqual(root.label, e.label);
+        try t.expectEqual(.{ root.id, root.from, root.to, root.kind }, .{ e.id, e.from, e.to, e.kind });
+        try t.expectEqual(.{ root.arrow_from, root.arrow_to, root.label }, .{ e.arrow_from, e.arrow_to, e.label });
     };
 }
 
 test "origin chains through a nested cut to the root id" {
     const sr = try cut(try kit.graph("flowchart TD\nX -- top --> Y\nsubgraph S\nsubgraph T\nA1 == deep ==> A2\nend\nend"));
     const child = sr.pieces[1].graph;
-    try t.expectEqual(@as(usize, 1), child.edges.len);
-    try t.expectEqual(@as(sg.EdgeId, 1), child.edges[0].origin);
+    try t.expectEqual(.{ 1, 1 }, .{ child.edges.len, child.edges[0].origin });
     const grandchild = (try cut(child)).pieces[1].graph;
-    try t.expectEqual(@as(usize, 1), grandchild.edges.len);
-    try t.expectEqual(@as(sg.EdgeId, 1), grandchild.edges[0].origin);
+    try t.expectEqual(.{ 1, 1 }, .{ grandchild.edges.len, grandchild.edges[0].origin });
     try t.expectEqualStrings("deep", grandchild.edges[0].label.?);
 }
 
 test "single-level disjoint subgraphs cut into outer + children" {
     const r = try cut(try kit.graph("flowchart TD\nsubgraph c0\nA --> B\nend\nsubgraph c1\nC --> D\nend\nT"));
     try t.expect(!r.isFlat());
-    try t.expectEqual(@as(usize, 3), r.pieces.len);
-    try t.expectEqual(@as(usize, 2), r.supers.len);
-    try t.expectEqual(@as(usize, 2), r.pieces[1].graph.nodes.len);
-    try t.expectEqual(@as(usize, 1), r.pieces[1].graph.edges.len);
-    try t.expectEqual(@as(usize, 3), r.pieces[0].graph.nodes.len);
-    try t.expectEqual(@as(usize, 0), r.pieces[0].graph.edges.len);
-    try t.expectEqual(@as(usize, 1), r.supers[0].child_piece);
-    try t.expectEqual(@as(usize, 2), r.supers[1].child_piece);
+    try t.expectEqual(.{ 3, 2, 2, 1 }, .{ r.pieces.len, r.supers.len, r.pieces[1].graph.nodes.len, r.pieces[1].graph.edges.len });
+    try t.expectEqual(.{ 3, 0, 1, 2 }, .{ r.pieces[0].graph.nodes.len, r.pieces[0].graph.edges.len, r.supers[0].child_piece, r.supers[1].child_piece });
 }
 
 test "a crossing label's room goes to the arrival when its member is lone, else to a lone departure, never to a leg against the flow" {
@@ -109,23 +93,17 @@ test "a crossing label's room goes to the arrival when its member is lone, else 
     const g = try kit.graph(head ++ "T -- tcc --> C");
     const flow = [_]u32{ 0, 0, 1 };
     const members = try room(g, &flow);
-    try t.expectEqual(@as(usize, 2), members.arrivals.len);
-    try t.expectEqual(@as(u32, 2), members.arrivals[0].label_w);
-    try t.expectEqual(@as(u32, 3), members.arrivals[1].label_w);
-    try t.expectEqual(@as(u32, 0), members.departures[0].label_w);
+    try t.expectEqual(.{ 2, 2, 3, 0 }, .{ members.arrivals.len, members.arrivals[0].label_w, members.arrivals[1].label_w, members.departures[0].label_w });
 
     const shared = try room(try kit.graph(head ++ "T -- tcc --> B"), &flow);
     for (shared.arrivals) |arr| try t.expectEqual(@as(u32, 0), arr.label_w);
-    try t.expectEqual(@as(usize, 1), shared.departures.len);
-    try t.expectEqual(@as(u32, 2), shared.departures[0].label_w);
+    try t.expectEqual(.{ 1, 2 }, .{ shared.departures.len, shared.departures[0].label_w });
 
     const one = try kit.graph(head ++ "T");
     const lone = try room(one, &flow);
-    try t.expectEqual(@as(u32, 2), lone.arrivals[0].label_w);
-    try t.expectEqual(@as(u32, 0), lone.departures[0].label_w);
+    try t.expectEqual(.{ 2, 0 }, .{ lone.arrivals[0].label_w, lone.departures[0].label_w });
     const back = try room(one, &.{ 0, 1, 0 });
-    try t.expectEqual(@as(u32, 0), back.arrivals[0].label_w);
-    try t.expectEqual(@as(u32, 0), back.departures[0].label_w);
+    try t.expectEqual(.{ 0, 0 }, .{ back.arrivals[0].label_w, back.departures[0].label_w });
 
     const off = try cut(g);
     for (off.arrivals) |arr| try t.expectEqual(@as(u32, 0), arr.label_w);
@@ -164,8 +142,7 @@ test "a keyed graph's parts keep each end label under the Graph's names and keep
 
     const outer = sr.pieces[0].graph;
     const inner = sr.pieces[1].graph;
-    try t.expectEqual(g.end_labels.ptr, outer.end_labels.ptr);
-    try t.expectEqual(g.end_labels.ptr, inner.end_labels.ptr);
+    try t.expectEqual(.{ g.end_labels.ptr, g.end_labels.ptr }, .{ outer.end_labels.ptr, inner.end_labels.ptr });
     const pre = outer.edges[0];
     try t.expectEqualStrings("1", pre.endLabelOf(outer.end_labels, 0).?.text);
     try t.expect(pre.endLabelOf(outer.end_labels, pre.to) == null);
@@ -189,8 +166,7 @@ test "every labelled crossing of a keyed graph gets its label room, also two int
     for ((try room(g, &.{ 0, 1 })).arrivals) |arr| try t.expectEqual(@as(u32, 0), arr.label_w);
     g.sharing_by_place = false;
     const arrivals = (try room(keyed(g, null, null), &.{ 0, 1 })).arrivals;
-    try t.expectEqual(@as(u32, 4), arrivals[0].label_w);
-    try t.expectEqual(@as(u32, 7), arrivals[1].label_w);
+    try t.expectEqual(.{ 4, 7 }, .{ arrivals[0].label_w, arrivals[1].label_w });
 }
 
 test "a pre-stitching edge lists the declared names of the crossings it stands for, and a real edge lists none" {
@@ -256,9 +232,7 @@ test "a pre-stitching edge answers as the one edge it stands for, and as none wh
     var several = one;
     several.stands_for_edges = &.{ 0, 1 };
 
-    try t.expectEqual(@as(?sg.EdgeId, 0), real.answersAs());
-    try t.expectEqual(@as(?sg.EdgeId, 1), one.answersAs());
-    try t.expectEqual(@as(?sg.EdgeId, null), several.answersAs());
+    try t.expectEqual(.{ @as(?sg.EdgeId, 0), @as(?sg.EdgeId, 1), @as(?sg.EdgeId, null) }, .{ real.answersAs(), one.answersAs(), several.answersAs() });
     try t.expectEqualStrings("m", one.endLabelOf(&labels, 0).?.text);
     try t.expect(one.endLabelsOf(&labels)[1] == null);
     try t.expect(several.endLabelOf(&labels, 0) == null);
@@ -296,10 +270,7 @@ test "a cluster-free part keeps the Graph's node and edge names, in today's orde
     const outer = sr.pieces[0];
     try t.expectEqualSlices(sg.NodeId, &.{ 0, 3, 5 }, outer.index.names);
     for (outer.graph.nodes, outer.index.names) |n, name| try t.expectEqual(name, n.id);
-    try t.expectEqual(@as(sg.NodeId, 5), sr.supers[0].outer_node);
-    try t.expectEqual(@as(usize, 2), outer.graph.edges.len);
-    try t.expectEqual(@as(sg.EdgeId, 0), outer.graph.edges[0].id);
-    try t.expectEqual(@as(sg.EdgeId, 2), outer.graph.edges[1].id);
+    try t.expectEqual(.{ 5, 2, 0, 2 }, .{ sr.supers[0].outer_node, outer.graph.edges.len, outer.graph.edges[0].id, outer.graph.edges[1].id });
     try t.expectEqualSlices(sg.EdgeId, &.{2}, outer.graph.edges[1].stands_for_edges);
 
     const inner = sr.pieces[1];
@@ -308,20 +279,16 @@ test "a cluster-free part keeps the Graph's node and edge names, in today's orde
     try t.expectEqualSlices(sg.NodeId, &.{1}, inner.graph.clusters[0].members);
     try t.expectEqual(@as(usize, 2), inner.graph.edges.len);
     for (inner.graph.edges, [_]sg.EdgeId{ 1, 3 }) |e, name| {
-        try t.expectEqual(name, e.id);
-        try t.expectEqual(edges[name].from, e.from);
-        try t.expectEqual(edges[name].to, e.to);
+        try t.expectEqual(.{ name, edges[name].from, edges[name].to }, .{ e.id, e.from, e.to });
     }
 
-    try t.expectEqual(@as(sg.EdgeId, 2), sr.crossings[0].id);
-    try t.expectEqual(@as(sg.EdgeId, 2), sr.arrivals[0].edge);
-    try t.expectEqual(@as(sg.NodeId, 4), (try sr.childArrivals(a, 1))[0].to);
+    try t.expectEqual(.{ 2, 2 }, .{ sr.crossings[0].id, sr.arrivals[0].edge });
+    try t.expectEqual(@as(sg.NodeId, 4), (try sr.childInherited(a, 1)).arrivals[0].to);
 
     const deeper = try split.split(a, inner.graph, try sr.childInherited(a, 1));
     try t.expectEqualSlices(sg.NodeId, &.{ 4, 2, 5 }, deeper.pieces[0].index.names);
     try t.expectEqualSlices(sg.NodeId, &.{1}, deeper.pieces[1].index.names);
-    try t.expectEqual(@as(sg.EdgeId, 3), deeper.crossings[0].id);
-    try t.expectEqual(@as(sg.NodeId, 4), deeper.arrivals[0].to);
+    try t.expectEqual(.{ 3, 4 }, .{ deeper.crossings[0].id, deeper.arrivals[0].to });
 }
 
 fn named(id: sg.NodeId, raw: []const u8, in: ?sg.ClusterId, at: u32) sg.Node {

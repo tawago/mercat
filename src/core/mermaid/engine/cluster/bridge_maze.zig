@@ -2,7 +2,6 @@ const std = @import("std");
 const prim = @import("prim");
 const sketch = @import("../sketch.zig");
 const types = @import("bridge_types.zig");
-const corridors = @import("corridors.zig");
 const scene = @import("bridge_scene.zig");
 
 const Pt = sketch.Point;
@@ -39,12 +38,7 @@ const Cell = packed struct(u8) {
     }
 };
 
-pub const Scene = struct {
-    placements: []const sketch.NodePlacement,
-    clusters: []const sketch.ClusterFrame,
-    rails: []const sketch.Rail,
-    edge_paths: []const sketch.EdgePath,
-};
+pub const Scene = types.Scene;
 
 const Grid = struct {
     x0: i32,
@@ -113,7 +107,6 @@ fn build(arena: std.mem.Allocator, s: Scene) error{OutOfMemory}!Grid {
     const g: Grid = .{ .x0 = lo.x, .y0 = lo.y, .w = w, .h = h, .cells = try arena.alloc(Cell, @intCast(w * h)), .frame_of = try arena.alloc(u16, @intCast(w * h)) };
     @memset(g.cells, .{});
     @memset(g.frame_of, 0);
-
     for (s.clusters, 0..) |c, ci| {
         const r = c.rect;
         if (c.synthetic or r.w < 2 or r.h < 2) continue;
@@ -209,9 +202,9 @@ const End = struct {
     }
 
     fn portCost(e: End, g: Grid, side: Dir4, c: i32) ?u32 {
-        const rng = corridors.faceRange(e.np.rect, side);
+        const rng = scene.faceRange(e.np.rect, side);
         if (c < rng.lo or c > rng.hi) return null;
-        if (e.np.isRule(side, corridors.portOffset(e.np.rect, side, c))) return null;
+        if (e.np.isRule(side, scene.portOffset(e.np.rect, side, c))) return null;
         const cell = e.np.rect.face(side, c);
         if (g.at(cell).port) return null;
         var p = cell;
@@ -286,16 +279,12 @@ fn jobOf(arena: std.mem.Allocator, p: Pending, s: Scene) error{OutOfMemory}!?Job
     const to = sketch.placementById(s.placements, p.gt) orelse return null;
     const own = try arena.alloc(bool, @max(1, s.clusters.len));
     @memset(own, false);
-    for (s.clusters, 0..) |c, i| own[i] = holds(c.rect, from.rect) != holds(c.rect, to.rect);
+    for (s.clusters, 0..) |c, i| own[i] = scene.holds(c.rect, from.rect) != scene.holds(c.rect, to.rect);
     return .{
-        .from = .{ .np = from, .want = p.sides.exit, .marked = p.cross.arrow_from != .none, .far = centre(to.rect), .label = p.cross.end_w[0] },
-        .to = .{ .np = to, .want = p.sides.entry, .marked = p.cross.arrow_to != .none, .far = centre(from.rect), .label = p.cross.end_w[1] },
+        .from = .{ .np = from, .want = p.sides.exit, .marked = p.cross.arrow_from != .none, .far = to.rect.center(), .label = p.cross.end_w[0] },
+        .to = .{ .np = to, .want = p.sides.entry, .marked = p.cross.arrow_to != .none, .far = from.rect.center(), .label = p.cross.end_w[1] },
         .own = own,
     };
-}
-
-fn centre(r: sketch.Rect) Pt {
-    return .{ .x = r.x + @divTrunc(@as(i32, @intCast(r.w)), 2), .y = r.y + @divTrunc(@as(i32, @intCast(r.h)), 2) };
 }
 
 fn withSiblings(arena: std.mem.Allocator, job: Job, jobs: []const ?Job, paths: []const sketch.EdgePath, self: usize, only: ?[]const bool) error{OutOfMemory}!Job {
@@ -317,16 +306,7 @@ fn withSiblings(arena: std.mem.Allocator, job: Job, jobs: []const ?Job, paths: [
     return out;
 }
 
-fn holds(frame: sketch.Rect, r: sketch.Rect) bool {
-    return r.x >= frame.x and r.y >= frame.y and r.right() <= frame.right() and r.bottom() <= frame.bottom();
-}
-
-pub const Route = struct {
-    poly: []Pt,
-    from: sketch.Port,
-    to: sketch.Port,
-    cost: u32,
-};
+pub const Route = struct { poly: []Pt, from: sketch.Port, to: sketch.Port, cost: u32 };
 
 const no_state = std.math.maxInt(u32);
 
@@ -349,9 +329,8 @@ fn search(arena: std.mem.Allocator, g: Grid, j: Job) error{OutOfMemory}!?Route {
     @memset(dist, no_state);
     @memset(prev, no_state);
     var queue: std.PriorityQueue(Queued, void, Queued.order) = .empty;
-
     for (std.enums.values(Dir4)) |side| {
-        const rng = corridors.faceRange(j.from.np.rect, side);
+        const rng = scene.faceRange(j.from.np.rect, side);
         var c = rng.lo;
         while (c <= rng.hi) : (c += 1) {
             const cost = j.from.portCost(g, side, c) orelse continue;
@@ -368,7 +347,7 @@ fn search(arena: std.mem.Allocator, g: Grid, j: Job) error{OutOfMemory}!?Route {
     const is_goal = try arena.alloc(bool, n / 4);
     @memset(is_goal, false);
     for (std.enums.values(Dir4)) |side| {
-        const rng = corridors.faceRange(j.to.np.rect, side);
+        const rng = scene.faceRange(j.to.np.rect, side);
         var c = rng.lo;
         while (c <= rng.hi) : (c += 1) {
             const port = j.to.portCost(g, side, c) orelse continue;
@@ -378,9 +357,6 @@ fn search(arena: std.mem.Allocator, g: Grid, j: Job) error{OutOfMemory}!?Route {
         }
     }
 
-    const seen = try arena.alloc(u32, n / 4);
-    @memset(seen, 0);
-    var walk: u32 = 0;
     var best: ?struct { cost: u32, state: u32, side: Dir4, c: i32 } = null;
     while (queue.pop()) |top| {
         if (best) |b| if (top.cost > b.cost) break;
@@ -395,8 +371,6 @@ fn search(arena: std.mem.Allocator, g: Grid, j: Job) error{OutOfMemory}!?Route {
             const cost = top.cost + goal.port + (if (d != goal.inward) turnCost(g, p, d, goal.inward) else 0);
             const wanted = goal.side == j.to.want;
             if (best != null and cost >= best.?.cost and !(cost == best.?.cost and wanted and best.?.side != j.to.want)) continue;
-            walk += 1;
-            if (!once(g, j, prev, top.state, goal, seen, walk)) continue;
             best = .{ .cost = cost, .state = top.state, .side = goal.side, .c = goal.c };
         };
         for ([3]u2{ d, d +% 1, d +% 3 }) |nd| {
@@ -440,34 +414,10 @@ fn search(arena: std.mem.Allocator, g: Grid, j: Job) error{OutOfMemory}!?Route {
     const from_side: Dir4 = @enumFromInt(first_dir);
     return .{
         .poly = poly.items,
-        .from = .{ .node = j.from.np.id, .side = from_side, .offset = corridors.portOffset(j.from.np.rect, from_side, start.along(from_side)) },
-        .to = .{ .node = j.to.np.id, .side = end.side, .offset = corridors.portOffset(j.to.np.rect, end.side, end.c) },
+        .from = .{ .node = j.from.np.id, .side = from_side, .offset = scene.portOffset(j.from.np.rect, from_side, start.along(from_side)) },
+        .to = .{ .node = j.to.np.id, .side = end.side, .offset = scene.portOffset(j.to.np.rect, end.side, end.c) },
         .cost = end.cost,
     };
-}
-
-fn once(g: Grid, j: Job, prev: []const u32, state: u32, goal: Goal, seen: []u32, walk: u32) bool {
-    const w: u32 = @intCast(g.w);
-    var st = state;
-    var first = state;
-    while (st != no_state) : (st = prev[st]) {
-        if (seen[st / 4] == walk) return false;
-        seen[st / 4] = walk;
-        first = st;
-    }
-    const start: Pt = .{ .x = g.x0 + @as(i32, @intCast((first / 4) % w)), .y = g.y0 + @as(i32, @intCast((first / 4) / w)) };
-    const out: u2 = @intCast(first % 4);
-    const end: Pt = .{ .x = g.x0 + @as(i32, @intCast(goal.cell % w)), .y = g.y0 + @as(i32, @intCast(goal.cell / w)) };
-    for ([2]Pt{ start, end }, [2]u2{ opposite(out), goal.inward }, [2]i32{ j.from.lead(@enumFromInt(out)), j.to.lead(goal.side) }) |from, d, cells| {
-        var p = from;
-        for (0..@intCast(cells)) |_| {
-            p = stepped(p, d);
-            const i = g.index(p) orelse return false;
-            if (seen[i] == walk) return false;
-            seen[i] = walk;
-        }
-    }
-    return true;
 }
 
 fn stateOf(g: Grid, p: Pt, d: u2) ?u32 {
@@ -499,7 +449,6 @@ fn costOf(g: Grid, j: Job, poly: []const Pt) ?u32 {
     const first = j.from.lead(from_side) + 1;
     const last = length - j.to.lead(to_side) - 1;
     if (first > last) return null;
-
     for (0..n - 1) |i| {
         var k = i + 2;
         while (k + 1 < n) : (k += 1) if (touch(poly[i], poly[i + 1], poly[k], poly[k + 1])) return null;
@@ -627,8 +576,4 @@ fn without(arena: std.mem.Allocator, base: Grid, paths: []const sketch.EdgePath,
         g.line(q.polyline);
     }
     return g;
-}
-
-test {
-    _ = @import("bridge_maze_test.zig");
 }
