@@ -2,13 +2,9 @@ const std = @import("std");
 const prim = @import("prim");
 const sketch = @import("sketch.zig");
 const lattice = @import("lattice.zig");
-const nodes_r = @import("raster/nodes.zig");
-const edges_r = @import("raster/edges.zig");
-const rails_r = @import("raster/rails.zig");
-const clusters_r = @import("raster/clusters.zig");
+const boxes = @import("raster/boxes.zig");
+const strokes = @import("raster/strokes.zig");
 const labels_r = @import("raster/labels.zig");
-const reconcile = @import("raster/reconcile.zig");
-const crossings_r = @import("raster/crossings.zig");
 const arrow_base_r = @import("raster/arrow_base.zig");
 const colour_r = @import("raster/colour.zig");
 
@@ -28,22 +24,19 @@ pub const RasterReport = struct {
     labels_dropped: u32 = 0,
     labels_displaced: u32 = 0,
     label_plan: labels_r.LabelPlan = .{},
-    crossings: crossings_r.CrossingCounts = .{},
+    crossings: strokes.CrossingCounts = .{},
     arrow_base: arrow_base_r.ArrowBaseCounts = .{},
 };
 
-pub const Inked = struct {
-    cells_lost: u32,
-    heads_lost: u32,
-    crossings: crossings_r.CrossingCounts,
-};
+pub const Inked = strokes.Report;
 
 pub fn ink(allocator: std.mem.Allocator, lat: *lattice.Lattice, s: sketch.Sketch, subgraph_edges: prim.SubgraphEdges) error{OutOfMemory}!Inked {
-    _ = try clusters_r.rasterizeClusters(allocator, lat, s);
-    _ = nodes_r.rasterizeNodes(lat, s);
-    const rail_cells_lost = rails_r.rasterizeRails(lat, s);
-    const edge_report = edges_r.rasterizeEdges(lat, s, subgraph_edges);
-    return .{ .cells_lost = edge_report.cells_lost + rail_cells_lost, .heads_lost = edge_report.heads_lost, .crossings = edge_report.crossings };
+    try boxes.frames(allocator, lat, s);
+    boxes.nodes(lat, s);
+    const rail_cells_lost = strokes.rails(lat, s);
+    var out = strokes.edges(lat, s, subgraph_edges);
+    out.cells_lost += rail_cells_lost;
+    return out;
 }
 
 pub fn rasterize(
@@ -73,7 +66,7 @@ pub fn rasterize(
     };
 
     const inked = try ink(allocator, &lat, s, subgraph_edges);
-    reconcile.reconcileNeighbours(&lat);
+    strokes.reconcile(&lat);
     const label_plan = try labels_r.rasterizeLabels(allocator, &lat, s);
 
     return .{

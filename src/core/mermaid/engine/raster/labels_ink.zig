@@ -2,13 +2,12 @@ const std = @import("std");
 const sketch = @import("../sketch.zig");
 const lattice = @import("../lattice.zig");
 const geo = @import("geometry.zig");
-const crossings = @import("crossings.zig");
 const end_reading = @import("end_reading.zig");
 
 pub const Axis = enum { vertical, horizontal };
 
 pub fn along(m: lattice.Neighbours, axis: Axis) bool {
-    return crossings.isStraightPair(m) and m.e == (axis == .horizontal);
+    return m.straight() and m.e == (axis == .horizontal);
 }
 
 pub const Host = struct {
@@ -118,7 +117,7 @@ pub fn relationAt(lat: *const lattice.Lattice, h: Host, x: i32, y: i32) Relation
             .crossed => .piercing,
             .joined => .joined,
             .alone => if (seg.role == .fan_out_rail or seg.role == .fan_in_rail) .rail_interior else .private,
-        } else if (h.onLine(x, y) and crossings.isStraightPair(cell.neighbours) and !along(cell.neighbours, h.axis))
+        } else if (h.onLine(x, y) and cell.neighbours.straight() and !along(cell.neighbours, h.axis))
             .piercing
         else
             .foreign_run,

@@ -30,6 +30,34 @@ pub const Neighbours = packed struct(u4) {
     pub fn fromMask(m: u4) Neighbours {
         return @bitCast(m);
     }
+
+    pub fn arm(d: Dir4) Neighbours {
+        return fromMask(@as(u4, 1) << @intFromEnum(d));
+    }
+
+    pub fn line(d: Dir4) Neighbours {
+        return arm(d).with(arm(d.reverse()));
+    }
+
+    pub fn with(a: Neighbours, b: Neighbours) Neighbours {
+        return fromMask(a.toMask() | b.toMask());
+    }
+
+    pub fn without(a: Neighbours, b: Neighbours) Neighbours {
+        return fromMask(a.toMask() & ~b.toMask());
+    }
+
+    pub fn has(a: Neighbours, d: Dir4) bool {
+        return a.toMask() & arm(d).toMask() != 0;
+    }
+
+    pub fn straight(m: Neighbours) bool {
+        return m.toMask() == 0b0101 or m.toMask() == 0b1010;
+    }
+
+    pub fn along(m: Neighbours, horizontal: bool) bool {
+        return m.toMask() == @as(u4, if (horizontal) 0b1010 else 0b0101);
+    }
 };
 
 pub const NodeId = prim.NodeId;
@@ -125,9 +153,12 @@ pub const Lattice = struct {
     }
 
     pub fn atConst(self: Lattice, x: u32, y: u32) *const Cell {
-        std.debug.assert(x < self.width);
-        std.debug.assert(y < self.height);
-        return &self.cells[@as(usize, y) * @as(usize, self.width) + @as(usize, x)];
+        return self.at(x, y);
+    }
+
+    pub fn cell(self: Lattice, p: prim.Point) ?*Cell {
+        if (p.x < 0 or p.y < 0 or p.x >= self.width or p.y >= self.height) return null;
+        return self.at(@intCast(p.x), @intCast(p.y));
     }
 
     pub fn glyphOf(self: Lattice, cp: u21) ?Glyph {

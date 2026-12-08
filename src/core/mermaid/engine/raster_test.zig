@@ -6,7 +6,7 @@ const lattice = @import("lattice.zig");
 const raster = @import("raster.zig");
 const ledger = @import("base/ledger.zig");
 const bundle_mod = @import("base/bundle.zig");
-const edges_r = @import("raster/edges.zig");
+const strokes = @import("raster/strokes.zig");
 
 const testing = std.testing;
 const pts = kit.pts;
@@ -504,7 +504,7 @@ test "where two writers share a cell the rail role beats the dropper role and bo
         .{ .fan_out_rail, .fan_in_rail, .fan_out_rail },
         .{ .back_edge, .self_loop, .back_edge },
     };
-    for (rows) |r| try testing.expectEqual(r[2], edges_r.mergeRole(r[0], r[1]));
+    for (rows) |r| try testing.expectEqual(r[2], strokes.mergeRole(r[0], r[1]));
 }
 
 const Rgb = prim.Rgb;
