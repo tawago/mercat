@@ -12,12 +12,8 @@ const log = std.log.scoped(.@"mermaid.raster.edges");
 const Move = geo.Move;
 const straightMask = geo.straightMask;
 const bitMask = geo.bitMask;
-const reverse = geo.reverse;
 const orMask = geo.orMask;
-const segmentDir = geo.segmentDir;
-const step = geo.step;
 const pointInBounds = geo.pointInBounds;
-const samePoint = geo.samePoint;
 const toCoord = geo.toCoord;
 
 pub const EdgeRasterReport = struct {
@@ -197,11 +193,11 @@ pub fn drawTargetPortStroke(
 ) void {
     if (kind == .invisible) return;
     const ld = geo.lastDir(pts) orelse return;
-    mergePortBit(lat, pts[pts.len - 1], reverse(ld), kind, edge_id, end);
+    mergePortBit(lat, pts[pts.len - 1], ld.reverse(), kind, edge_id, end);
 }
 
 fn tipFaces(h: Head, q: sketch.Point) bool {
-    return samePoint(step(h.cell, h.dir), q);
+    return h.cell.step(h.dir).eql(q);
 }
 
 const Attach = struct { border: sketch.Point, gap: ?sketch.Point };
@@ -212,7 +208,7 @@ fn attachment(lat: *const lattice.Lattice, p: sketch.Point, travel: Move) ?Attac
     var cell = geo.cellAt(lat, q.x, q.y) orelse return null;
     if (cell.occupant == .empty) {
         gap = q;
-        q = step(q, travel);
+        q = q.step(travel);
         cell = geo.cellAt(lat, q.x, q.y) orelse return null;
     }
     if (cell.occupant != .node_border) return null;
@@ -226,7 +222,7 @@ fn attachment(lat: *const lattice.Lattice, p: sketch.Point, travel: Move) ?Attac
 pub fn slideHead(lat: *const lattice.Lattice, endpoint: sketch.Point, head: Head) Head {
     const at = attachment(lat, endpoint, head.dir) orelse return head;
     const g = at.gap orelse return head;
-    if (!samePoint(step(head.cell, head.dir), g)) return head;
+    if (!head.cell.step(head.dir).eql(g)) return head;
     return .{ .cell = g, .dir = head.dir };
 }
 
@@ -238,7 +234,7 @@ fn mergePortBit(
     edge_id: u32,
     end: PortEnd,
 ) void {
-    const at = attachment(lat, p, reverse(arm)) orelse return;
+    const at = attachment(lat, p, arm.reverse()) orelse return;
     const gap = at.gap;
     if (end.head) |h| {
         if (tipFaces(h, at.border)) return;
@@ -342,7 +338,7 @@ const EdgeWalk = struct {
         const edge = self.edge;
         const c = toCoord(at);
         const cell = self.lat.at(c.x, c.y);
-        const corner_mask = orMask(bitMask(reverse(prev)), bitMask(dir));
+        const corner_mask = orMask(bitMask(prev.reverse()), bitMask(dir));
         switch (cell.occupant) {
             .edge_segment => |seg| {
                 const refused = seg.edge != edge.id and
@@ -404,7 +400,7 @@ fn walkPolyline(
 
     var nontrivial: usize = 0;
     for (pts[0 .. pts.len - 1], pts[1..]) |a, b| {
-        if (segmentDir(a, b) != null) nontrivial += 1;
+        if (Move.of(a, b) != null) nontrivial += 1;
     }
     if (nontrivial == 0) {
         log.debug(
@@ -418,15 +414,15 @@ fn walkPolyline(
     var prev_dir: ?Move = null;
     var seg_index: usize = 0;
     for (pts[0 .. pts.len - 1], pts[1..]) |a, b| {
-        const dir = segmentDir(a, b) orelse continue;
+        const dir = Move.of(a, b) orelse continue;
         const is_last = seg_index == nontrivial - 1;
         seg_index += 1;
 
         if (prev_dir) |prev| walk.corner(a, prev, dir, is_last);
 
-        var cursor = step(a, dir);
-        while (!samePoint(cursor, b)) : (cursor = step(cursor, dir)) {
-            walk.straight(cursor, dir, is_last and samePoint(step(cursor, dir), b));
+        var cursor = a.step(dir);
+        while (!cursor.eql(b)) : (cursor = cursor.step(dir)) {
+            walk.straight(cursor, dir, is_last and cursor.step(dir).eql(b));
         }
 
         prev_dir = dir;
@@ -434,7 +430,7 @@ fn walkPolyline(
 
     var result = walk.result;
     if (!ends.source and edge.arrow_from != .none) if (result.first) |f| {
-        result.source_head = slideHead(lat, pts[0], .{ .cell = f.cell, .dir = reverse(f.dir) });
+        result.source_head = slideHead(lat, pts[0], .{ .cell = f.cell, .dir = f.dir.reverse() });
     };
     if (!ends.target and edge.arrow_to != .none) if (result.last) |l| {
         result.target_head = slideHead(lat, pts[pts.len - 1], l);

@@ -28,7 +28,7 @@ pub fn claim(
                 placed = false;
                 continue;
             };
-            pt.* = rp.portPoint(np, port);
+            pt.* = np.portPoint(port);
         }
         for (e.endLabelsOf(graph.end_labels), 0..) |maybe, k| {
             const el = maybe orelse continue;
@@ -75,26 +75,20 @@ fn tryBorder(a: std.mem.Allocator, sl: Slot, edge: sg.EdgeId, placements: []cons
     defer ports.deinit(a);
     for (plan.edges) |other| {
         if (other.edge == edge) continue;
-        for ([2]sketch.Port{ other.source, other.target }) |port| if (port.node == sl.node) try ports.append(a, rp.portPoint(np, port));
+        for ([2]sketch.Port{ other.source, other.target }) |port| if (port.node == sl.node) try ports.append(a, np.portPoint(port));
     }
     const b = border.place(sl, flip);
     return if (border.fits(b, np, ports.items, flip)) b else sl;
 }
 
 pub fn place(edge: sg.EdgeId, end: u1, el: prim.EndLabel, port: sketch.Point, side: sketch.Dir4, decorated: bool, flip: bool) Slot {
-    const step: sketch.Point = switch (side) {
-        .north => .{ .x = 0, .y = -1 },
-        .south => .{ .x = 0, .y = 1 },
-        .west => .{ .x = -1, .y = 0 },
-        .east => .{ .x = 1, .y = 0 },
-    };
     const s: Slot = .{
         .edge = edge,
         .end = end,
         .node = el.node,
         .text = el.text,
         .port = port,
-        .step = step,
+        .step = side.delta(),
         .first_host = 0,
         .last_host = 0,
         .row = 0,
@@ -185,7 +179,7 @@ fn entersClearing(s: Slot, own: bool, p: sketch.Point, q: sketch.Point) bool {
         var x = s.first - 1;
         while (x <= s.last + 1) : (x += 1) {
             const c: sketch.Point = .{ .x = x, .y = y };
-            if (!onSegment(p, q, c)) continue;
+            if (!c.onRun(p, q)) continue;
             if (own and s.onStretch(c)) continue;
             return true;
         }
@@ -193,11 +187,6 @@ fn entersClearing(s: Slot, own: bool, p: sketch.Point, q: sketch.Point) bool {
     return false;
 }
 
-fn onSegment(p: sketch.Point, q: sketch.Point, c: sketch.Point) bool {
-    if (p.x == q.x) return c.x == p.x and c.y >= @min(p.y, q.y) and c.y <= @max(p.y, q.y);
-    if (p.y == q.y) return c.y == p.y and c.x >= @min(p.x, q.x) and c.x <= @max(p.x, q.x);
-    return false;
-}
 
 fn eq(p: sketch.Point, q: sketch.Point) bool {
     return p.x == q.x and p.y == q.y;

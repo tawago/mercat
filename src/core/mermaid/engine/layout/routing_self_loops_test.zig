@@ -56,11 +56,11 @@ fn segmentTouchesInterior(p0: sketch.Point, p1: sketch.Point, interior: sketch.R
     if (p0.x == p1.x) {
         const lo = @min(p0.y, p1.y);
         const hi = @max(p0.y, p1.y);
-        return sketch_clearance.lineTouchesRect(false, p0.x, lo, hi, interior);
+        return interior.lineTouches(false, p0.x, lo, hi);
     } else {
         const lo = @min(p0.x, p1.x);
         const hi = @max(p0.x, p1.x);
-        return sketch_clearance.lineTouchesRect(true, p0.y, lo, hi, interior);
+        return interior.lineTouches(true, p0.y, lo, hi);
     }
 }
 
@@ -151,9 +151,9 @@ test "belowEastLoop lands the east re-entry with a straight base cell (◀─┐
     try testing.expectEqual(sl.polyline[4].y, sl.polyline[3].y);
     for (sl.polyline[0 .. sl.polyline.len - 1], sl.polyline[1..]) |p0, p1| {
         if (p0.x == p1.x) {
-            try testing.expect(!sketch_clearance.lineTouchesRect(false, p0.x, @min(p0.y, p1.y), @max(p0.y, p1.y), above.rect));
+            try testing.expect(!above.rect.lineTouches(false, p0.x, @min(p0.y, p1.y), @max(p0.y, p1.y)));
         } else {
-            try testing.expect(!sketch_clearance.lineTouchesRect(true, p0.y, @min(p0.x, p1.x), @max(p0.x, p1.x), above.rect));
+            try testing.expect(!above.rect.lineTouches(true, p0.y, @min(p0.x, p1.x), @max(p0.x, p1.x)));
         }
     }
 }

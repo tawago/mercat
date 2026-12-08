@@ -1,6 +1,8 @@
 const std = @import("std");
 const prim = @import("prim");
 const sharing_mod = @import("base/sharing.zig");
+const bundle_mod = @import("base/bundle.zig");
+const rail_star = @import("base/rail_star.zig");
 
 pub const NodeId = prim.NodeId;
 
@@ -8,38 +10,9 @@ pub const EdgeId = prim.EdgeId;
 
 pub const ClusterId = prim.ClusterId;
 
-pub const Point = struct {
-    x: i32,
-    y: i32,
-};
-
-pub const Rect = struct {
-    x: i32,
-    y: i32,
-    w: u32,
-    h: u32,
-
-    pub fn right(self: Rect) i32 {
-        return self.x + @as(i32, @intCast(self.w));
-    }
-
-    pub fn bottom(self: Rect) i32 {
-        return self.y + @as(i32, @intCast(self.h));
-    }
-
-    pub fn contains(self: Rect, p: Point) bool {
-        if (self.w == 0 or self.h == 0) return false;
-        return p.x >= self.x and p.x < self.right() and
-            p.y >= self.y and p.y < self.bottom();
-    }
-
-    pub fn overlaps(self: Rect, o: Rect) bool {
-        if (self.w == 0 or self.h == 0) return false;
-        if (o.w == 0 or o.h == 0) return false;
-        return self.x < o.right() and o.x < self.right() and
-            self.y < o.bottom() and o.y < self.bottom();
-    }
-};
+pub const geom = prim.geom;
+pub const Point = prim.Point;
+pub const Rect = prim.Rect;
 
 pub const Dir4 = prim.Dir4;
 
@@ -47,11 +20,8 @@ pub const Direction = prim.Direction;
 
 pub const Shape = prim.Shape;
 
-pub const Port = struct {
-    node: NodeId,
-    side: Dir4,
-    offset: u32,
-};
+pub const Port = geom.Port;
+pub const Motion = geom.Motion;
 
 pub const NodePlacement = struct {
     id: NodeId,
@@ -63,8 +33,12 @@ pub const NodePlacement = struct {
     head_lines: u32 = 0,
     rules: []const u32 = &.{},
 
+    pub fn portPoint(self: NodePlacement, port: Port) Point {
+        return self.rect.port(port.side, port.offset);
+    }
+
     pub fn isRule(self: NodePlacement, side: Dir4, offset: u32) bool {
-        if (side == .north or side == .south) return false;
+        if (side.vertical()) return false;
         return std.mem.indexOfScalar(u32, self.rules, offset) != null;
     }
 
@@ -183,28 +157,46 @@ pub const Rail = struct {
     role: EdgeRole = .fan_out_dropper,
     pivot_arrow: ArrowKind = .none,
 
+    pub fn junction(self: Rail) Point {
+        return self.stem[self.stem.len - 1];
+    }
+
     pub fn tapLabelSeg(self: Rail, tap: Tap) [2]Point {
-        const junction = self.stem[self.stem.len - 1];
-        if (tap.at.x != junction.x) {
-            return .{ .{ .x = junction.x, .y = tap.at.y }, tap.at };
+        if (tap.at.x != self.junction().x) {
+            return .{ .{ .x = self.junction().x, .y = tap.at.y }, tap.at };
         }
         return .{ tap.at, tap.landing };
     }
 
     pub fn inkOf(self: Rail, tap: Tap) i32 {
-        const junction = self.stem[self.stem.len - 1];
-        return length(self.stem) + manhattan(junction, tap.at) + manhattan(tap.at, tap.landing);
+        return length(self.stem) + self.junction().dist(tap.at) + tap.at.dist(tap.landing);
+    }
+
+    pub fn runs(self: Rail) RailRuns {
+        return .{ .rail = self };
     }
 };
 
-fn manhattan(p: Point, q: Point) i32 {
-    return @intCast(@abs(p.x - q.x) + @abs(p.y - q.y));
-}
+pub const RailRuns = struct {
+    rail: Rail,
+    i: usize = 0,
+
+    pub fn next(self: *RailRuns) ?[2]Point {
+        const stem = self.rail.stem.len -| 1;
+        const i = self.i;
+        self.i += 1;
+        if (i < stem) return .{ self.rail.stem[i], self.rail.stem[i + 1] };
+        if (i == stem) return self.rail.crossbar;
+        if (i - stem - 1 >= self.rail.taps.len) return null;
+        const tap = self.rail.taps[i - stem - 1];
+        return .{ tap.at, tap.landing };
+    }
+};
 
 pub fn length(points: []const Point) i32 {
-    if (points.len < 2) return 0;
     var total: i32 = 0;
-    for (points[0 .. points.len - 1], points[1..]) |p, q| total += manhattan(p, q);
+    var it = geom.runs(points);
+    while (it.next()) |run| total += run[0].dist(run[1]);
     return total;
 }
 
@@ -288,12 +280,16 @@ pub const Slot = struct {
         return p.y >= self.row - 1 and p.y <= self.row + 1 and p.x >= self.first - 1 and p.x <= self.last + 1;
     }
 
-    pub fn moved(self: Slot, dx: i32, dy: i32) Slot {
+    pub fn moved(self: Slot, m: Motion) Slot {
         var out = self;
-        out.port = .{ .x = self.port.x + dx, .y = self.port.y + dy };
-        out.row += dy;
-        out.first += dx;
-        out.last += dx;
+        out.port = m.point(self.port);
+        if (m.flip_x != null) out.step.x = -self.step.x;
+        if (m.flip_y != null) out.step.y = -self.step.y;
+        const ends = [2]Point{ m.point(.{ .x = self.first, .y = self.row }), m.point(.{ .x = self.last, .y = self.row }) };
+        const turned = @intFromBool(m.flip_x != null);
+        out.row = ends[0].y;
+        out.first = ends[turned].x;
+        out.last = ends[1 - turned].x;
         return out;
     }
 };
@@ -314,6 +310,101 @@ pub const Sketch = struct {
     diagnostics: []const Diagnostic,
     budget: WidthBudget,
     molecules: []const Rect = &.{},
+
+    pub fn moved(s: Sketch, a: std.mem.Allocator, m: Motion) error{OutOfMemory}!Sketch {
+        var out = s;
+        out.bbox = m.rect(s.bbox);
+        const nodes = try a.dupe(NodePlacement, s.nodes);
+        for (nodes) |*n| {
+            n.rect = m.rect(n.rect);
+            if (m.flip_y == null or n.rules.len == 0) continue;
+            const rules = try a.dupe(u32, n.rules);
+            for (rules) |*r| r.* = n.rect.h - 1 - r.*;
+            n.rules = rules;
+        }
+        const clusters = try a.dupe(ClusterFrame, s.clusters);
+        for (clusters) |*c| c.rect = m.rect(c.rect);
+        const edges = try a.dupe(EdgePath, s.edges);
+        for (edges) |*e| {
+            e.polyline = try m.points(a, e.polyline);
+            e.port_from = movedPort(m, s.nodes, e.port_from);
+            e.port_to = movedPort(m, s.nodes, e.port_to);
+        }
+        const rails = try a.dupe(Rail, s.rails);
+        for (rails) |*r| {
+            r.stem = try m.points(a, r.stem);
+            const taps = try a.dupe(Tap, r.taps);
+            for (taps) |*t| {
+                t.at = m.point(t.at);
+                t.landing = m.point(t.landing);
+            }
+            r.taps = taps;
+            for (&r.crossbar) |*p| p.* = m.point(p.*);
+        }
+        const slots = try a.dupe(Slot, s.slots);
+        for (slots) |*sl| sl.* = sl.moved(m);
+        const bundles = try a.dupe(bundle_mod.Bundle, s.sharing.bundles);
+        for (bundles) |*b| {
+            if (b.cells) |cells| b.cells = try m.points(a, cells);
+            const pairs = try a.dupe(bundle_mod.PairCells, b.pairwise orelse continue);
+            for (pairs) |*p| p.cells = try m.points(a, p.cells);
+            b.pairwise = pairs;
+        }
+        const molecules = try a.dupe(Rect, s.molecules);
+        for (molecules) |*r| r.* = m.rect(r.*);
+        out.nodes = nodes;
+        out.clusters = clusters;
+        out.edges = edges;
+        out.rails = rails;
+        out.slots = slots;
+        out.sharing.bundles = bundles;
+        out.molecules = molecules;
+        if (m.flip_x == null and m.flip_y == null) return out;
+        const claims = try a.dupe(rail_star.RailClaim, s.sharing.claims);
+        for (claims) |*claim| {
+            const members = try a.dupe(rail_star.RailClaimMember, claim.members);
+            for (members) |*member| for (&member.sites) |*site| {
+                if (site.*) |port| site.* = movedPort(m, s.nodes, port);
+            };
+            claim.members = members;
+        }
+        out.sharing.claims = claims;
+        return out;
+    }
+};
+
+pub fn movedPort(m: Motion, nodes: []const NodePlacement, port: Port) Port {
+    const rect: Rect = if (placementById(nodes, port.node)) |np| np.rect else .{ .x = 0, .y = 0, .w = 0, .h = 0 };
+    return .{ .node = port.node, .side = m.side(port.side), .offset = m.offset(port.side, port.offset, rect) };
+}
+
+pub const Parts = struct {
+    nodes: std.ArrayListUnmanaged(NodePlacement) = .empty,
+    clusters: std.ArrayListUnmanaged(ClusterFrame) = .empty,
+    edges: std.ArrayListUnmanaged(EdgePath) = .empty,
+    rails: std.ArrayListUnmanaged(Rail) = .empty,
+    slots: std.ArrayListUnmanaged(Slot) = .empty,
+    bundles: std.ArrayListUnmanaged(bundle_mod.Bundle) = .empty,
+    slots_omitted: u32 = 0,
+
+    pub fn addInk(self: *Parts, a: std.mem.Allocator, s: Sketch) error{OutOfMemory}!void {
+        try self.edges.appendSlice(a, s.edges);
+        try self.rails.appendSlice(a, s.rails);
+        try self.slots.appendSlice(a, s.slots);
+        self.slots_omitted += s.slots_omitted;
+    }
+
+    pub fn into(self: Parts, base: Sketch) Sketch {
+        var out = base;
+        out.nodes = self.nodes.items;
+        out.clusters = self.clusters.items;
+        out.edges = self.edges.items;
+        out.rails = self.rails.items;
+        out.slots = self.slots.items;
+        out.slots_omitted = self.slots_omitted;
+        out.sharing.bundles = self.bundles.items;
+        return out;
+    }
 };
 
 pub fn inkLength(s: Sketch, origin: EdgeId) i32 {
@@ -325,6 +416,11 @@ pub fn inkLength(s: Sketch, origin: EdgeId) i32 {
         total += rail.inkOf(tap);
     };
     return total;
+}
+
+pub fn siteAt(placements: []const NodePlacement, node: NodeId, point: Point) ?Port {
+    const site = (placementById(placements, node) orelse return null).rect.siteOf(point) orelse return null;
+    return .{ .node = node, .side = site.side, .offset = site.offset };
 }
 
 pub fn placementById(placements: []const NodePlacement, id: NodeId) ?NodePlacement {

@@ -31,15 +31,15 @@ fn reprieveReciprocates(cell: *const lattice.Cell, d: lattice.Dir4) bool {
     return switch (cell.occupant) {
         .empty => false,
         .arrowhead => true,
-        else => bitSet(cell.neighbours, geo.reverse(d)),
+        else => bitSet(cell.neighbours, d.reverse()),
     };
 }
 
 fn bitIsPhantom(lat: *const lattice.Lattice, x: u32, y: u32, d: lattice.Dir4) bool {
-    const near = geo.step(.{ .x = @intCast(x), .y = @intCast(y) }, d);
+    const near = (geo.Point{ .x = @intCast(x), .y = @intCast(y) }).step(d);
     const near_cell = geo.cellAt(lat, near.x, near.y) orelse return true;
     if (isRealConnection(near_cell.occupant)) return false;
-    const far = geo.step(near, d);
+    const far = near.step(d);
     const far_cell = geo.cellAt(lat, far.x, far.y) orelse return true;
     return !reprieveReciprocates(far_cell, d);
 }

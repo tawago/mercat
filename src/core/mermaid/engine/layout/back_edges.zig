@@ -326,7 +326,7 @@ fn faceRules(dir: sg.Direction, p: sketch.NodePlacement) []const u32 {
 }
 
 fn railDepth(dir: sg.Direction, p: sketch.NodePlacement, rail_pos: i32, upper: bool) i32 {
-    const r = if (upper) mirrorRect(dir, p.rect) else p.rect;
+    const r = if (upper) mirror(dir).rect(p.rect) else p.rect;
     const face = switch (dir) {
         .TD, .BT => r.x + @as(i32, @intCast(r.w)),
         .LR, .RL => r.y + @as(i32, @intCast(r.h)),
@@ -434,25 +434,13 @@ fn findPlacementIn(placements: []const sketch.NodePlacement, id: sg.NodeId) ?ske
     return null;
 }
 
-fn mirrorRect(dir: sg.Direction, r: sketch.Rect) sketch.Rect {
-    var out = r;
-    switch (dir) {
-        .TD, .BT => out.x = -(r.x + @as(i32, @intCast(r.w))),
-        .LR, .RL => out.y = -(r.y + @as(i32, @intCast(r.h))),
-    }
-    return out;
-}
-
-fn mirrorPoint(dir: sg.Direction, p: sketch.Point) sketch.Point {
-    return switch (dir) {
-        .TD, .BT => .{ .x = -p.x - 1, .y = p.y },
-        .LR, .RL => .{ .x = p.x, .y = -p.y - 1 },
-    };
+fn mirror(dir: sg.Direction) sketch.Motion {
+    return if (dir == .TD or dir == .BT) .{ .flip_x = 0 } else .{ .flip_y = 0 };
 }
 
 fn mirrorPlacement(dir: sg.Direction, p: sketch.NodePlacement) sketch.NodePlacement {
     var out = p;
-    out.rect = mirrorRect(dir, p.rect);
+    out.rect = mirror(dir).rect(p.rect);
     return out;
 }
 
@@ -488,7 +476,7 @@ pub fn backEdgePolylineAt(
 ) error{OutOfMemory}![]sketch.Point {
     if (!upper) return lowerPolyline(a, dir, src_p, dst_p, port_from, port_to, rail_pos, placements, unshared);
     const poly = try lowerPolyline(a, dir, mirrorPlacement(dir, src_p), mirrorPlacement(dir, dst_p), lowerSide(port_from), lowerSide(port_to), rail_pos, try mirrorPlacements(a, dir, placements), unshared);
-    for (poly) |*pt| pt.* = mirrorPoint(dir, pt.*);
+    for (poly) |*pt| pt.* = mirror(dir).point(pt.*);
     return poly;
 }
 
@@ -514,11 +502,7 @@ fn lowerPolyline(
     const dst_out: i32 = if (rows) dr.right() else dr.bottom();
     const end_along: i32 = if (rows) dr.right() else dr.bottom() - 1;
 
-    const pt = struct {
-        fn f(r: bool, along: i32, line: i32) sketch.Point {
-            return if (r) .{ .x = along, .y = line } else .{ .x = line, .y = along };
-        }
-    }.f;
+    const pt = sketch.Point.on;
 
     var poly: std.ArrayListUnmanaged(sketch.Point) = .empty;
     try poly.append(a, pt(rows, src_on, src_line));

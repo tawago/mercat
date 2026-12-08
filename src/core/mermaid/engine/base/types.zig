@@ -46,6 +46,27 @@ pub const Direction = enum {
     RL,
 };
 
+pub const DirectionWord = enum {
+    LR,
+    RL,
+    TD,
+    TB,
+    BT,
+
+    pub fn parse(word: []const u8) ?DirectionWord {
+        return std.meta.stringToEnum(DirectionWord, word);
+    }
+
+    pub fn direction(self: DirectionWord) Direction {
+        return switch (self) {
+            .TB, .TD => .TD,
+            .BT => .BT,
+            .LR => .LR,
+            .RL => .RL,
+        };
+    }
+};
+
 pub const SubgraphEdges = enum {
     bridge,
     cross,
@@ -65,12 +86,11 @@ pub const SubgraphEdges = enum {
     }
 };
 
-pub const Dir4 = enum {
-    north,
-    east,
-    south,
-    west,
-};
+pub const geom = @import("geom.zig");
+pub const box = @import("box.zig");
+pub const Dir4 = geom.Dir4;
+pub const Point = geom.Point;
+pub const Rect = geom.Rect;
 
 pub const ArrowKind = enum {
     none,
@@ -245,13 +265,13 @@ pub const LINE_BREAK: u8 = '\n';
 
 pub fn labelBreaks(a: std.mem.Allocator, text: []const u8) error{OutOfMemory}![]const u8 {
     var first: usize = 0;
-    while (first < text.len and breakAt(text, first) == null) first += 1;
+    while (first < text.len and breakAt(text, first, false) == null) first += 1;
     if (first == text.len) return text;
     var out: std.ArrayList(u8) = .empty;
     try out.appendSlice(a, text[0..first]);
     var i = first;
     while (i < text.len) {
-        if (breakAt(text, i)) |n| {
+        if (breakAt(text, i, false)) |n| {
             try out.append(a, LINE_BREAK);
             i += n;
         } else {
@@ -262,7 +282,13 @@ pub fn labelBreaks(a: std.mem.Allocator, text: []const u8) error{OutOfMemory}![]
     return out.toOwnedSlice(a);
 }
 
-fn breakAt(text: []const u8, i: usize) ?usize {
+pub fn breakAt(text: []const u8, i: usize, strict: bool) ?usize {
+    const n = looseBreak(text, i) orelse return null;
+    const tag = text[i..][0..n];
+    return if (!strict or std.mem.eql(u8, tag, "<br>") or std.mem.eql(u8, tag, "<br/>")) n else null;
+}
+
+fn looseBreak(text: []const u8, i: usize) ?usize {
     if (i + 1 < text.len and text[i] == '\\' and text[i + 1] == 'n') return 2;
     if (i + 3 >= text.len or text[i] != '<') return null;
     if (std.ascii.toLower(text[i + 1]) != 'b' or std.ascii.toLower(text[i + 2]) != 'r') return null;
@@ -398,4 +424,5 @@ fn splitLongWord(
 
 test {
     _ = @import("types_test.zig");
+    _ = geom;
 }

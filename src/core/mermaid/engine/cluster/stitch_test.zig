@@ -18,7 +18,7 @@ test "superSize wraps the child bbox in frame padding, shrinks x inset under pre
     }
 }
 
-test "moveSet moves a port-share set's cells and keeps every member's name" {
+test "a moved Sketch moves a port-share set's cells and keeps every member's name" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -36,7 +36,19 @@ test "moveSet moves a port-share set's cells and keeps every member's name" {
         .pairwise = &pairwise,
     };
 
-    const moved = try stitch_sharing.moveSet(a, cs, 10, 20);
+    const wide: bundle_mod.Bundle = .{ .origin = .fan_rail, .members = &.{ 5, 6 } };
+    const s: sketch.Sketch = .{
+        .bbox = .{ .x = 0, .y = 0, .w = 9, .h = 9 },
+        .direction = .TD,
+        .nodes = &.{},
+        .clusters = &.{},
+        .edges = &.{},
+        .sharing = .{ .bundles = &.{ cs, wide } },
+        .diagnostics = &.{},
+        .budget = .{ .max_width = 80, .rung = 0 },
+    };
+    const sets = (try s.moved(a, .{ .dx = 10, .dy = 20 })).sharing.bundles;
+    const moved = sets[0];
     try std.testing.expectEqualSlices(sketch.EdgeId, &.{ 0, 1, 2 }, moved.members);
     try std.testing.expect(moved.cells != null);
     try std.testing.expectEqual(@as(i32, 15), moved.cells.?[0].x);
@@ -50,10 +62,8 @@ test "moveSet moves a port-share set's cells and keeps every member's name" {
     try std.testing.expectEqual(@as(i32, 15), moved.pairwise.?[1].cells[0].x);
     try std.testing.expectEqual(@as(i32, 23), moved.pairwise.?[1].cells[0].y);
 
-    const wide: bundle_mod.Bundle = .{ .origin = .fan_rail, .members = &.{ 5, 6 } };
-    const moved_wide = try stitch_sharing.moveSet(a, wide, 1, 1);
-    try std.testing.expect(moved_wide.cells == null);
-    try std.testing.expect(moved_wide.pairwise == null);
+    try std.testing.expect(sets[1].cells == null);
+    try std.testing.expect(sets[1].pairwise == null);
 }
 
 test "merge renumbers bundles per piece and keeps every edge's name" {

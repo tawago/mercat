@@ -7,6 +7,9 @@ const types = @import("bridge_types.zig");
 const prim = @import("prim");
 
 const Pt = sketch.Point;
+const Dir4 = sketch.Dir4;
+const geom = sketch.geom;
+const between = geom.between;
 
 pub fn sceneObstacles(
     arena: std.mem.Allocator,
@@ -19,29 +22,27 @@ pub fn sceneObstacles(
     for (rails) |r| {
         try runs.append(arena, r.crossbar);
         try appendRuns(arena, &runs, r.stem);
-        if (r.pivot_arrow != .none and r.stem.len >= 2) {
-            for (r.stem[0 .. r.stem.len - 1], r.stem[1..]) |a, b| {
-                if (stepDir(a, b)) |d| {
-                    try heads.append(arena, stepPt(r.stem[0], d));
-                    break;
-                }
-            }
+        var stem = geom.runs(r.stem);
+        while (r.pivot_arrow != .none) {
+            const leg = stem.next() orelse break;
+            const d = Dir4.of(leg[0], leg[1]) orelse continue;
+            try heads.append(arena, r.stem[0].step(d));
+            break;
         }
         for (r.taps) |tap| {
             try runs.append(arena, .{ tap.at, tap.landing });
             if (tap.arrow == .none) continue;
-            const d = stepDir(tap.at, tap.landing) orelse continue;
-            const first = stepPt(tap.at, d);
-            if (first.x == tap.landing.x and first.y == tap.landing.y) continue;
-            try heads.append(arena, stepPt(tap.landing, .{ .x = -d.x, .y = -d.y }));
+            const d = Dir4.of(tap.at, tap.landing) orelse continue;
+            if (tap.at.step(d).eql(tap.landing)) continue;
+            try heads.append(arena, tap.landing.step(d.reverse()));
         }
     }
     return .{ .heads = try heads.toOwnedSlice(arena), .runs = try runs.toOwnedSlice(arena) };
 }
 
 pub fn appendRuns(arena: std.mem.Allocator, runs: *std.ArrayListUnmanaged([2]Pt), poly: []const Pt) error{OutOfMemory}!void {
-    if (poly.len < 2) return;
-    for (poly[0 .. poly.len - 1], poly[1..]) |a, b| try runs.append(arena, .{ a, b });
+    var legs = geom.runs(poly);
+    while (legs.next()) |leg| try runs.append(arena, leg);
 }
 
 fn appendHeads(
@@ -54,10 +55,10 @@ fn appendHeads(
     const n = poly.len;
     if (n < 2) return;
     if (arrow_to) {
-        if (stepDir(poly[n - 1], poly[n - 2])) |d| try heads.append(arena, stepPt(poly[n - 1], d));
+        if (Dir4.of(poly[n - 1], poly[n - 2])) |d| try heads.append(arena, poly[n - 1].step(d));
     }
     if (arrow_from) {
-        if (stepDir(poly[0], poly[1])) |d| try heads.append(arena, stepPt(poly[0], d));
+        if (Dir4.of(poly[0], poly[1])) |d| try heads.append(arena, poly[0].step(d));
     }
 }
 
@@ -201,13 +202,13 @@ pub fn titlePierces(poly: []const Pt, clusters: []const sketch.ClusterFrame) Tit
 
 pub fn portStubs(poly: []const Pt) [4]Pt {
     const n = poly.len;
-    return stubs(poly[0], stepDir(poly[0], poly[1]), poly[n - 1], stepDir(poly[n - 1], poly[n - 2]));
+    return stubs(poly[0], Dir4.of(poly[0], poly[1]), poly[n - 1], Dir4.of(poly[n - 1], poly[n - 2]));
 }
 
-pub fn stubs(start: Pt, out_start: ?Step, end: Pt, out_end: ?Step) [4]Pt {
-    const s0 = out_start orelse Step{ .x = 0, .y = 0 };
-    const s1 = out_end orelse Step{ .x = 0, .y = 0 };
-    return .{ stepPt(start, s0), stepPt(stepPt(start, s0), s0), stepPt(end, s1), stepPt(stepPt(end, s1), s1) };
+pub fn stubs(start: Pt, out_start: ?Dir4, end: Pt, out_end: ?Dir4) [4]Pt {
+    const s: [2]Pt = if (out_start) |d| .{ start.step(d), start.stepBy(d, 2) } else .{ start, start };
+    const e: [2]Pt = if (out_end) |d| .{ end.step(d), end.stepBy(d, 2) } else .{ end, end };
+    return s ++ e;
 }
 
 pub fn crowdedCrossings(poly: []const Pt, ink: clearance.Obstacles, clusters: []const sketch.ClusterFrame) u64 {
@@ -215,21 +216,20 @@ pub fn crowdedCrossings(poly: []const Pt, ink: clearance.Obstacles, clusters: []
     var n: u64 = 0;
     var index: usize = 0;
     var total: usize = 1;
-    for (poly[0 .. poly.len - 1], poly[1..]) |a, b| total += @intCast(@abs(b.x - a.x) + @abs(b.y - a.y));
+    total += @intCast(sketch.length(poly));
     var prev = false;
     for (poly[0 .. poly.len - 1], poly[1..]) |a, b| {
-        const d = stepDir(a, b) orelse continue;
+        const d = Dir4.of(a, b) orelse continue;
         var cell = a;
         while (true) {
-            const next = stepPt(cell, d);
-            const last = next.x == b.x and next.y == b.y;
+            const next = cell.step(d);
             index += 1;
-            if (last) {
+            if (next.eql(b)) {
                 prev = false;
                 break;
             }
-            const by_ink = crossesInk(next, d.x == 0, ink);
-            const crossed = by_ink or crossesFrame(next, d.x == 0, clusters);
+            const by_ink = crossesInk(next, d.vertical(), ink);
+            const crossed = by_ink or crossesFrame(next, d.vertical(), clusters);
             if ((crossed and prev) or (by_ink and (index <= 2 or total - 1 - index <= 2))) n += 1;
             prev = crossed;
             cell = next;
@@ -242,7 +242,7 @@ fn crossesInk(p: Pt, vertical: bool, ink: clearance.Obstacles) bool {
     for (ink.runs) |r| {
         const rv = r[0].x == r[1].x;
         if (rv == vertical) continue;
-        if (between(p.x, r[0].x, r[1].x) and between(p.y, r[0].y, r[1].y)) return true;
+        if (p.inSpan(r[0], r[1])) return true;
     }
     return false;
 }
@@ -276,37 +276,13 @@ pub fn polyScore(poly: []const Pt, dyn: clearance.Obstacles) u64 {
             }
         }
         for (dyn.heads) |h| {
-            if (between(h.x, a.x, b.x) and between(h.y, a.y, b.y)) score += 1;
+            if (h.inSpan(a, b)) score += 1;
         }
     }
     for (poly[1 .. poly.len - 1]) |corner| {
         if (dyn.covers(corner)) score += 1;
     }
     return score;
-}
-
-pub const Step = struct { x: i32, y: i32 };
-
-pub fn stepDir(a: Pt, b: Pt) ?Step {
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    if ((dx == 0) == (dy == 0)) return null;
-    return .{ .x = std.math.sign(dx), .y = std.math.sign(dy) };
-}
-
-pub fn stepPt(p: Pt, d: Step) Pt {
-    return .{ .x = p.x + d.x, .y = p.y + d.y };
-}
-
-pub fn cellIn(cells: []const Pt, p: Pt) bool {
-    for (cells) |c| {
-        if (c.x == p.x and c.y == p.y) return true;
-    }
-    return false;
-}
-
-pub fn between(v: i32, a: i32, b: i32) bool {
-    return v >= @min(a, b) and v <= @max(a, b);
 }
 
 const Corridor = struct {
@@ -325,7 +301,7 @@ const Corridor = struct {
         buf[0] = start;
         var n: usize = 1;
         for (pts) |p| {
-            if (p.x == buf[n - 1].x and p.y == buf[n - 1].y) continue;
+            if (p.eql(buf[n - 1])) continue;
             buf[n] = p;
             n += 1;
         }

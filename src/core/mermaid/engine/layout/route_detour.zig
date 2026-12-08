@@ -6,7 +6,6 @@ const sketch_clearance = @import("../sketch_clearance.zig");
 const route_clearance = @import("route_clearance.zig");
 const Straight = @import("routing_polyline.zig").Straight;
 
-const portPoint = route_clearance.portPoint;
 const blocked = route_clearance.blocked;
 
 pub fn detourLimit(routed: usize) u32 {
@@ -38,8 +37,8 @@ pub fn outsideDetour(
 ) error{OutOfMemory}!?[]sk.Point {
     const out_from: i32 = (if (straight.from) @as(i32, 2) else 1) + @as(i32, @intCast(rows.source_extra));
     const out_to: i32 = (if (straight.to) @as(i32, 2) else 1) + @as(i32, @intCast(rows.target_extra));
-    const start = portPoint(from, port_from);
-    const end = portPoint(to, port_to);
+    const start = from.portPoint(port_from);
+    const end = to.portPoint(port_to);
     var min_x = @min(start.x, end.x);
     var min_y = @min(start.y, end.y);
     var max_x = @max(start.x, end.x);
@@ -107,8 +106,8 @@ pub fn dogleg(
     via: i32,
     vertical_middle: bool,
 ) error{OutOfMemory}![]sk.Point {
-    const start = portPoint(from, port_from);
-    const end = portPoint(to, port_to);
+    const start = from.portPoint(port_from);
+    const end = to.portPoint(port_to);
     const points = try a.alloc(sk.Point, 4);
     points[0] = start;
     points[3] = end;

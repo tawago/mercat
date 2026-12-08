@@ -32,7 +32,7 @@ pub fn finalCarrierTraces(
         if (e.polyline.len < 2) continue;
         const first = e.polyline[0];
         const last = e.polyline[e.polyline.len - 1];
-        if (first.x == last.x and first.y == last.y) continue;
+        if (first.eql(last)) continue;
         try traces.append(arena, .{
             .id = e.id,
             .first = first,
@@ -49,7 +49,7 @@ pub fn finalCarrierTraces(
             if (traceById(traces.items, tap.edge) != null) continue;
             const first = if (fan_in) tap.landing else rail.stem[0];
             const last = if (fan_in) rail.stem[0] else tap.landing;
-            if (pointEqual(first, last)) continue;
+            if (first.eql(last)) continue;
             var cells: std.ArrayListUnmanaged(BundleCell) = .empty;
             for (try traceCells(arena, rail.stem)) |cell| {
                 if (!has(cells.items, cell)) try cells.append(arena, cell);
@@ -76,10 +76,7 @@ fn portShareBundlesFromTraces(
 ) error{OutOfMemory}![]const bundle_mod.Bundle {
     var ports: std.ArrayListUnmanaged(BundleCell) = .empty;
     for (traces) |t| {
-        for ([2]Point{ t.first, t.last }) |pt| {
-            const c: BundleCell = .{ .x = pt.x, .y = pt.y };
-            if (!has(ports.items, c)) try ports.append(arena, c);
-        }
+        for ([2]Point{ t.first, t.last }) |c| if (!has(ports.items, c)) try ports.append(arena, c);
     }
     std.mem.sort(BundleCell, ports.items, {}, portLess);
 
@@ -142,8 +139,8 @@ fn appendPortSet(
 }
 
 fn terminalAt(trace: CarrierTrace, port: BundleCell, filter: TerminalFilter) bool {
-    const source = trace.first.x == port.x and trace.first.y == port.y;
-    const target = trace.last.x == port.x and trace.last.y == port.y;
+    const source = trace.first.eql(port);
+    const target = trace.last.eql(port);
     return switch (filter) {
         .any => source or target,
         .paths => !trace.rail and (source or target),
@@ -157,10 +154,6 @@ fn traceById(traces: []const CarrierTrace, id: EdgeId) ?CarrierTrace {
     return null;
 }
 
-fn pointEqual(a: Point, b: Point) bool {
-    return a.x == b.x and a.y == b.y;
-}
-
 fn portLess(_: void, a: BundleCell, b: BundleCell) bool {
     if (a.x != b.x) return a.x < b.x;
     return a.y < b.y;
@@ -168,19 +161,16 @@ fn portLess(_: void, a: BundleCell, b: BundleCell) bool {
 
 fn traceCells(arena: std.mem.Allocator, polyline: []const Point) error{OutOfMemory}![]const BundleCell {
     var cells: std.ArrayListUnmanaged(BundleCell) = .empty;
-    try cells.append(arena, .{ .x = polyline[0].x, .y = polyline[0].y });
-    for (polyline[1..], polyline[0 .. polyline.len - 1]) |to, from| {
-        const dx = std.math.sign(to.x - from.x);
-        const dy = std.math.sign(to.y - from.y);
-        if (dx != 0 and dy != 0) {
-            try cells.append(arena, .{ .x = to.x, .y = to.y });
+    try cells.append(arena, polyline[0]);
+    var legs = sketch.geom.runs(polyline);
+    while (legs.next()) |leg| {
+        if (leg[0].x != leg[1].x and leg[0].y != leg[1].y) {
+            try cells.append(arena, leg[1]);
             continue;
         }
-        var cur = from;
-        while (cur.x != to.x or cur.y != to.y) {
-            cur = .{ .x = cur.x + dx, .y = cur.y + dy };
-            try cells.append(arena, .{ .x = cur.x, .y = cur.y });
-        }
+        var walk = sketch.geom.cells(leg[0], leg[1]);
+        _ = walk.next();
+        while (walk.next()) |c| try cells.append(arena, c);
     }
     return cells.toOwnedSlice(arena);
 }
@@ -203,13 +193,7 @@ pub fn commonApproachCells(
     var i: usize = 0;
     while (i < reached.items.len) : (i += 1) {
         const c = reached.items[i];
-        const steps = [4]BundleCell{
-            .{ .x = c.x + 1, .y = c.y },
-            .{ .x = c.x - 1, .y = c.y },
-            .{ .x = c.x, .y = c.y + 1 },
-            .{ .x = c.x, .y = c.y - 1 },
-        };
-        for (steps) |n| {
+        for ([4]BundleCell{ c.step(.east), c.step(.west), c.step(.south), c.step(.north) }) |n| {
             if (!has(shared.items, n) or has(reached.items, n)) continue;
             try reached.append(arena, n);
         }
@@ -218,9 +202,7 @@ pub fn commonApproachCells(
 }
 
 fn has(cells: []const BundleCell, want: BundleCell) bool {
-    for (cells) |c| {
-        if (c.x == want.x and c.y == want.y) return true;
-    }
+    for (cells) |c| if (c.eql(want)) return true;
     return false;
 }
 

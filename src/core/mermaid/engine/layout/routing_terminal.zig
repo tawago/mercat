@@ -101,7 +101,7 @@ pub fn satisfyApproach(
     const lo: i32 = if (run_horizontal) @min(np.x, nb.x) else @min(np.y, nb.y);
     const hi: i32 = if (run_horizontal) @max(np.x, nb.x) else @max(np.y, nb.y);
     for (placements) |pl| {
-        if (sketch_clearance.lineTouchesRect(run_horizontal, cross, lo, hi, pl.rect)) return poly;
+        if (pl.rect.lineTouches(run_horizontal, cross, lo, hi)) return poly;
     }
     var grown: std.ArrayListUnmanaged(sketch.Point) = .empty;
     try grown.appendSlice(a, poly);
@@ -128,7 +128,7 @@ fn distanceToFirstTurn(poly: []const sketch.Point, from_end: bool) i32 {
         if (heading) |h| {
             if (h[0] != step[0] or h[1] != step[1]) return walked;
         } else heading = step;
-        walked += rp.absDiff(q.x, p.x) + rp.absDiff(q.y, p.y);
+        walked += q.dist(p);
     }
     return walked;
 }

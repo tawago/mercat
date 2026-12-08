@@ -53,10 +53,10 @@ fn add(a: std.mem.Allocator, out: *std.ArrayListUnmanaged(End), s: sketch.Sketch
     const np = sketch.placementById(s.nodes, node) orelse return;
     if (at.x != toward.x and at.y != toward.y) return;
     if (at.x == toward.x and at.y == toward.y) return;
-    const step: Point = .{ .x = std.math.sign(toward.x - at.x), .y = std.math.sign(toward.y - at.y) };
-    const port: Point = if (np.rect.contains(at)) at else .{ .x = at.x - step.x, .y = at.y - step.y };
+    const step = at.unit(toward);
+    const port: Point = if (np.rect.contains(at)) at else at.moved(-step.x, -step.y);
     if (!np.rect.contains(port)) return;
-    const run: i32 = @intCast(@abs(toward.x - port.x) + @abs(toward.y - port.y));
+    const run = toward.dist(port);
     try out.append(a, .{
         .port = port,
         .step = step,

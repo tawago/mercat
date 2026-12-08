@@ -162,22 +162,16 @@ fn addName(aa: std.mem.Allocator, out: *std.ArrayListUnmanaged(ledger.EdgeId), o
 fn metRail(aa: std.mem.Allocator, s: sketch_mod.Sketch) !?[]const ledger.EdgeId {
     var owner: std.AutoHashMapUnmanaged(sketch_mod.Point, usize) = .empty;
     for (s.rails, 0..) |rail, ri| {
-        var runs: std.ArrayListUnmanaged([2]sketch_mod.Point) = .empty;
-        for (rail.stem[0 .. rail.stem.len - 1], rail.stem[1..]) |a, b| try runs.append(aa, .{ a, b });
-        try runs.append(aa, rail.crossbar);
-        for (rail.taps) |t| try runs.append(aa, .{ t.at, t.landing });
-        for (runs.items) |run| {
-            const dx = std.math.sign(run[1].x - run[0].x);
-            const dy = std.math.sign(run[1].y - run[0].y);
-            var p = run[0];
-            while (true) : (p = .{ .x = p.x + dx, .y = p.y + dy }) {
+        var runs = rail.runs();
+        while (runs.next()) |run| {
+            var walk = sketch_mod.geom.cells(run[0], run[1]);
+            while (walk.next()) |p| {
                 const got = try owner.getOrPut(aa, p);
                 if (!got.found_existing) got.value_ptr.* = ri else if (got.value_ptr.* != ri) {
                     const ids = try aa.alloc(ledger.EdgeId, rail.taps.len);
                     for (rail.taps, ids) |t, *id| id.* = t.edge;
                     return ids;
                 }
-                if (p.x == run[1].x and p.y == run[1].y) break;
             }
         }
     }

@@ -274,7 +274,7 @@ fn labelledFace(graph: sg.SemGraph, node: pb.NodeId, side: sk.Dir4, items: []con
 fn room(graph: sg.SemGraph, node: pb.NodeId, side: sk.Dir4, edge_id: ?pb.EdgeId) u32 {
     const e = graph.edgeById(edge_id orelse return 2) orelse return 2;
     const el = e.endLabelOf(graph.end_labels, node) orelse return 2;
-    return slots.faceRoom(@intCast(prim.displayWidth(el.text)), side == .north or side == .south);
+    return slots.faceRoom(@intCast(prim.displayWidth(el.text)), side.vertical());
 }
 
 pub fn applyEndLabelDemand(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []NodeGeom, derived: []const ports.DerivedAttachment) void {
@@ -295,7 +295,7 @@ pub fn applyEndLabelDemand(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: 
             };
             if (count < 2 or !labelled) continue;
             const need = sum - least + 3;
-            const across = side == .north or side == .south;
+            const across = side.vertical();
             const len = if (across != swap) &geom[i].w else &geom[i].h;
             len.* = @max(len.*, need);
         },

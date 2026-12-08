@@ -45,7 +45,7 @@ fn railable(
         const m = pends[mi];
         if (m.jog == null) return false;
         if (requests.railSide(m, re) != requests.railSide(p0, re)) return false;
-        if (!requests.samePt(requests.railPort(m, re), requests.railPort(p0, re))) return false;
+        if (!(requests.railPort(m, re)).eql(requests.railPort(p0, re))) return false;
         if (scene.rerouted(m, placements)) return false;
         if (requests.railedAtOtherEnd(pends, mi, re)) return false;
     }
@@ -80,7 +80,7 @@ fn chooseJog(
     const port = requests.railPort(p0, railEnd(end));
     for (pends, 0..) |q, qi| {
         if (std.mem.indexOfScalar(usize, members, qi) != null) continue;
-        if (requests.samePt(requests.railPort(q, railEnd(end)), port)) continue;
+        if ((requests.railPort(q, railEnd(end))).eql(port)) continue;
         try scene.tentInk(arena, &heads, &runs, q);
     }
     const aug = clearance.Obstacles{ .heads = heads.items, .runs = runs.items };
@@ -148,7 +148,7 @@ pub fn realizedRail(
     }
     const first = polys[0][0];
     for (polys[1..]) |poly| {
-        if (!requests.samePt(poly[0], first)) return false;
+        if (!poly[0].eql(first)) return false;
     }
     for (polys, 0..) |a, i| {
         for (polys[i + 1 ..]) |b| {
@@ -160,9 +160,9 @@ pub fn realizedRail(
 
 fn cleanSplit(ca: []const Pt, cb: []const Pt) bool {
     var k: usize = 0;
-    while (k < ca.len and k < cb.len and requests.samePt(ca[k], cb[k])) : (k += 1) {}
+    while (k < ca.len and k < cb.len and ca[k].eql(cb[k])) : (k += 1) {}
     for (ca[k..]) |p| {
-        if (scene.cellIn(cb[k..], p)) return false;
+        if (p.in(cb[k..])) return false;
     }
     return true;
 }
@@ -171,13 +171,12 @@ fn cellsOf(arena: std.mem.Allocator, poly: []const Pt, end: rail_star.Endpoint) 
     var out: std.ArrayListUnmanaged(Pt) = .empty;
     if (poly.len == 0) return &.{};
     try out.append(arena, poly[0]);
-    for (poly[0 .. poly.len - 1], poly[1..]) |a, b| {
-        var p = a;
-        const d = scene.stepDir(a, b) orelse continue;
-        while (p.x != b.x or p.y != b.y) {
-            p = scene.stepPt(p, d);
-            try out.append(arena, p);
-        }
+    var legs = sketch.geom.runs(poly);
+    while (legs.next()) |leg| {
+        if (sketch.Dir4.of(leg[0], leg[1]) == null) continue;
+        var walk = sketch.geom.cells(leg[0], leg[1]);
+        _ = walk.next();
+        while (walk.next()) |p| try out.append(arena, p);
     }
     if (end == .target) std.mem.reverse(Pt, out.items);
     return out.toOwnedSlice(arena);

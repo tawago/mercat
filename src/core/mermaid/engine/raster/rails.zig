@@ -54,17 +54,17 @@ const RailDraw = struct {
         }
         var last_dir: ?geo.Move = null;
         for (pts[0 .. pts.len - 1], pts[1..]) |a, b| {
-            const dir = geo.segmentDir(a, b) orelse continue;
+            const dir = sketch.Dir4.of(a, b) orelse continue;
             if (last_dir) |prev| {
-                self.claim(a, self.edge, self.crossbar_role, geo.orMask(geo.bitMask(geo.reverse(prev)), geo.bitMask(dir)), self.colour);
+                self.claim(a, self.edge, self.crossbar_role, geo.orMask(geo.bitMask(prev.reverse()), geo.bitMask(dir)), self.colour);
             }
-            var cursor = geo.step(a, dir);
-            while (!geo.samePoint(cursor, b)) : (cursor = geo.step(cursor, dir)) {
+            var cursor = a.step(dir);
+            while (!cursor.eql(b)) : (cursor = cursor.step(dir)) {
                 self.claim(cursor, self.edge, self.crossbar_role, geo.straightMask(dir), self.colour);
             }
             last_dir = dir;
         }
-        if (last_dir) |dir| self.claim(junction, self.edge, self.crossbar_role, geo.bitMask(geo.reverse(dir)), self.colour);
+        if (last_dir) |dir| self.claim(junction, self.edge, self.crossbar_role, geo.bitMask(dir.reverse()), self.colour);
         if (head) |h| self.claimHead(h, self.edge, self.rail.pivot_arrow, self.colour);
     }
 
@@ -81,10 +81,10 @@ const RailDraw = struct {
                 edges.drawTargetPortStroke(self.lat, &stub, self.rail.kind, t.edge, end);
             }
         }
-        const dir = geo.segmentDir(t.at, t.landing) orelse return;
+        const dir = sketch.Dir4.of(t.at, t.landing) orelse return;
         self.claim(t.at, t.edge, self.crossbar_role, geo.bitMask(dir), colour_mod.ofCrossbarCell(self.lat, self.rail, t.at.x));
-        var cursor = geo.step(t.at, dir);
-        while (!geo.samePoint(cursor, t.landing)) : (cursor = geo.step(cursor, dir)) {
+        var cursor = t.at.step(dir);
+        while (!cursor.eql(t.landing)) : (cursor = cursor.step(dir)) {
             self.claim(cursor, t.edge, self.dropper_role, geo.straightMask(dir), colour);
         }
         if (head) |h| self.claimHead(h, t.edge, t.arrow, colour);
@@ -111,16 +111,16 @@ fn drawRail(lat: *lattice.Lattice, rail: sketch.Rail, lost: *u32) void {
 fn pivotHead(rail: sketch.Rail) ?edges.Head {
     if (rail.pivot_arrow == .none) return null;
     const dir = geo.firstDir(rail.stem) orelse return null;
-    return .{ .cell = geo.step(rail.stem[0], dir), .dir = geo.reverse(dir) };
+    return .{ .cell = rail.stem[0].step(dir), .dir = dir.reverse() };
 }
 
 fn tapHead(tap: sketch.Tap) ?edges.Head {
     if (tap.arrow == .none) return null;
-    const dir = geo.segmentDir(tap.at, tap.landing) orelse return null;
-    const first = geo.step(tap.at, dir);
-    if (geo.samePoint(first, tap.landing)) return null;
+    const dir = sketch.Dir4.of(tap.at, tap.landing) orelse return null;
+    const first = tap.at.step(dir);
+    if (first.eql(tap.landing)) return null;
     return .{
-        .cell = geo.step(tap.landing, geo.reverse(dir)),
+        .cell = tap.landing.step(dir.reverse()),
         .dir = dir,
     };
 }

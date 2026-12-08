@@ -79,7 +79,7 @@ fn memberFromPath(f: fan_mod.Fan, path: sketch.EdgePath) rail_star.RailClaimMemb
     return .{
         .edge = path.id,
         .endpoints = .{ path.from, path.to },
-        .sites = .{ siteFromPort(path.port_from, path.from), siteFromPort(path.port_to, path.to) },
+        .sites = .{ path.port_from.of(path.from), path.port_to.of(path.to) },
         .arrows = .{ path.arrow_from, path.arrow_to },
         .kind = path.kind,
         .pivot_end = if (f.direction == .out) .source else .target,
@@ -104,15 +104,15 @@ fn railMember(
             const source_site = if (artifact_source != semantic.from)
                 null
             else if (rail_in and stroke != null)
-                siteFromPort(stroke.?.port_from, semantic.from)
+                stroke.?.port_from.of(semantic.from)
             else
-                siteFromPoint(placements, artifact_source, if (rail_in) tap.landing else rail.stem[0]);
+                sketch.siteAt(placements, artifact_source, if (rail_in) tap.landing else rail.stem[0]);
             const target_site = if (artifact_target != semantic.to)
                 null
             else if (!rail_in and stroke != null)
-                siteFromPort(stroke.?.port_to, semantic.to)
+                stroke.?.port_to.of(semantic.to)
             else
-                siteFromPoint(placements, artifact_target, if (rail_in) rail.stem[0] else tap.landing);
+                sketch.siteAt(placements, artifact_target, if (rail_in) rail.stem[0] else tap.landing);
             return .{
                 .edge = semantic.id,
                 .endpoints = .{ semantic.from, semantic.to },
@@ -123,28 +123,6 @@ fn railMember(
                 .pivot_end = if (f.direction == .out) .source else .target,
             };
         }
-    }
-    return null;
-}
-
-fn siteFromPort(port: sketch.Port, node: sketch.NodeId) ?rail_star.AttachmentSite {
-    if (port.node != node) return null;
-    return .{ .node = node, .side = port.side, .offset = port.offset };
-}
-
-fn siteFromPoint(placements: []const sketch.NodePlacement, node: sketch.NodeId, point: sketch.Point) ?rail_star.AttachmentSite {
-    for (placements) |placement| {
-        if (placement.id != node) continue;
-        const rect = placement.rect;
-        if (point.y == rect.y and point.x >= rect.x and point.x < rect.right())
-            return .{ .node = node, .side = .north, .offset = @intCast(point.x - rect.x) };
-        if (point.y == rect.bottom() - 1 and point.x >= rect.x and point.x < rect.right())
-            return .{ .node = node, .side = .south, .offset = @intCast(point.x - rect.x) };
-        if (point.x == rect.x and point.y >= rect.y and point.y < rect.bottom())
-            return .{ .node = node, .side = .west, .offset = @intCast(point.y - rect.y) };
-        if (point.x == rect.right() - 1 and point.y >= rect.y and point.y < rect.bottom())
-            return .{ .node = node, .side = .east, .offset = @intCast(point.y - rect.y) };
-        return null;
     }
     return null;
 }

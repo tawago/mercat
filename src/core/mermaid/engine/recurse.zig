@@ -186,7 +186,7 @@ fn crossingEnds(arena: std.mem.Allocator, inherited: cluster_split.Inherited, pa
 }
 
 fn appendEnd(arena: std.mem.Allocator, out: *std.ArrayListUnmanaged(coords.CrossingEnd), at: coords.CrossingEnd, end_w: u32, part: ?cluster_split.PartIndex) RecurseError!void {
-    const upright = at.side == .north or at.side == .south;
+    const upright = at.side.vertical();
     var end = at;
     end.extra = if (end_w == 0) 0 else if (upright) end_w + 2 else 1;
     if (part == null or part.?.holds(at.node)) try out.append(arena, end);

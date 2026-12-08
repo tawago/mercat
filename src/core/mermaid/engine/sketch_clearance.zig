@@ -4,16 +4,6 @@ const Rect = sketch.Rect;
 const NodePlacement = sketch.NodePlacement;
 const NodeId = sketch.NodeId;
 
-pub fn lineTouchesRect(horizontal: bool, c: i32, lo: i32, hi: i32, r: Rect) bool {
-    if (horizontal) {
-        if (c < r.y or c >= r.bottom()) return false;
-        return lo < r.right() and hi >= r.x;
-    } else {
-        if (c < r.x or c >= r.right()) return false;
-        return lo < r.bottom() and hi >= r.y;
-    }
-}
-
 pub fn lineTouchesAny(
     horizontal: bool,
     c: i32,
@@ -25,7 +15,7 @@ pub fn lineTouchesAny(
 ) bool {
     for (placements) |p| {
         if (p.id == skip_a or p.id == skip_b) continue;
-        if (lineTouchesRect(horizontal, c, lo, hi, p.rect)) return true;
+        if (p.rect.lineTouches(horizontal, c, lo, hi)) return true;
     }
     return false;
 }

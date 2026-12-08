@@ -41,11 +41,7 @@ pub const Endpoint = enum(u1) {
     }
 };
 
-pub const AttachmentSite = struct {
-    node: NodeId,
-    side: Dir4,
-    offset: u32,
-};
+pub const AttachmentSite = prim.geom.Port;
 
 pub const RailClaimMember = struct {
     edge: EdgeId,
@@ -231,7 +227,7 @@ pub fn check(claim: RailClaim) CheckResult {
         if (site.node != node) pi_consistent = false;
         if (i == 0) {
             derived_pi = site;
-        } else if (derived_pi == null or !siteEqual(derived_pi.?, site)) {
+        } else if (derived_pi == null or !derived_pi.?.eql(site)) {
             pi_consistent = false;
         }
     }
@@ -362,6 +358,3 @@ fn sameResolvedPair(a: anytype, b: @TypeOf(a), reversed: bool) bool {
     return if (reversed) af == bt and at == bf else af == bf and at == bt;
 }
 
-fn siteEqual(a: AttachmentSite, b: AttachmentSite) bool {
-    return a.node == b.node and a.side == b.side and a.offset == b.offset;
-}

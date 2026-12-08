@@ -3,7 +3,7 @@ const pb = @import("../base/ledger.zig");
 const sk = @import("../sketch.zig");
 const sketch_clearance = @import("../sketch_clearance.zig");
 
-const Cell = struct { x: i32, y: i32 };
+const Cell = sk.Point;
 const Arms = struct {
     north: bool = false,
     south: bool = false,
@@ -80,26 +80,16 @@ pub fn conflictsRailArrows(a: std.mem.Allocator, polyline: []const sk.Point, rai
 pub fn ridesRail(a: std.mem.Allocator, polyline: []const sk.Point, rails: []const sk.Rail) error{OutOfMemory}!bool {
     var ink: CellMap = .empty;
     defer ink.deinit(a);
-    for (rails) |rail| {
-        try cellsInto(a, &ink, rail.stem);
-        try cellsInto(a, &ink, &rail.crossbar);
-        for (rail.taps) |tap| try cellsInto(a, &ink, &[_]sk.Point{ tap.at, tap.landing });
-    }
+    for (rails) |rail| try railCells(a, &ink, rail);
     if (ink.count() == 0) return false;
-    var i: usize = 0;
-    while (i + 1 < polyline.len) : (i += 1) {
-        var c = polyline[i];
-        const q = polyline[i + 1];
-        const dx = std.math.sign(q.x - c.x);
-        const dy = std.math.sign(q.y - c.y);
-        if (dx == 0 and dy == 0) continue;
+    var legs = sk.geom.runs(polyline);
+    while (legs.next()) |leg| {
+        if (leg[0].eql(leg[1])) continue;
         var run: u32 = 0;
-        while (true) : (c = .{ .x = c.x + dx, .y = c.y + dy }) {
-            if (ink.contains(.{ .x = c.x, .y = c.y })) {
-                run += 1;
-                if (run >= 2) return true;
-            } else run = 0;
-            if (c.x == q.x and c.y == q.y) break;
+        var walk = sk.geom.cells(leg[0], leg[1]);
+        while (walk.next()) |c| {
+            run = if (ink.contains(c)) run + 1 else 0;
+            if (run >= 2) return true;
         }
     }
     return false;
@@ -109,13 +99,8 @@ pub fn conflictsRailJunctions(a: std.mem.Allocator, polyline: []const sk.Point, 
     var candidate = try cells(a, polyline);
     defer candidate.deinit(a);
     for (rails) |rail| {
-        if (rail.stem.len != 0) {
-            const pivot = rail.stem[rail.stem.len - 1];
-            if (candidate.contains(.{ .x = pivot.x, .y = pivot.y })) return true;
-        }
-        for (rail.taps) |tap| {
-            if (candidate.contains(.{ .x = tap.at.x, .y = tap.at.y })) return true;
-        }
+        if (rail.stem.len != 0 and candidate.contains(rail.junction())) return true;
+        for (rail.taps) |tap| if (candidate.contains(tap.at)) return true;
     }
     return false;
 }
@@ -136,7 +121,7 @@ pub fn conflictsReservedTerminals(a: std.mem.Allocator, edge: pb.EdgeId, polylin
             .{ .port = item.target, .decorated = item.target_decorated },
         };
         for (ends) |end| {
-            if (own) |ports| if (samePort(ports[0], end.port) or samePort(ports[1], end.port)) continue;
+            if (own) |ports| if (ports[0].eql(end.port) or ports[1].eql(end.port)) continue;
             const placement = sk.placementById(placements, end.port.node) orelse continue;
             if (reservedConflict(candidate, offNodePoint(placement, end.port), end.port.side, end.decorated)) return true;
             if (item.unshared and end.decorated and candidate.contains(baseCell(placement, end.port))) return true;
@@ -146,19 +131,19 @@ pub fn conflictsReservedTerminals(a: std.mem.Allocator, edge: pb.EdgeId, polylin
 }
 
 fn reservedConflict(candidate: CellMap, reserved: sk.Point, side: sk.Dir4, decorated: bool) bool {
-    const vertical = side == .north or side == .south;
-    if (candidate.get(.{ .x = reserved.x, .y = reserved.y })) |theirs| {
+    const vertical = side.vertical();
+    if (candidate.get(reserved)) |theirs| {
         if (decorated) return true;
         const run: Pass = if (vertical) .{ .vertical = true } else .{ .horizontal = true };
         if (!transversal(theirs, run)) return true;
     }
     if (!decorated) return false;
     if (vertical) {
-        if (candidate.get(.{ .x = reserved.x - 1, .y = reserved.y })) |west| if (west.arms.east) return true;
-        if (candidate.get(.{ .x = reserved.x + 1, .y = reserved.y })) |east| if (east.arms.west) return true;
+        if (candidate.get(reserved.step(.west))) |west| if (west.arms.east) return true;
+        if (candidate.get(reserved.step(.east))) |east| if (east.arms.west) return true;
     } else {
-        if (candidate.get(.{ .x = reserved.x, .y = reserved.y - 1 })) |north| if (north.arms.south) return true;
-        if (candidate.get(.{ .x = reserved.x, .y = reserved.y + 1 })) |south| if (south.arms.north) return true;
+        if (candidate.get(reserved.step(.north))) |north| if (north.arms.south) return true;
+        if (candidate.get(reserved.step(.south))) |south| if (south.arms.north) return true;
     }
     return false;
 }
@@ -166,9 +151,7 @@ fn reservedConflict(candidate: CellMap, reserved: sk.Point, side: sk.Dir4, decor
 pub fn railConflictsReservedTerminals(a: std.mem.Allocator, rail: sk.Rail, placements: []const sk.NodePlacement, edge_ports: anytype, bundles: pb.RealizedBundles) error{OutOfMemory}!bool {
     var candidate: CellMap = .empty;
     defer candidate.deinit(a);
-    try cellsInto(a, &candidate, rail.stem);
-    try cellsInto(a, &candidate, &rail.crossbar);
-    for (rail.taps) |tap| try cellsInto(a, &candidate, &[_]sk.Point{ tap.at, tap.landing });
+    try railCells(a, &candidate, rail);
     for (edge_ports) |item| {
         if (railMember(rail, item.edge, bundles)) continue;
         if (contains(bundles.discharged, item.edge)) continue;
@@ -178,7 +161,7 @@ pub fn railConflictsReservedTerminals(a: std.mem.Allocator, rail: sk.Rail, place
         };
         for (ends) |end| {
             const placement = sk.placementById(placements, end.port.node) orelse continue;
-            if (railLandsOn(rail, portPoint(placement, end.port))) continue;
+            if (railLandsOn(rail, placement.portPoint(end.port))) continue;
             if (reservedConflict(candidate, offNodePoint(placement, end.port), end.port.side, end.decorated)) return true;
         }
     }
@@ -210,9 +193,15 @@ pub fn withDecoratedTerminalBoxes(a: std.mem.Allocator, edge: pb.EdgeId, placeme
     return out.toOwnedSlice(a);
 }
 
+fn railCells(a: std.mem.Allocator, out: *CellMap, rail: sk.Rail) error{OutOfMemory}!void {
+    try cellsInto(a, out, rail.stem);
+    try cellsInto(a, out, &rail.crossbar);
+    for (rail.taps) |tap| try cellsInto(a, out, &.{ tap.at, tap.landing });
+}
+
 fn railLandsOn(rail: sk.Rail, point: sk.Point) bool {
-    if (rail.stem.len != 0 and rail.stem[0].x == point.x and rail.stem[0].y == point.y) return true;
-    for (rail.taps) |tap| if (tap.landing.x == point.x and tap.landing.y == point.y) return true;
+    if (rail.stem.len != 0 and rail.stem[0].eql(point)) return true;
+    for (rail.taps) |tap| if (tap.landing.eql(point)) return true;
     return false;
 }
 
@@ -221,28 +210,12 @@ fn railMember(rail: sk.Rail, edge: pb.EdgeId, bundles: pb.RealizedBundles) bool 
     return false;
 }
 
-fn samePort(x: sk.Port, y: sk.Port) bool {
-    return x.node == y.node and x.side == y.side and x.offset == y.offset;
-}
-
 fn baseCell(placement: sk.NodePlacement, port: sk.Port) Cell {
-    const point = offNodePoint(placement, port);
-    return switch (port.side) {
-        .north => .{ .x = point.x, .y = point.y - 1 },
-        .south => .{ .x = point.x, .y = point.y + 1 },
-        .west => .{ .x = point.x - 1, .y = point.y },
-        .east => .{ .x = point.x + 1, .y = point.y },
-    };
+    return placement.portPoint(port).stepBy(port.side, 2);
 }
 
 fn offNodePoint(placement: sk.NodePlacement, port: sk.Port) sk.Point {
-    const point = portPoint(placement, port);
-    return switch (port.side) {
-        .north => .{ .x = point.x, .y = point.y - 1 },
-        .south => .{ .x = point.x, .y = point.y + 1 },
-        .west => .{ .x = point.x - 1, .y = point.y },
-        .east => .{ .x = point.x + 1, .y = point.y },
-    };
+    return placement.portPoint(port).step(port.side);
 }
 
 pub fn blocked(
@@ -341,16 +314,6 @@ fn perpendicularEndpointLeg(endpoint: sk.Point, adjacent: sk.Point, rect: sk.Rec
     return false;
 }
 
-pub fn portPoint(placement: sk.NodePlacement, port: sk.Port) sk.Point {
-    const offset: i32 = @intCast(port.offset);
-    return switch (port.side) {
-        .north => .{ .x = placement.rect.x + offset, .y = placement.rect.y },
-        .south => .{ .x = placement.rect.x + offset, .y = placement.rect.bottom() - 1 },
-        .west => .{ .x = placement.rect.x, .y = placement.rect.y + offset },
-        .east => .{ .x = placement.rect.right() - 1, .y = placement.rect.y + offset },
-    };
-}
-
 fn sameBundle(a: pb.EdgeId, b: pb.EdgeId, bundles: pb.RealizedBundles) bool {
     for (bundles.selected_bundles) |sel| {
         if (contains(sel.members, a) and contains(sel.members, b)) return true;
@@ -376,16 +339,16 @@ fn cellsInto(a: std.mem.Allocator, out: *CellMap, points: []const sk.Point) erro
     if (points.len == 0) return;
     var path: std.ArrayListUnmanaged(Cell) = .empty;
     defer path.deinit(a);
-    try path.append(a, .{ .x = points[0].x, .y = points[0].y });
+    try path.append(a, points[0]);
     for (points[1..], 0..) |point, i| {
         var cursor = points[i];
         while (cursor.x != point.x) {
             cursor.x += if (point.x > cursor.x) 1 else -1;
-            try path.append(a, .{ .x = cursor.x, .y = cursor.y });
+            try path.append(a, cursor);
         }
         while (cursor.y != point.y) {
             cursor.y += if (point.y > cursor.y) 1 else -1;
-            try path.append(a, .{ .x = cursor.x, .y = cursor.y });
+            try path.append(a, cursor);
         }
     }
     for (path.items, 0..) |cell, i| {
@@ -434,20 +397,7 @@ fn arrowCell(edge: sk.EdgePath, cell: Cell) bool {
 
 fn arrowPoint(points: []const sk.Point, cell: Cell, arrow_from: bool, arrow_to: bool) bool {
     if (points.len < 2) return false;
-    if (arrow_from) {
-        const first = unitStep(points[0], points[1]);
-        if (cell.x == first.x and cell.y == first.y) return true;
-    }
-    if (arrow_to) {
-        const last = unitStep(points[points.len - 1], points[points.len - 2]);
-        if (cell.x == last.x and cell.y == last.y) return true;
-    }
-    return false;
+    if (arrow_from and cell.eql(points[0].toward(points[1]))) return true;
+    return arrow_to and cell.eql(points[points.len - 1].toward(points[points.len - 2]));
 }
 
-fn unitStep(from: sk.Point, toward: sk.Point) sk.Point {
-    return .{
-        .x = from.x + std.math.sign(toward.x - from.x),
-        .y = from.y + std.math.sign(toward.y - from.y),
-    };
-}

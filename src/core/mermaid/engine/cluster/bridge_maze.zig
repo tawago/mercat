@@ -72,11 +72,11 @@ const Grid = struct {
     fn run(g: Grid, a: Pt, b: Pt) void {
         g.wall(a);
         g.wall(b);
-        const d = scene.stepDir(a, b) orelse return;
-        var c = scene.stepPt(a, d);
-        while (c.x != b.x or c.y != b.y) : (c = scene.stepPt(c, d)) {
+        const d = Dir4.of(a, b) orelse return;
+        var c = a.step(d);
+        while (!c.eql(b)) : (c = c.step(d)) {
             const i = g.index(c) orelse continue;
-            if (d.y == 0) g.cells[i].along_row = true else g.cells[i].along_col = true;
+            if (d.vertical()) g.cells[i].along_col = true else g.cells[i].along_row = true;
         }
     }
 
@@ -145,15 +145,14 @@ fn build(arena: std.mem.Allocator, s: Scene) error{OutOfMemory}!Grid {
     }
     for (s.edge_paths) |e| g.line(e.polyline);
     for (s.rails) |r| {
-        g.run(r.crossbar[0], r.crossbar[1]);
-        if (r.stem.len >= 2) for (r.stem[0 .. r.stem.len - 1], r.stem[1..]) |a, b| g.run(a, b);
+        var runs = r.runs();
+        while (runs.next()) |run| g.run(run[0], run[1]);
         if (r.stem.len > 0) if (g.index(r.stem[0])) |i| {
             g.cells[i].port = true;
         };
-        for (r.taps) |t| {
-            g.run(t.at, t.landing);
-            if (g.index(t.landing)) |i| g.cells[i].port = true;
-        }
+        for (r.taps) |t| if (g.index(t.landing)) |i| {
+            g.cells[i].port = true;
+        };
     }
     for ((try scene.sceneObstacles(arena, s.rails, s.edge_paths)).heads) |head| g.wall(head);
     return g;
@@ -172,8 +171,6 @@ fn frameCell(g: Grid, p: Pt, cluster: usize, row: bool) void {
     g.frame_of[i] = @intCast(cluster);
 }
 
-const steps = [4]scene.Step{ .{ .x = 0, .y = -1 }, .{ .x = 1, .y = 0 }, .{ .x = 0, .y = 1 }, .{ .x = -1, .y = 0 } };
-
 fn outward(side: Dir4) u2 {
     return @intFromEnum(side);
 }
@@ -183,25 +180,18 @@ fn opposite(d: u2) u2 {
 }
 
 fn dirOf(a: Pt, b: Pt) ?u2 {
-    const d = scene.stepDir(a, b) orelse return null;
-    for (steps, 0..) |s, i| if (s.x == d.x and s.y == d.y) return @intCast(i);
-    return null;
+    return @intFromEnum(Dir4.of(a, b) orelse return null);
 }
 
-fn faceCell(rect: sketch.Rect, side: Dir4, c: i32) Pt {
-    return switch (side) {
-        .north => .{ .x = c, .y = rect.y },
-        .south => .{ .x = c, .y = rect.bottom() - 1 },
-        .west => .{ .x = rect.x, .y = c },
-        .east => .{ .x = rect.right() - 1, .y = c },
-    };
+fn stepped(p: Pt, d: u2) Pt {
+    return p.step(@enumFromInt(d));
 }
 
 const Sibling = struct { side: Dir4, c: i32, far: Pt, label: u32 = 0 };
 
 fn labelReach(side: Dir4, label: u32) i32 {
     if (label == 0) return 0;
-    return if (side == .north or side == .south) @as(i32, @intCast(label)) + 3 else 2;
+    return if (side.vertical()) @as(i32, @intCast(label)) + 3 else 2;
 }
 
 const End = struct {
@@ -214,7 +204,7 @@ const End = struct {
 
     fn lead(e: End, side: Dir4) i32 {
         if (e.label == 0) return if (e.marked) 2 else 0;
-        const hosts: i32 = if (side == .north or side == .south) 1 else @intCast(e.label);
+        const hosts: i32 = if (side.vertical()) 1 else @intCast(e.label);
         return if (e.marked) 1 + hosts + 1 else hosts;
     }
 
@@ -222,24 +212,23 @@ const End = struct {
         const rng = corridors.faceRange(e.np.rect, side);
         if (c < rng.lo or c > rng.hi) return null;
         if (e.np.isRule(side, corridors.portOffset(e.np.rect, side, c))) return null;
-        const cell = faceCell(e.np.rect, side, c);
+        const cell = e.np.rect.face(side, c);
         if (g.at(cell).port) return null;
-        const out = steps[outward(side)];
         var p = cell;
         for (0..@intCast(@max(1, e.lead(side)))) |_| {
-            p = scene.stepPt(p, out);
+            p = p.step(side);
             if (!g.at(p).blank()) return null;
         }
-        const along: scene.Step = if (out.x == 0) .{ .x = 1, .y = 0 } else .{ .x = 0, .y = 1 };
+        const along: Dir4 = if (side.vertical()) .east else .south;
         var cost: u32 = @abs(c - (rng.lo + @divTrunc(rng.hi - rng.lo, 2)));
-        for ([2]Pt{ scene.stepPt(cell, along), scene.stepPt(cell, .{ .x = -along.x, .y = -along.y }) }) |beside| {
+        for ([2]Pt{ cell.step(along), cell.step(along.reverse()) }) |beside| {
             if (g.at(beside).port) cost += beside_port_cost;
         }
         if (side != e.want) cost += if (outward(side) == opposite(outward(e.want))) far_side_cost else side_cost;
         for (e.siblings) |sib| {
             if (sib.side != side) continue;
-            const mine = coordOn(e.far, side);
-            const theirs = coordOn(sib.far, side);
+            const mine = e.far.along(side);
+            const theirs = sib.far.along(side);
             if ((c < sib.c and mine > theirs) or (c > sib.c and mine < theirs)) cost += order_cost;
             if (sib.c > c and sib.c - c <= labelReach(side, e.label)) cost += label_gap_cost;
             if (c > sib.c and c - sib.c <= labelReach(side, sib.label)) cost += label_gap_cost;
@@ -248,10 +237,7 @@ const End = struct {
     }
 
     fn anchor(e: End, side: Dir4, c: i32) Pt {
-        const out = steps[outward(side)];
-        const n = e.lead(side) + 1;
-        const cell = faceCell(e.np.rect, side, c);
-        return .{ .x = cell.x + out.x * n, .y = cell.y + out.y * n };
+        return e.np.rect.face(side, c).stepBy(side, e.lead(side) + 1);
     }
 };
 
@@ -275,7 +261,7 @@ const Job = struct {
             if (crossed) cost += crowd_cost;
         }
         for ([2]u2{ d +% 1, d +% 3 }) |lateral| {
-            const n = g.at(scene.stepPt(q, steps[lateral]));
+            const n = g.at(stepped(q, lateral));
             if (!across and n.box) cost += box_hug_cost else if (!across and n.frame) cost += frame_hug_cost else if (n.wall or (if (across) n.along_row else n.along_col)) cost += hug_cost;
         }
         return cost;
@@ -289,9 +275,9 @@ fn crossesLine(g: Grid, p: Pt) bool {
 
 fn turnCost(g: Grid, p: Pt, d: u2, nd: u2) u32 {
     var cost: u32 = bend_cost;
-    if (g.at(scene.stepPt(p, steps[d])).box) cost += box_hug_cost;
-    if (crossesLine(g, scene.stepPt(p, steps[opposite(d)]))) cost += tight_cost;
-    if (crossesLine(g, scene.stepPt(p, steps[nd]))) cost += tight_cost;
+    if (g.at(stepped(p, d)).box) cost += box_hug_cost;
+    if (crossesLine(g, stepped(p, opposite(d)))) cost += tight_cost;
+    if (crossesLine(g, stepped(p, nd))) cost += tight_cost;
     return cost;
 }
 
@@ -322,7 +308,7 @@ fn withSiblings(arena: std.mem.Allocator, job: Job, jobs: []const ?Job, paths: [
             if (only) |drawn| if (!drawn[i]) continue;
             for ([2]sketch.Port{ path.port_from, path.port_to }, [2]End{ o.from, o.to }) |port, theirs| {
                 if (port.node != end.np.id) continue;
-                const base = if (port.side == .north or port.side == .south) end.np.rect.x else end.np.rect.y;
+                const base = if (port.side.vertical()) end.np.rect.x else end.np.rect.y;
                 try sibs.append(arena, .{ .side = port.side, .c = base + @as(i32, @intCast(port.offset)), .far = theirs.far, .label = theirs.label });
             }
         }
@@ -415,7 +401,7 @@ fn search(arena: std.mem.Allocator, g: Grid, j: Job) error{OutOfMemory}!?Route {
         };
         for ([3]u2{ d, d +% 1, d +% 3 }) |nd| {
             if (nd != d and !here.blank()) continue;
-            const q = scene.stepPt(p, steps[nd]);
+            const q = stepped(p, nd);
             const more = j.enter(g, q, nd, !here.blank()) orelse continue;
             const cost = top.cost + more + (if (nd != d) turnCost(g, p, d, nd) else 0);
             const st = stateOf(g, q, nd).?;
@@ -428,7 +414,7 @@ fn search(arena: std.mem.Allocator, g: Grid, j: Job) error{OutOfMemory}!?Route {
     const end = best orelse return null;
 
     var cells: std.ArrayListUnmanaged(Pt) = .empty;
-    try cells.append(arena, faceCell(j.to.np.rect, end.side, end.c));
+    try cells.append(arena, j.to.np.rect.face(end.side, end.c));
     var st = end.state;
     var first_dir: u2 = 0;
     while (st != no_state) : (st = prev[st]) {
@@ -437,9 +423,8 @@ fn search(arena: std.mem.Allocator, g: Grid, j: Job) error{OutOfMemory}!?Route {
         try cells.append(arena, .{ .x = g.x0 + @as(i32, @intCast(cell % @as(u32, @intCast(g.w)))), .y = g.y0 + @as(i32, @intCast(cell / @as(u32, @intCast(g.w)))) });
     }
     const a = cells.items[cells.items.len - 1];
-    const back = steps[opposite(first_dir)];
-    const k = j.from.lead(@enumFromInt(first_dir)) + 1;
-    const start: Pt = .{ .x = a.x + back.x * k, .y = a.y + back.y * k };
+    const out: Dir4 = @enumFromInt(first_dir);
+    const start = a.stepBy(out.reverse(), j.from.lead(out) + 1);
     try cells.append(arena, start);
     std.mem.reverse(Pt, cells.items);
 
@@ -455,7 +440,7 @@ fn search(arena: std.mem.Allocator, g: Grid, j: Job) error{OutOfMemory}!?Route {
     const from_side: Dir4 = @enumFromInt(first_dir);
     return .{
         .poly = poly.items,
-        .from = .{ .node = j.from.np.id, .side = from_side, .offset = corridors.portOffset(j.from.np.rect, from_side, coordOn(start, from_side)) },
+        .from = .{ .node = j.from.np.id, .side = from_side, .offset = corridors.portOffset(j.from.np.rect, from_side, start.along(from_side)) },
         .to = .{ .node = j.to.np.id, .side = end.side, .offset = corridors.portOffset(j.to.np.rect, end.side, end.c) },
         .cost = end.cost,
     };
@@ -476,7 +461,7 @@ fn once(g: Grid, j: Job, prev: []const u32, state: u32, goal: Goal, seen: []u32,
     for ([2]Pt{ start, end }, [2]u2{ opposite(out), goal.inward }, [2]i32{ j.from.lead(@enumFromInt(out)), j.to.lead(goal.side) }) |from, d, cells| {
         var p = from;
         for (0..@intCast(cells)) |_| {
-            p = scene.stepPt(p, steps[d]);
+            p = stepped(p, d);
             const i = g.index(p) orelse return false;
             if (seen[i] == walk) return false;
             seen[i] = walk;
@@ -489,18 +474,11 @@ fn stateOf(g: Grid, p: Pt, d: u2) ?u32 {
     return @intCast((g.index(p) orelse return null) * 4 + d);
 }
 
-fn coordOn(p: Pt, side: Dir4) i32 {
-    return switch (side) {
-        .north, .south => p.x,
-        .east, .west => p.y,
-    };
-}
-
 fn sideOf(rect: sketch.Rect, p: Pt, next: Pt) ?Dir4 {
     const d = dirOf(p, next) orelse return null;
     const side: Dir4 = @enumFromInt(d);
-    const c = coordOn(p, side);
-    const cell = faceCell(rect, side, c);
+    const c = p.along(side);
+    const cell = rect.face(side, c);
     return if (cell.x == p.x and cell.y == p.y) side else null;
 }
 
@@ -514,8 +492,8 @@ fn costOf(g: Grid, j: Job, poly: []const Pt) ?u32 {
     const n = poly.len;
     const from_side = sideOf(j.from.np.rect, poly[0], poly[1]) orelse return null;
     const to_side = sideOf(j.to.np.rect, poly[n - 1], poly[n - 2]) orelse return null;
-    var total = (j.from.portCost(g, from_side, coordOn(poly[0], from_side)) orelse return null) +
-        (j.to.portCost(g, to_side, coordOn(poly[n - 1], to_side)) orelse return null);
+    var total = (j.from.portCost(g, from_side, poly[0].along(from_side)) orelse return null) +
+        (j.to.portCost(g, to_side, (poly[n - 1]).along(to_side)) orelse return null);
     var length: i32 = 0;
     for (poly[0 .. n - 1], poly[1..]) |a, b| length += @intCast(@abs(b.x - a.x) + @abs(b.y - a.y));
     const first = j.from.lead(from_side) + 1;
@@ -532,7 +510,7 @@ fn costOf(g: Grid, j: Job, poly: []const Pt) ?u32 {
         const d = dirOf(a, b) orelse return null;
         var p = a;
         while (p.x != b.x or p.y != b.y) {
-            p = scene.stepPt(p, steps[d]);
+            p = stepped(p, d);
             at += 1;
             if (at == length) break;
             const turn = p.x == b.x and p.y == b.y and seg + 2 < n;

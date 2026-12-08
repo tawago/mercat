@@ -120,14 +120,11 @@ fn claimHasEdge(claim: rail_star.RailClaim, edge_id: u32) bool {
 }
 
 fn onRail(s: sketch.Sketch, x: u32, y: u32) bool {
-    const px: i32 = @intCast(x);
-    const py: i32 = @intCast(y);
+    const c: sketch.Point = .{ .x = @intCast(x), .y = @intCast(y) };
     for (s.rails) |rail| {
-        if (py == rail.crossbar[0].y and px >= rail.crossbar[0].x and px <= rail.crossbar[1].x) return true;
-        var i: usize = 0;
-        while (i + 1 < rail.stem.len) : (i += 1) {
-            if (geo.onSegment(rail.stem[i], rail.stem[i + 1], px, py)) return true;
-        }
+        if (c.y == rail.crossbar[0].y and c.x >= rail.crossbar[0].x and c.x <= rail.crossbar[1].x) return true;
+        var stem = sketch.geom.runs(rail.stem);
+        while (stem.next()) |run| if (c.onRun(run[0], run[1])) return true;
     }
     return false;
 }

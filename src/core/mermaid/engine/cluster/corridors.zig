@@ -281,7 +281,7 @@ fn search(rect: sketch.Rect, r: Req, claims: []const Claim, placements: []const 
 
 fn runClear(r: Req, coord: i32, placements: []const sketch.NodePlacement) bool {
     if (r.run_hi < r.run_lo) return true;
-    const horizontal = (r.side == .east or r.side == .west);
+    const horizontal = !r.side.vertical();
     return !sketch_clearance.lineTouchesAny(horizontal, coord, r.run_lo, r.run_hi, placements, r.skip_a, r.skip_b);
 }
 

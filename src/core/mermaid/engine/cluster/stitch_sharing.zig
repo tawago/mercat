@@ -95,31 +95,3 @@ fn anyPrivate(fin: Final, members: []const sketch.EdgeId) bool {
     };
     return false;
 }
-
-pub fn moveSet(
-    arena: std.mem.Allocator,
-    cs: bundle_mod.Bundle,
-    dx: i32,
-    dy: i32,
-) error{OutOfMemory}!bundle_mod.Bundle {
-    var cells: ?[]const bundle_mod.BundleCell = null;
-    if (cs.cells) |list| cells = try translateCells(arena, list, dx, dy);
-    var pairwise: ?[]const bundle_mod.PairCells = null;
-    if (cs.pairwise) |list| {
-        const moved = try arena.alloc(bundle_mod.PairCells, list.len);
-        for (list, moved) |p, *out| out.* = .{ .a = p.a, .b = p.b, .cells = try translateCells(arena, p.cells, dx, dy) };
-        pairwise = moved;
-    }
-    return .{ .origin = cs.origin, .members = try arena.dupe(sketch.EdgeId, cs.members), .cells = cells, .pairwise = pairwise };
-}
-
-fn translateCells(
-    arena: std.mem.Allocator,
-    cells: []const bundle_mod.BundleCell,
-    dx: i32,
-    dy: i32,
-) error{OutOfMemory}![]const bundle_mod.BundleCell {
-    const out = try arena.alloc(bundle_mod.BundleCell, cells.len);
-    for (cells, 0..) |c, i| out[i] = .{ .x = c.x + dx, .y = c.y + dy };
-    return out;
-}

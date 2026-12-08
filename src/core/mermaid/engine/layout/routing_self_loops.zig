@@ -29,29 +29,10 @@ pub fn selfLoop(
 }
 
 pub fn mirrored(a: std.mem.Allocator, dir: sg.Direction, node_p: sketch.NodePlacement, sl: SelfLoop) error{OutOfMemory}!SelfLoop {
-    const r = node_p.rect;
-    const poly = try a.dupe(sketch.Point, sl.polyline);
-    for (poly) |*pt| switch (dir) {
-        .TD, .BT => pt.x = 2 * r.x + @as(i32, @intCast(r.w)) - 1 - pt.x,
-        .LR, .RL => pt.y = 2 * r.y + @as(i32, @intCast(r.h)) - 1 - pt.y,
-    };
-    return .{ .polyline = poly, .port_from = mirrorPort(dir, sl.port_from), .port_to = mirrorPort(dir, sl.port_to) };
-}
-
-fn mirrorPort(dir: sg.Direction, port: sketch.Port) sketch.Port {
-    var out = port;
-    out.side = switch (dir) {
-        .TD, .BT => switch (port.side) {
-            .east => .west,
-            .west => .east,
-            else => port.side,
-        },
-        .LR, .RL => switch (port.side) {
-            .south => .north,
-            .north => .south,
-            else => port.side,
-        },
-    };
+    const m = sketch.Motion.flip(dir == .TD or dir == .BT, node_p.rect);
+    var out: SelfLoop = .{ .polyline = try m.points(a, sl.polyline), .port_from = sl.port_from, .port_to = sl.port_to };
+    out.port_from.side = m.side(sl.port_from.side);
+    out.port_to.side = m.side(sl.port_to.side);
     return out;
 }
 

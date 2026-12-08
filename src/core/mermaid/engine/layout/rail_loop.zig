@@ -138,12 +138,12 @@ const Loop = struct {
                 on_rail = true;
                 jog = end.y - 2;
             } else {
-                end = rp.portPoint(rt.findPlacement(self.placements, orig.to), ep.target);
+                end = (rt.findPlacement(self.placements, orig.to)).portPoint(ep.target);
                 jog = end.y - 3 - (self.rows.rowOfEdge(orig.id, .exit) orelse 0);
             }
         } else {
             end = tap.at;
-            start = rp.portPoint(rt.findPlacement(self.placements, orig.from), ep.source);
+            start = (rt.findPlacement(self.placements, orig.from)).portPoint(ep.source);
             const virtuals = try rt.collectVirtuals(self.a, self.lg, orig.id);
             defer self.a.free(virtuals);
             jog = if (virtuals.len == 0)

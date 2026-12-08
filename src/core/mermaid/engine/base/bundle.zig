@@ -21,10 +21,7 @@ pub const PairCells = struct {
     cells: []const BundleCell,
 };
 
-pub const BundleCell = struct {
-    x: i32,
-    y: i32,
-};
+pub const BundleCell = @import("prim").Point;
 
 pub fn concatBundles(
     allocator: std.mem.Allocator,

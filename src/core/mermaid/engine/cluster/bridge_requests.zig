@@ -22,12 +22,8 @@ pub fn railSide(p: Pending, end: RailEnd) sketch.Dir4 {
     };
 }
 
-pub fn samePt(a: Pt, b: Pt) bool {
-    return a.x == b.x and a.y == b.y;
-}
-
 pub fn sharesPort(a: Pending, b: Pending) bool {
-    return samePt(a.start, b.start) or samePt(a.end, b.end);
+    return a.start.eql(b.start) or a.end.eql(b.end);
 }
 
 pub fn railedAtOtherEnd(pends: []const Pending, i: usize, end: RailEnd) bool {
@@ -35,7 +31,7 @@ pub fn railedAtOtherEnd(pends: []const Pending, i: usize, end: RailEnd) bool {
     if (p.rail_end == end) return false;
     for (pends, 0..) |q, qi| {
         if (qi == i or q.rail_end != p.rail_end or q.jog == null) continue;
-        if (samePt(railPort(q, p.rail_end), railPort(p, p.rail_end))) return true;
+        if ((railPort(q, p.rail_end)).eql(railPort(p, p.rail_end))) return true;
     }
     return false;
 }
@@ -52,7 +48,7 @@ pub fn assignJogs(
     for (0..pends.len) |i| {
         if (done[i] or pends[i].pref == null) continue;
         const p0 = pends[i];
-        const row_jog = (p0.sides.entry == .north or p0.sides.entry == .south);
+        const row_jog = p0.sides.entry.vertical();
         const sign = clearance.outwardSign(p0.sides.entry);
 
         var members: std.ArrayListUnmanaged(usize) = .empty;
@@ -98,14 +94,14 @@ const Key = struct { end: RailEnd, port: Pt };
 
 fn indexOf(keys: []const Key, key: Key) ?usize {
     for (keys, 0..) |k, i| {
-        if (k.end == key.end and samePt(k.port, key.port)) return i;
+        if (k.end == key.end and k.port.eql(key.port)) return i;
     }
     return null;
 }
 
 fn startShared(pends: []const Pending, members: []const usize, mi: usize) bool {
     for (members) |mj| {
-        if (mj != mi and samePt(pends[mj].start, pends[mi].start)) return true;
+        if (mj != mi and pends[mj].start.eql(pends[mi].start)) return true;
     }
     return false;
 }
@@ -113,12 +109,12 @@ fn startShared(pends: []const Pending, members: []const usize, mi: usize) bool {
 pub fn leaderJog(earlier: []const Pending, p: Pending) ?i32 {
     for (earlier) |q| {
         if (q.sides.exit != p.sides.exit) continue;
-        if (!samePt(q.start, p.start)) continue;
+        if (!q.start.eql(p.start)) continue;
         return q.jog;
     }
     if (p.rail_end == .end) for (earlier) |q| {
         if (q.rail_end != .end or q.sides.entry != p.sides.entry) continue;
-        if (!samePt(q.end, p.end)) continue;
+        if (!q.end.eql(p.end)) continue;
         return q.jog;
     };
     return null;

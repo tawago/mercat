@@ -4,7 +4,6 @@ const sg = @import("../sem_graph.zig");
 const ledger = @import("../base/ledger.zig");
 const stitch_sharing = @import("stitch_sharing.zig");
 const rail_star = @import("../base/rail_star.zig");
-const bundle_mod = @import("../base/bundle.zig");
 
 pub fn count(graph: sg.SemGraph) u32 {
     var n: u32 = 0;
@@ -145,7 +144,11 @@ pub fn join(arena: std.mem.Allocator, parts: []const Part, blank: u32) error{Out
     var min: sketch.Point = at[0];
     for (at) |p| min = .{ .x = @min(min.x, p.x), .y = @min(min.y, p.y) };
 
-    var out = Joined{ .arena = arena };
+    var out: sketch.Parts = .{};
+    var claims: std.ArrayListUnmanaged(rail_star.RailClaim) = .empty;
+    var joins: std.ArrayListUnmanaged(stitch_sharing.PieceBundles) = .empty;
+    var fused: std.ArrayListUnmanaged([]const ledger.EdgeId) = .empty;
+    var diagnostics: std.ArrayListUnmanaged(sketch.Diagnostic) = .empty;
     const rects = try arena.alloc(sketch.Rect, parts.len);
     var right: i32 = 0;
     var bottom: i32 = 0;
@@ -154,96 +157,28 @@ pub fn join(arena: std.mem.Allocator, parts: []const Part, blank: u32) error{Out
         r.* = .{ .x = start.x - min.x, .y = start.y - min.y, .w = b.w, .h = b.h };
         right = @max(right, r.right());
         bottom = @max(bottom, r.bottom());
-        try out.add(p.sketch, r.x - b.x, r.y - b.y);
-    }
-    const bbox: sketch.Rect = .{ .x = 0, .y = 0, .w = @intCast(right), .h = @intCast(bottom) };
-    if (bbox.w > budget.max_width) try out.diagnostics.append(arena, .width_overflow);
-    const first = parts[0].sketch;
-    return .{
-        .bbox = bbox,
-        .direction = direction,
-        .nodes = try out.nodes.toOwnedSlice(arena),
-        .clusters = &.{},
-        .edges = try out.edges.toOwnedSlice(arena),
-        .rails = try out.rails.toOwnedSlice(arena),
-        .sharing = .{
-            .realized = try out.realized(),
-            .bundles = try out.bundles.toOwnedSlice(arena),
-            .claims = try out.claims.toOwnedSlice(arena),
-        },
-        .edge_colours = first.edge_colours,
-        .end_labels = first.end_labels,
-        .end_side = first.end_side,
-        .slots = try out.slots.toOwnedSlice(arena),
-        .slots_omitted = out.slots_omitted,
-        .diagnostics = try out.diagnostics.toOwnedSlice(arena),
-        .budget = budget,
-        .molecules = rects,
-    };
-}
-
-const Joined = struct {
-    arena: std.mem.Allocator,
-    nodes: std.ArrayListUnmanaged(sketch.NodePlacement) = .empty,
-    edges: std.ArrayListUnmanaged(sketch.EdgePath) = .empty,
-    rails: std.ArrayListUnmanaged(sketch.Rail) = .empty,
-    bundles: std.ArrayListUnmanaged(bundle_mod.Bundle) = .empty,
-    claims: std.ArrayListUnmanaged(rail_star.RailClaim) = .empty,
-    joins: std.ArrayListUnmanaged(stitch_sharing.PieceBundles) = .empty,
-    fused: std.ArrayListUnmanaged([]const ledger.EdgeId) = .empty,
-    slots: std.ArrayListUnmanaged(sketch.Slot) = .empty,
-    slots_omitted: u32 = 0,
-    diagnostics: std.ArrayListUnmanaged(sketch.Diagnostic) = .empty,
-
-    fn add(self: *Joined, s: sketch.Sketch, dx: i32, dy: i32) error{OutOfMemory}!void {
-        const a = self.arena;
-        for (s.nodes) |p| {
-            var moved = p;
-            moved.rect.x += dx;
-            moved.rect.y += dy;
-            try self.nodes.append(a, moved);
-        }
-        for (s.edges) |e| {
-            var moved = e;
-            moved.polyline = try movedPoints(a, e.polyline, dx, dy);
-            try self.edges.append(a, moved);
-        }
-        for (s.rails) |rail| {
-            var moved = rail;
-            moved.stem = try movedPoints(a, rail.stem, dx, dy);
-            const taps = try a.dupe(sketch.Tap, rail.taps);
-            for (taps) |*t| {
-                t.at = .{ .x = t.at.x + dx, .y = t.at.y + dy };
-                t.landing = .{ .x = t.landing.x + dx, .y = t.landing.y + dy };
-            }
-            moved.taps = taps;
-            for (&moved.crossbar) |*p| p.* = .{ .x = p.x + dx, .y = p.y + dy };
-            try self.rails.append(a, moved);
-        }
-        for (s.sharing.bundles) |b| try self.bundles.append(a, try stitch_sharing.moveSet(a, b, dx, dy));
+        const s = try p.sketch.moved(arena, .{ .dx = r.x - b.x, .dy = r.y - b.y });
+        try out.nodes.appendSlice(arena, s.nodes);
+        try out.addInk(arena, s);
+        try out.bundles.appendSlice(arena, s.sharing.bundles);
         for (s.sharing.claims) |c| {
             var renamed = c;
-            renamed.id = @intCast(self.claims.items.len + 1);
-            try self.claims.append(a, renamed);
+            renamed.id = @intCast(claims.items.len + 1);
+            try claims.append(arena, renamed);
         }
-        try self.joins.append(a, .{ .bundles = s.sharing.realized });
-        try self.fused.appendSlice(a, s.sharing.realized.fused);
-        for (s.slots) |sl| try self.slots.append(a, sl.moved(dx, dy));
-        self.slots_omitted += s.slots_omitted;
-        for (s.diagnostics) |d| if (d != .width_overflow) try self.diagnostics.append(a, d);
+        try joins.append(arena, .{ .bundles = s.sharing.realized });
+        try fused.appendSlice(arena, s.sharing.realized.fused);
+        for (s.diagnostics) |d| if (d != .width_overflow) try diagnostics.append(arena, d);
     }
-
-    fn realized(self: *Joined) error{OutOfMemory}!ledger.RealizedBundles {
-        var out = try stitch_sharing.merge(self.arena, self.joins.items);
-        out.fused = try self.fused.toOwnedSlice(self.arena);
-        return out;
-    }
-};
-
-fn movedPoints(a: std.mem.Allocator, points: []const sketch.Point, dx: i32, dy: i32) error{OutOfMemory}![]sketch.Point {
-    const out = try a.alloc(sketch.Point, points.len);
-    for (points, out) |p, *o| o.* = .{ .x = p.x + dx, .y = p.y + dy };
-    return out;
+    var joined = out.into(parts[0].sketch);
+    joined.bbox = .{ .x = 0, .y = 0, .w = @intCast(right), .h = @intCast(bottom) };
+    if (joined.bbox.w > budget.max_width) try diagnostics.append(arena, .width_overflow);
+    joined.sharing.realized = try stitch_sharing.merge(arena, joins.items);
+    joined.sharing.realized.fused = fused.items;
+    joined.sharing.claims = claims.items;
+    joined.diagnostics = diagnostics.items;
+    joined.molecules = rects;
+    return joined;
 }
 
 test {

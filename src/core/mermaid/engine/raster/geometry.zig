@@ -3,6 +3,7 @@ const sketch = @import("../sketch.zig");
 const lattice = @import("../lattice.zig");
 
 pub const Move = lattice.Dir4;
+pub const Point = sketch.Point;
 
 pub fn straightMask(dir: Move) lattice.Neighbours {
     return switch (dir) {
@@ -20,34 +21,14 @@ pub fn bitMask(dir: Move) lattice.Neighbours {
     };
 }
 
-pub fn reverse(dir: Move) Move {
-    return switch (dir) {
-        .north => .south,
-        .south => .north,
-        .east => .west,
-        .west => .east,
-    };
-}
-
 pub fn orMask(a: lattice.Neighbours, b: lattice.Neighbours) lattice.Neighbours {
     return lattice.Neighbours.fromMask(a.toMask() | b.toMask());
-}
-
-pub fn segmentDir(a: sketch.Point, b: sketch.Point) ?Move {
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    if (dx == 0 and dy == 0) return null;
-    if (dx != 0 and dy != 0) return null;
-    if (dx > 0) return .east;
-    if (dx < 0) return .west;
-    if (dy > 0) return .south;
-    return .north;
 }
 
 pub fn firstDir(pts: []const sketch.Point) ?Move {
     if (pts.len < 2) return null;
     for (pts[0 .. pts.len - 1], pts[1..]) |a, b| {
-        if (segmentDir(a, b)) |d| return d;
+        if (Move.of(a, b)) |d| return d;
     }
     return null;
 }
@@ -56,18 +37,9 @@ pub fn lastDir(pts: []const sketch.Point) ?Move {
     if (pts.len < 2) return null;
     var last: ?Move = null;
     for (pts[0 .. pts.len - 1], pts[1..]) |a, b| {
-        if (segmentDir(a, b)) |d| last = d;
+        if (Move.of(a, b)) |d| last = d;
     }
     return last;
-}
-
-pub fn step(p: sketch.Point, dir: Move) sketch.Point {
-    return switch (dir) {
-        .north => .{ .x = p.x, .y = p.y - 1 },
-        .south => .{ .x = p.x, .y = p.y + 1 },
-        .east => .{ .x = p.x + 1, .y = p.y },
-        .west => .{ .x = p.x - 1, .y = p.y },
-    };
 }
 
 pub fn pointInBounds(p: sketch.Point, lat: *const lattice.Lattice) bool {
@@ -88,16 +60,6 @@ pub fn lateralArms(tip: lattice.Dir4, mask: lattice.Neighbours) lattice.Neighbou
         .north, .south => .{ .e = mask.e, .w = mask.w },
         .east, .west => .{ .n = mask.n, .s = mask.s },
     };
-}
-
-pub fn samePoint(a: sketch.Point, b: sketch.Point) bool {
-    return a.x == b.x and a.y == b.y;
-}
-
-pub fn onSegment(a: sketch.Point, b: sketch.Point, x: i32, y: i32) bool {
-    if (a.x != b.x and a.y != b.y) return false;
-    return x >= @min(a.x, b.x) and x <= @max(a.x, b.x) and
-        y >= @min(a.y, b.y) and y <= @max(a.y, b.y);
 }
 
 pub fn cellAt(lat: *const lattice.Lattice, x: i32, y: i32) ?*const lattice.Cell {

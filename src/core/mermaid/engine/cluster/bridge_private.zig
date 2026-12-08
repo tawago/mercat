@@ -20,13 +20,6 @@ fn portOf(p: *Pending, exit: bool) *Pt {
     return if (exit) &p.start else &p.end;
 }
 
-pub fn faceCoord(p: Pt, side: sketch.Dir4) i32 {
-    return switch (side) {
-        .north, .south => p.x,
-        .east, .west => p.y,
-    };
-}
-
 fn sortable(p: Pending) bool {
     return p.cross.private and p.vertical();
 }
@@ -70,9 +63,9 @@ fn reassign(
     const keyed = try arena.alloc(Keyed, group.len);
     const cells = try arena.alloc(i32, group.len);
     for (group, keyed, cells) |e, *k, *c| {
-        c.* = faceCoord(portOf(&pends[e.pend], e.exit).*, side);
+        c.* = (portOf(&pends[e.pend], e.exit).*).along(side);
         const p = pends[e.pend];
-        k.* = .{ .end = e, .far = faceCoord(if (e.exit) p.end else p.start, sideOf(p, !e.exit)), .at = c.* };
+        k.* = .{ .end = e, .far = (if (e.exit) p.end else p.start).along(sideOf(p, !e.exit)), .at = c.* };
     }
     std.mem.sort(i32, cells, {}, std.sort.asc(i32));
     std.mem.sort(Keyed, keyed, {}, struct {

@@ -190,17 +190,16 @@ pub fn stampMolecules(arena: std.mem.Allocator, graph: SemGraph) error{OutOfMemo
     const slot = try arena.alloc(u32, span);
     @memset(slot, SENTINEL);
     for (graph.nodes, 0..) |n, i| slot[n.id] = @intCast(i);
-    const parent = try arena.alloc(u32, graph.nodes.len);
-    for (parent, 0..) |*p, i| p.* = @intCast(i);
+    const parent = try prim.geom.Sets.init(arena, graph.nodes.len);
     for (graph.edges) |e| {
         if (e.from == e.to or e.from >= span or e.to >= span) continue;
         const a = slot[e.from];
         const b = slot[e.to];
         if (a == SENTINEL or b == SENTINEL) continue;
-        unite(parent, a, b);
+        _ = parent.join(a, b, .lower);
     }
     const nodes = try arena.dupe(Node, graph.nodes);
-    for (nodes, 0..) |*n, i| n.graph_molecule = root(parent, @intCast(i));
+    for (nodes, 0..) |*n, i| n.graph_molecule = parent.find(@intCast(i));
     var out = graph;
     out.nodes = nodes;
     return out;
@@ -214,41 +213,28 @@ pub fn partMolecules(arena: std.mem.Allocator, stamps: []const []const u32, name
     };
     const first = try arena.alloc(u32, span);
     @memset(first, SENTINEL);
-    const parent = try arena.alloc(u32, n);
-    for (parent, 0..) |*p, i| p.* = @intCast(i);
+    const parent = try prim.geom.Sets.init(arena, n);
     for (stamps, 0..) |held, i| for (held) |s| {
-        if (first[s] == SENTINEL) first[s] = @intCast(i) else unite(parent, first[s], @intCast(i));
+        if (first[s] == SENTINEL) first[s] = @intCast(i) else _ = parent.join(first[s], @intCast(i), .lower);
     };
     const earliest = try arena.alloc(u32, n);
     @memset(earliest, SENTINEL);
     for (0..n) |i| {
-        const r = root(parent, @intCast(i));
+        const r = parent.find(@intCast(i));
         earliest[r] = @min(earliest[r], named[i]);
     }
     var roots: std.ArrayListUnmanaged(u32) = .empty;
-    for (0..n) |i| if (parent[i] == i) try roots.append(arena, @intCast(i));
+    for (0..n) |i| if (parent.parent[i] == i) try roots.append(arena, @intCast(i));
     std.mem.sort(u32, roots.items, earliest, namedFirst);
     const number = try arena.alloc(u32, n);
     for (roots.items, 0..) |r, k| number[r] = @intCast(k);
     const out = try arena.alloc(u32, n);
-    for (out, 0..) |*m, i| m.* = number[root(parent, @intCast(i))];
+    for (out, 0..) |*m, i| m.* = number[parent.find(@intCast(i))];
     return out;
 }
 
 fn namedFirst(earliest: []const u32, a: u32, b: u32) bool {
     return earliest[a] < earliest[b] or (earliest[a] == earliest[b] and a < b);
-}
-
-fn root(parent: []u32, x: u32) u32 {
-    var r = x;
-    while (parent[r] != r) r = parent[r];
-    return r;
-}
-
-fn unite(parent: []u32, a: u32, b: u32) void {
-    const ra = root(parent, a);
-    const rb = root(parent, b);
-    if (ra < rb) parent[rb] = ra else if (rb < ra) parent[ra] = rb;
 }
 
 test "stands-for classes: backward one-way blocks but is never a forward head" {

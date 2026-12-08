@@ -1,4 +1,5 @@
 const std = @import("std");
+const Sets = @import("prim").geom.Sets;
 const sg = @import("../sem_graph.zig");
 const fan_mod = @import("fan.zig");
 
@@ -120,28 +121,19 @@ fn sharesColumn(x: Claim, y: Claim) bool {
     return !(x.hi < y.lo or y.hi < x.lo);
 }
 
-fn find(parent: []u32, x: u32) u32 {
-    var r = x;
-    while (parent[r] != r) r = parent[r];
-    return r;
-}
-
 fn fuse(a: std.mem.Allocator, claims: []const Claim) error{OutOfMemory}![]Claim {
-    const parent = try a.alloc(u32, claims.len);
-    for (parent, 0..) |*p, i| p.* = @intCast(i);
+    const parent = try Sets.init(a, claims.len);
     for (claims, 0..) |x, i| {
         const kx = x.fuse orelse continue;
         for (claims[i + 1 ..], i + 1..) |y, j| {
             const ky = y.fuse orelse continue;
             if (x.gap != y.gap or kx != ky or !sharesColumn(x, y)) continue;
-            const ri = find(parent, @intCast(i));
-            const rj = find(parent, @intCast(j));
-            if (ri != rj) parent[rj] = ri;
+            _ = parent.join(@intCast(i), @intCast(j), .first);
         }
     }
     var out: std.ArrayListUnmanaged(Claim) = .empty;
     for (claims, 0..) |c, i| {
-        if (find(parent, @intCast(i)) != i) continue;
+        if (parent.find(@intCast(i)) != i) continue;
         var merged = c;
         var edges: std.ArrayListUnmanaged(sg.EdgeId) = .empty;
         var fans: std.ArrayListUnmanaged(FanKey) = .empty;
@@ -149,7 +141,7 @@ fn fuse(a: std.mem.Allocator, claims: []const Claim) error{OutOfMemory}![]Claim 
         var taps: std.ArrayListUnmanaged(i32) = .empty;
         var members: usize = 0;
         for (claims, 0..) |m, j| {
-            if (find(parent, @intCast(j)) != i) continue;
+            if (parent.find(@intCast(j)) != i) continue;
             members += 1;
             merged.lo = @min(merged.lo, m.lo);
             merged.hi = @max(merged.hi, m.hi);

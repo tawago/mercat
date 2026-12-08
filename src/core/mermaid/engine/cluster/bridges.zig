@@ -80,8 +80,8 @@ fn collect(
             .to_rect = to_p.rect,
             .to_box = to_box,
             .sides = sides,
-            .start = portPoint(from_p.rect, sides.exit),
-            .end = portPoint(to_p.rect, sides.entry),
+            .start = from_p.rect.port(sides.exit, corridors.sideOffset(from_p.rect, sides.exit)),
+            .end = to_p.rect.port(sides.entry, corridors.sideOffset(to_p.rect, sides.entry)),
             .off_from = corridors.sideOffset(from_p.rect, sides.exit),
             .off_to = corridors.sideOffset(to_p.rect, sides.entry),
             .from_frame = corridors.drawnFrame(clusters, from_p),
@@ -119,7 +119,7 @@ fn slideOffArrowheads(pends: []Pending, obstacles: clearance.Obstacles) void {
     for (pends, 0..) |*p, pi| {
         const shared_start = p.start;
         if (!slideOffHeads(&p.start, p.sides.exit, p.gf, p.from_rect, obstacles, pends, pi)) continue;
-        p.off_from = corridors.portOffset(p.from_rect, p.sides.exit, faceCoord(p.start, p.sides.exit));
+        p.off_from = corridors.portOffset(p.from_rect, p.sides.exit, p.start.along(p.sides.exit));
         p.resetJog();
         for (pends[pi + 1 ..]) |*q| {
             if (q.start.x != shared_start.x or q.start.y != shared_start.y) continue;
@@ -154,7 +154,7 @@ fn privatePorts(
             const port = if (exit) &p.start else &p.end;
             const far = farCoord(p.*, exit, placements, clusters, scene_ink);
             const np = sketch.placementById(placements, node) orelse continue;
-            const c0 = faceCoord(port.*, side);
+            const c0 = port.*.along(side);
             if (portFree(np, side, c0, far, obstacles, pends, pi)) continue;
             const c = freeCell(np, side, c0, far, obstacles, pends, pi, true) orelse
                 freeCell(np, side, c0, far, obstacles, pends, pi, false) orelse continue;
@@ -177,7 +177,7 @@ fn freeCell(np: sketch.NodePlacement, side: sketch.Dir4, c0: i32, far: i32, obst
 
 fn cellFree(np: sketch.NodePlacement, side: sketch.Dir4, c: i32, obstacles: clearance.Obstacles, pends: []const Pending, self: usize) bool {
     if (np.isRule(side, corridors.portOffset(np.rect, side, c))) return false;
-    if (obstacles.covers(onFace(np.rect, side, c)) or obstacles.covers(outwardCell(np.rect, side, c))) return false;
+    if (obstacles.covers(np.rect.face(side, c)) or obstacles.covers(np.rect.face(side, c).step(side))) return false;
     return !heldBefore(pends, self, np.id, side, c);
 }
 
@@ -187,17 +187,17 @@ fn isElbow(placements: []const sketch.NodePlacement, p: Pending) bool {
 
 fn farCoord(p: Pending, exit: bool, placements: []const sketch.NodePlacement, clusters: []const sketch.ClusterFrame, ink: clearance.Obstacles) i32 {
     if (scene.rerouted(p, placements)) return scene.corridorColumn(p, placements, clusters, ink);
-    return faceCoord(if (exit) p.end else p.start, if (exit) p.sides.exit else p.sides.entry);
+    return (if (exit) p.end else p.start).along(if (exit) p.sides.exit else p.sides.entry);
 }
 
 fn portFree(np: sketch.NodePlacement, side: sketch.Dir4, c: i32, far: i32, obstacles: clearance.Obstacles, pends: []const Pending, self: usize) bool {
     if (np.isRule(side, corridors.portOffset(np.rect, side, c))) return false;
-    if (obstacles.covers(onFace(np.rect, side, c))) return false;
+    if (obstacles.covers(np.rect.face(side, c))) return false;
     const rng = corridors.faceRange(np.rect, side);
     const step: i32 = if (far < c) -1 else 1;
     var at = c;
     while (at >= rng.lo and at <= rng.hi) : (at += step) {
-        if (obstacles.covers(outwardCell(np.rect, side, at))) return false;
+        if (obstacles.covers(np.rect.face(side, at).step(side))) return false;
         if (at != c and heldBefore(pends, self, np.id, side, at)) return false;
         if (at == far) break;
     }
@@ -332,10 +332,10 @@ fn laterStubs(arena: std.mem.Allocator, dyn: clearance.Obstacles, later: []const
     try heads.appendSlice(arena, dyn.heads);
     for (later) |q| {
         if (!q.cross.private or !q.vertical()) continue;
-        const s: i32 = if (q.sides.exit == .south) 1 else -1;
-        try runs.append(arena, .{ q.start, .{ .x = q.start.x, .y = q.start.y + s } });
-        try runs.append(arena, .{ .{ .x = q.end.x, .y = q.end.y - 3 * s }, q.end });
-        try heads.appendSlice(arena, &scene.stubs(q.start, .{ .x = 0, .y = s }, q.end, .{ .x = 0, .y = -s }));
+        const down: sketch.Dir4 = if (q.sides.exit == .south) .south else .north;
+        try runs.append(arena, .{ q.start, q.start.step(down) });
+        try runs.append(arena, .{ q.end.stepBy(down, -3), q.end });
+        try heads.appendSlice(arena, &scene.stubs(q.start, down, q.end, down.reverse()));
     }
     return .{ .heads = heads.items, .runs = runs.items };
 }
@@ -389,27 +389,6 @@ fn dodgeJog(
 
 pub const sceneObstacles = scene.sceneObstacles;
 
-const faceCoord = private.faceCoord;
-
-fn outwardCell(rect: sketch.Rect, side: sketch.Dir4, c: i32) Pt {
-    return switch (side) {
-        .north => .{ .x = c, .y = rect.y - 1 },
-        .south => .{ .x = c, .y = rect.bottom() },
-        .west => .{ .x = rect.x - 1, .y = c },
-        .east => .{ .x = rect.right(), .y = c },
-    };
-}
-
-fn onFace(rect: sketch.Rect, side: sketch.Dir4, c: i32) Pt {
-    return switch (side) {
-        .north => .{ .x = c, .y = rect.y },
-        .south => .{ .x = c, .y = rect.bottom() - 1 },
-        .west => .{ .x = rect.x, .y = c },
-        .east => .{ .x = rect.right() - 1, .y = c },
-    };
-}
-
-const cellIn = scene.cellIn;
 
 fn slideOffHeads(
     port: *Pt,
@@ -421,13 +400,13 @@ fn slideOffHeads(
     self: usize,
 ) bool {
     if (obstacles.heads.len == 0) return false;
-    const c0 = faceCoord(port.*, side);
-    if (!cellIn(obstacles.heads, outwardCell(rect, side, c0))) return false;
+    const c0 = port.*.along(side);
+    if (!(rect.face(side, c0).step(side)).in(obstacles.heads)) return false;
     const rng = corridors.faceRange(rect, side);
     var outward: clearance.Outward = .{ .from = c0, .reach = rng.hi - rng.lo };
     while (outward.next()) |c| {
         if (c < rng.lo or c > rng.hi) continue;
-        if (obstacles.covers(outwardCell(rect, side, c))) continue;
+        if (obstacles.covers(rect.face(side, c).step(side))) continue;
         if (faceTaken(pends, self, node, side, c)) continue;
         corridors.slide(port, side, c);
         return true;
@@ -446,8 +425,8 @@ fn heldBefore(pends: []const Pending, self: usize, node: sketch.NodeId, side: sk
 fn faceTaken(pends: []const Pending, self: usize, node: sketch.NodeId, side: sketch.Dir4, c: i32) bool {
     for (pends, 0..) |q, qi| {
         if (qi == self) continue;
-        if (q.gf == node and q.sides.exit == side and faceCoord(q.start, side) == c) return true;
-        if (q.gt == node and q.sides.entry == side and faceCoord(q.end, side) == c) return true;
+        if (q.gf == node and q.sides.exit == side and q.start.along(side) == c) return true;
+        if (q.gt == node and q.sides.entry == side and q.end.along(side) == c) return true;
     }
     return false;
 }
@@ -459,8 +438,8 @@ fn boxOf(clusters: []const sketch.ClusterFrame, p: sketch.NodePlacement) ?sketch
 fn relSides(f: sketch.Rect, t: sketch.Rect, dir: sketch.Direction) Sides {
     const x_overlap = f.x < t.right() and t.x < f.right();
     const y_overlap = f.y < t.bottom() and t.y < f.bottom();
-    const fc = center(f);
-    const tc = center(t);
+    const fc = f.center();
+    const tc = t.center();
     const dx = tc.x - fc.x;
     const dy = tc.y - fc.y;
     const flow_vertical = (dir == .TD or dir == .BT);
@@ -477,19 +456,6 @@ fn relSides(f: sketch.Rect, t: sketch.Rect, dir: sketch.Direction) Sides {
 }
 
 const Pt = sketch.Point;
-fn center(r: sketch.Rect) Pt {
-    return .{ .x = r.x + @divTrunc(@as(i32, @intCast(r.w)), 2), .y = r.y + @divTrunc(@as(i32, @intCast(r.h)), 2) };
-}
-
-fn portPoint(r: sketch.Rect, side: sketch.Dir4) Pt {
-    const off: i32 = @intCast(corridors.sideOffset(r, side));
-    return switch (side) {
-        .north => .{ .x = r.x + off, .y = r.y },
-        .south => .{ .x = r.x + off, .y = r.bottom() - 1 },
-        .west => .{ .x = r.x, .y = r.y + off },
-        .east => .{ .x = r.right() - 1, .y = r.y + off },
-    };
-}
 
 test {
     _ = @import("bridges_test.zig");

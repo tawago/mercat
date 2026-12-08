@@ -1,4 +1,5 @@
 const std = @import("std");
+const Sets = @import("prim").geom.Sets;
 const sg = @import("../sem_graph.zig");
 const sugiyama = @import("sugiyama.zig");
 const node_geom = @import("node_geom.zig");
@@ -16,14 +17,13 @@ pub fn packComponents(
     const n = lg.nodes.len;
     if (n == 0) return;
 
-    const parent = try a.alloc(u32, n);
-    defer a.free(parent);
-    for (parent, 0..) |*p, i| p.* = @intCast(i);
+    const parent = try Sets.init(a, n);
+    defer a.free(parent.parent);
 
     for (graph.edges) |e| {
         const fi = lg.real_index.get(e.from) orelse continue;
         const ti = lg.real_index.get(e.to) orelse continue;
-        unite(parent, fi, ti);
+        _ = parent.join(fi, ti, .lower);
     }
 
     for (lg.nodes, 0..) |ln, i| {
@@ -32,7 +32,7 @@ pub fn packComponents(
                 for (graph.edges) |e| {
                     if (e.id != v.edge) continue;
                     const fi = lg.real_index.get(e.from) orelse break;
-                    unite(parent, @intCast(i), fi);
+                    _ = parent.join(@intCast(i), fi, .lower);
                     break;
                 }
             },
@@ -50,7 +50,7 @@ pub fn packComponents(
 
     for (lg.nodes, 0..) |ln, i| {
         if (ln != .real) continue;
-        const r = find(parent, @intCast(i));
+        const r = parent.find(@intCast(i));
         const left = geom[i].x;
         const right = geom[i].right();
         if (min_x[r] == std.math.maxInt(i32)) {
@@ -84,7 +84,7 @@ pub fn packComponents(
     if (!has_delta) return;
 
     for (lg.nodes, 0..) |_, i| {
-        const r = find(parent, @intCast(i));
+        const r = parent.find(@intCast(i));
         geom[i].x += delta[r];
     }
 }
@@ -98,25 +98,6 @@ const SortCtx = struct {
         return lhs < rhs;
     }
 };
-
-fn find(parent: []u32, x: u32) u32 {
-    var root = x;
-    while (parent[root] != root) root = parent[root];
-    var cur = x;
-    while (parent[cur] != root) {
-        const next = parent[cur];
-        parent[cur] = root;
-        cur = next;
-    }
-    return root;
-}
-
-fn unite(parent: []u32, a_idx: u32, b_idx: u32) void {
-    const ra = find(parent, a_idx);
-    const rb = find(parent, b_idx);
-    if (ra == rb) return;
-    if (ra < rb) parent[rb] = ra else parent[ra] = rb;
-}
 
 const testing = std.testing;
 

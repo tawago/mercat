@@ -43,11 +43,11 @@ fn expectPolyAvoidsRect(poly: []const sketch.Point, rect: sketch.Rect) !void {
         if (p0.x == p1.x) {
             const y0 = @min(p0.y, p1.y);
             const y1 = @max(p0.y, p1.y);
-            try testing.expect(!sketch_clearance.lineTouchesRect(false, p0.x, y0, y1, rect));
+            try testing.expect(!rect.lineTouches(false, p0.x, y0, y1));
         } else {
             const x0 = @min(p0.x, p1.x);
             const x1 = @max(p0.x, p1.x);
-            try testing.expect(!sketch_clearance.lineTouchesRect(true, p0.y, x0, x1, rect));
+            try testing.expect(!rect.lineTouches(true, p0.y, x0, x1));
         }
     }
 }

@@ -206,8 +206,8 @@ fn placeOne(lat: *lattice.Lattice, s: sketch.Sketch, origin: sketch.EdgeId, node
     const er = endRun(s, origin, node) orelse return .no_faithful_place;
     const vertical = er.at.x == er.toward.x;
     if (!vertical and er.at.y != er.toward.y) return .no_faithful_place;
-    const step: sketch.Point = .{ .x = std.math.sign(er.toward.x - er.at.x), .y = std.math.sign(er.toward.y - er.at.y) };
-    const len: i32 = @intCast(@abs(er.toward.x - er.at.x) + @abs(er.toward.y - er.at.y));
+    const step = er.at.unit(er.toward);
+    const len = er.toward.dist(er.at);
     const total = sketch.inkLength(s, origin);
     const cc: i32 = @intCast(run.cell_count);
     const host: ink.Host = .{

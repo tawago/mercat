@@ -1,4 +1,5 @@
 const std = @import("std");
+const Sets = @import("prim").geom.Sets;
 const sg = @import("../sem_graph.zig");
 const fan_mod = @import("fan.zig");
 const sugiyama = @import("sugiyama.zig");
@@ -280,13 +281,12 @@ fn processGap(
     gap_pruned: bool,
 ) error{OutOfMemory}!void {
     const n = members.len;
-    const parent = try a.alloc(u32, n);
-    defer a.free(parent);
-    for (parent, 0..) |*p, i| p.* = @intCast(i);
+    const parent = try Sets.init(a, n);
+    defer a.free(parent.parent);
     for (0..n) |i| {
         for (i + 1..n) |j| {
             if (spansTouch(rails[members[i]], rails[members[j]])) {
-                unite(parent, @intCast(i), @intCast(j));
+                _ = parent.join(@intCast(i), @intCast(j), .first);
             }
         }
     }
@@ -294,7 +294,7 @@ fn processGap(
     var seen: std.ArrayListUnmanaged(u32) = .empty;
     defer seen.deinit(a);
     for (0..n) |i| {
-        const r = find(parent, @intCast(i));
+        const r = parent.find(@intCast(i));
         var already = false;
         for (seen.items) |s| {
             if (s == r) {
@@ -308,7 +308,7 @@ fn processGap(
         var group: std.ArrayListUnmanaged(u32) = .empty;
         defer group.deinit(a);
         for (0..n) |k| {
-            if (find(parent, @intCast(k)) == r) try group.append(a, @intCast(k));
+            if (parent.find(@intCast(k)) == r) try group.append(a, @intCast(k));
         }
         if (group.items.len < 2) continue;
         try laneAssignGroup(a, rails, members, group.items, fans, gap_pruned);
@@ -469,24 +469,6 @@ fn addUniquePair(a: std.mem.Allocator, list: *std.ArrayListUnmanaged(Pair), e: E
 fn addUnique(a: std.mem.Allocator, list: *std.ArrayListUnmanaged(sg.NodeId), v: sg.NodeId) !void {
     for (list.items) |x| if (x == v) return;
     try list.append(a, v);
-}
-
-fn find(parent: []u32, x: u32) u32 {
-    var r = x;
-    while (parent[r] != r) r = parent[r];
-    var c = x;
-    while (parent[c] != c) {
-        const nx = parent[c];
-        parent[c] = r;
-        c = nx;
-    }
-    return r;
-}
-
-fn unite(parent: []u32, x: u32, y: u32) void {
-    const rx = find(parent, x);
-    const ry = find(parent, y);
-    if (rx != ry) parent[ry] = rx;
 }
 
 test {

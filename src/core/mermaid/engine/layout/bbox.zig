@@ -82,8 +82,19 @@ pub fn computeBbox(
     const dx: i32 = -min_x;
     const dy: i32 = -min_y;
     if (dx != 0 or dy != 0) {
-        shiftAll(placements, polylines, rails, dx, dy);
-        for (slots) |*sl| sl.* = sl.moved(dx, dy);
+        const m: sketch.Motion = .{ .dx = dx, .dy = dy };
+        for (placements) |*p| p.rect = m.rect(p.rect);
+        for (polylines) |pts| for (pts) |*pt| {
+            pt.* = m.point(pt.*);
+        };
+        for (rails) |*b| {
+            for (&b.rail.crossbar) |*pt| pt.* = m.point(pt.*);
+            for (b.taps) |*tap| {
+                tap.at = m.point(tap.at);
+                tap.landing = m.point(tap.landing);
+            }
+        }
+        for (slots) |*sl| sl.* = sl.moved(m);
     }
 
     return .{
@@ -119,37 +130,6 @@ fn claimed(slots: []const sketch.Slot, edge: sketch.EdgeId, end: u1) bool {
 
 fn gap(r: sketch.Rect, p: sketch.Point) i32 {
     return @max(@max(r.x - p.x, p.x - (r.right() - 1), 0), @max(r.y - p.y, p.y - (r.bottom() - 1), 0));
-}
-
-fn shiftAll(
-    placements: []sketch.NodePlacement,
-    polylines: [][]sketch.Point,
-    rails: []fan_rail.Built,
-    dx: i32,
-    dy: i32,
-) void {
-    for (placements) |*p| {
-        p.rect.x += dx;
-        p.rect.y += dy;
-    }
-    for (polylines) |pts| {
-        for (pts) |*pt| {
-            pt.x += dx;
-            pt.y += dy;
-        }
-    }
-    for (rails) |*b| {
-        for (&b.rail.crossbar) |*pt| {
-            pt.x += dx;
-            pt.y += dy;
-        }
-        for (b.taps) |*tap| {
-            tap.at.x += dx;
-            tap.at.y += dy;
-            tap.landing.x += dx;
-            tap.landing.y += dy;
-        }
-    }
 }
 
 fn extendPoint(min_x: *i32, min_y: *i32, max_x: *i32, max_y: *i32, pt: sketch.Point) void {

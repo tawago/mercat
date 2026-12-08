@@ -162,8 +162,8 @@ test "the jog never lands on the source wall (span-2 gap and lane escalation cla
 }
 
 fn finalLegIntrudes(prev: sketch.Point, end: sketch.Point, r: sketch.Rect) bool {
-    if (prev.x == end.x) return rp.columnIntrudesRect(prev.x, @min(prev.y, end.y), @max(prev.y, end.y), r);
-    return rp.rowIntrudesRect(prev.y, @min(prev.x, end.x), @max(prev.x, end.x), r);
+    if (prev.x == end.x) return r.lineIntrudes(false, prev.x, @min(prev.y, end.y), @max(prev.y, end.y));
+    return r.lineIntrudes(true, prev.y, @min(prev.x, end.x), @max(prev.x, end.x));
 }
 
 test "final approach reconciles a below-approach opposite-side port to the entry-side terminal" {

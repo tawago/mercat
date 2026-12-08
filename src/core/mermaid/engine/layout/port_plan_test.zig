@@ -36,14 +36,10 @@ fn expectPrivatePorts(s: sk.Sketch, ids: []const pb.EdgeId) !void {
         const path = pathById(s, id);
         for (ids[0..i]) |prior_id| {
             const prior = pathById(s, prior_id);
-            try std.testing.expect(!samePort(path.port_from, prior.port_from));
-            try std.testing.expect(!samePort(path.port_to, prior.port_to));
+            try std.testing.expect(!path.port_from.eql(prior.port_from));
+            try std.testing.expect(!path.port_to.eql(prior.port_to));
         }
     }
-}
-
-fn samePort(a: sk.Port, b: sk.Port) bool {
-    return a.node == b.node and a.side == b.side and a.offset == b.offset;
 }
 
 test "V-D-PORT-01: port_plan gives an unrealized mixed-kind 1x3 fan three pitch-2 ports" {
@@ -199,7 +195,7 @@ test "labelled or unlabelled, a duplicate beside a distinct leaf stays private a
         try std.testing.expectEqual(@as(usize, 1), s.sharing.realized.selected_bundles.len);
         try expectPrivatePorts(s, &.{ 0, 1 });
         try expectPrivatePorts(s, &.{ 1, 2 });
-        try std.testing.expect(samePort(pathById(s, 0).port_from, pathById(s, 2).port_from));
+        try std.testing.expect((pathById(s, 0).port_from).eql(pathById(s, 2).port_from));
     }
 }
 
@@ -216,7 +212,7 @@ test "bidirectional duplicate and self-loop keep independent endpoint identity" 
     const s = try productionLayout(a, g);
     try expectPrivatePorts(s, &.{ 0, 1 });
     const loop = pathById(s, 2);
-    try std.testing.expect(!samePort(loop.port_from, loop.port_to));
+    try std.testing.expect(!loop.port_from.eql(loop.port_to));
 }
 
 test "a fan with a long peer the plan did not select degrades to private routing" {
@@ -338,7 +334,7 @@ test "bottom-up ports avoid the rule rows of the drawn box, not of the box befor
     const a_p = sk.placementById(s.nodes, 0).?;
     try std.testing.expectEqualSlices(u32, &.{2}, a_p.rules);
     const loop = pathById(s, 1);
-    try std.testing.expect(loop.port_from.side == .east or loop.port_from.side == .west);
+    try std.testing.expect(!loop.port_from.side.vertical());
 }
 
 test "back edges and self loops on ruled boxes keep off the rule rows" {

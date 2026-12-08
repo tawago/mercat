@@ -13,19 +13,12 @@ pub fn deadSpace(allocator: std.mem.Allocator, s: sketch.Sketch, label_cells: []
     for (s.clusters) |c| markRect(&covered, s.bbox, c.rect);
     for (s.nodes) |n| markRect(&covered, s.bbox, n.rect);
     for (s.edges) |e| {
-        if (e.polyline.len < 2) continue;
-        var i: usize = 0;
-        while (i + 1 < e.polyline.len) : (i += 1) {
-            markSegment(&covered, s.bbox, e.polyline[i], e.polyline[i + 1]);
-        }
+        var legs = sketch.geom.runs(e.polyline);
+        while (legs.next()) |run| markSegment(&covered, s.bbox, run);
     }
     for (s.rails) |rail| {
-        var i: usize = 0;
-        while (i + 1 < rail.stem.len) : (i += 1) {
-            markSegment(&covered, s.bbox, rail.stem[i], rail.stem[i + 1]);
-        }
-        markSegment(&covered, s.bbox, rail.crossbar[0], rail.crossbar[1]);
-        for (rail.taps) |tap| markSegment(&covered, s.bbox, tap.at, tap.landing);
+        var runs = rail.runs();
+        while (runs.next()) |run| markSegment(&covered, s.bbox, run);
     }
     for (label_cells) |p| markCell(&covered, s.bbox, p.x, p.y);
     return area - covered.count();
@@ -44,15 +37,9 @@ fn markRect(covered: *std.DynamicBitSet, bbox: sketch.Rect, r: sketch.Rect) void
     }
 }
 
-fn markSegment(covered: *std.DynamicBitSet, bbox: sketch.Rect, a: sketch.Point, b: sketch.Point) void {
-    var x = a.x;
-    var y = a.y;
-    while (true) {
-        markCell(covered, bbox, x, y);
-        if (x == b.x and y == b.y) break;
-        if (x != b.x) x += if (b.x > x) @as(i32, 1) else -1;
-        if (y != b.y) y += if (b.y > y) @as(i32, 1) else -1;
-    }
+fn markSegment(covered: *std.DynamicBitSet, bbox: sketch.Rect, run: [2]sketch.Point) void {
+    var walk = sketch.geom.cells(run[0], run[1]);
+    while (walk.next()) |c| markCell(covered, bbox, c.x, c.y);
 }
 
 fn markCell(covered: *std.DynamicBitSet, bbox: sketch.Rect, x: i32, y: i32) void {
@@ -65,28 +52,14 @@ fn markCell(covered: *std.DynamicBitSet, bbox: sketch.Rect, x: i32, y: i32) void
 pub fn edgeStretch(s: sketch.Sketch) u64 {
     var total: u64 = 0;
     for (s.edges) |e| {
-        if (e.polyline.len < 2) continue;
-        var walked: u64 = 0;
-        var i: usize = 0;
-        while (i + 1 < e.polyline.len) : (i += 1) {
-            walked += manhattan(e.polyline[i], e.polyline[i + 1]);
-        }
-        const direct = manhattan(e.polyline[0], e.polyline[e.polyline.len - 1]);
-        total += walked -| direct;
+        if (e.polyline.len >= 2) total += stretch(e.polyline);
     }
-    for (s.rails) |rail| {
-        var walked: u64 = 0;
-        var i: usize = 0;
-        while (i + 1 < rail.stem.len) : (i += 1) {
-            walked += manhattan(rail.stem[i], rail.stem[i + 1]);
-        }
-        total += walked -| manhattan(rail.stem[0], rail.stem[rail.stem.len - 1]);
-    }
+    for (s.rails) |rail| total += stretch(rail.stem);
     return total;
 }
 
-fn manhattan(a: sketch.Point, b: sketch.Point) u64 {
-    return @abs(a.x - b.x) + @abs(a.y - b.y);
+fn stretch(points: []const sketch.Point) u64 {
+    return @as(u64, @intCast(sketch.length(points))) -| @as(u64, @intCast(points[0].dist(points[points.len - 1])));
 }
 
 pub fn bends(s: sketch.Sketch) u64 {
@@ -94,11 +67,8 @@ pub fn bends(s: sketch.Sketch) u64 {
     for (s.edges) |e| total += polylineBends(e.polyline);
     for (s.rails) |rail| {
         total += polylineBends(rail.stem);
-        const junction = rail.stem[rail.stem.len - 1];
         if (rail.crossbar[0].x != rail.crossbar[1].x) total += 1;
-        for (rail.taps) |tap| {
-            if (tap.at.x != junction.x) total += 1;
-        }
+        for (rail.taps) |tap| total += @intFromBool(tap.at.x != rail.junction().x);
     }
     return total;
 }
@@ -134,53 +104,26 @@ pub fn countCrossings(s: sketch.Sketch) u64 {
     return total;
 }
 
-fn railSegCount(rail: sketch.Rail) usize {
-    return (rail.stem.len - 1) + 1 + rail.taps.len;
-}
-
-fn railSeg(rail: sketch.Rail, i: usize) [2]sketch.Point {
-    const stem_segs = rail.stem.len - 1;
-    if (i < stem_segs) return .{ rail.stem[i], rail.stem[i + 1] };
-    if (i == stem_segs) return .{ rail.crossbar[0], rail.crossbar[1] };
-    const tap = rail.taps[i - stem_segs - 1];
-    return .{ tap.at, tap.landing };
-}
-
 fn railEdgeCrossings(rail: sketch.Rail, poly: []const sketch.Point) u64 {
     var total: u64 = 0;
-    var i: usize = 0;
-    while (i < railSegCount(rail)) : (i += 1) {
-        const sa = railSeg(rail, i);
-        var j: usize = 0;
-        while (j + 1 < poly.len) : (j += 1) {
-            if (segmentsCross(sa[0], sa[1], poly[j], poly[j + 1])) total += 1;
-        }
-    }
+    var runs = rail.runs();
+    while (runs.next()) |sa| total += crossingsBetween(&sa, poly);
     return total;
 }
 
 fn railRailCrossings(ba: sketch.Rail, rail: sketch.Rail) u64 {
     var total: u64 = 0;
-    var i: usize = 0;
-    while (i < railSegCount(ba)) : (i += 1) {
-        const sa = railSeg(ba, i);
-        var j: usize = 0;
-        while (j < railSegCount(rail)) : (j += 1) {
-            const sb = railSeg(rail, j);
-            if (segmentsCross(sa[0], sa[1], sb[0], sb[1])) total += 1;
-        }
-    }
+    var runs = ba.runs();
+    while (runs.next()) |sa| total += railEdgeCrossings(rail, &sa);
     return total;
 }
 
 fn crossingsBetween(pa: []const sketch.Point, pb: []const sketch.Point) u64 {
     var total: u64 = 0;
-    var i: usize = 0;
-    while (i + 1 < pa.len) : (i += 1) {
-        var j: usize = 0;
-        while (j + 1 < pb.len) : (j += 1) {
-            if (segmentsCross(pa[i], pa[i + 1], pb[j], pb[j + 1])) total += 1;
-        }
+    var as = sketch.geom.runs(pa);
+    while (as.next()) |x| {
+        var bs = sketch.geom.runs(pb);
+        while (bs.next()) |y| total += @intFromBool(segmentsCross(x[0], x[1], y[0], y[1]));
     }
     return total;
 }

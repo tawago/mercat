@@ -65,7 +65,7 @@ pub const Pending = struct {
     rail_end: RailEnd = .start,
 
     pub fn vertical(p: Pending) bool {
-        return p.sides.exit == .north or p.sides.exit == .south;
+        return p.sides.exit.vertical();
     }
 
     pub fn bounds(p: Pending) [2]i32 {

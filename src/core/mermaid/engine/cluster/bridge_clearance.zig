@@ -36,7 +36,7 @@ pub fn outwardSign(entry: sketch.Dir4) i32 {
 }
 
 fn isRowJog(entry: sketch.Dir4) bool {
-    return entry == .north or entry == .south;
+    return entry.vertical();
 }
 
 pub fn onFrameBorder(

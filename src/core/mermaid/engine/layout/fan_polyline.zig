@@ -57,8 +57,8 @@ pub fn buildPolylineAt(
     const source_p = if (fan.direction == .out) pivot_p else peer_p;
     const target_p = if (fan.direction == .out) peer_p else pivot_p;
     const south_flow = (dir == .TD);
-    const source_point = portPoint(source_p, source_port);
-    const target_point = portPoint(target_p, target_port);
+    const source_point = source_p.portPoint(source_port);
+    const target_point = target_p.portPoint(target_port);
     const sx = source_point.x;
     const tx = target_point.x;
     const lane: i32 = @intCast(member_lane);
@@ -142,12 +142,3 @@ pub fn buildPolylineAt(
     return try pts.toOwnedSlice(a);
 }
 
-pub fn portPoint(p: sketch.NodePlacement, port: sketch.Port) sketch.Point {
-    const offset: i32 = @intCast(port.offset);
-    return switch (port.side) {
-        .north => .{ .x = p.rect.x + offset, .y = p.rect.y },
-        .south => .{ .x = p.rect.x + offset, .y = p.rect.bottom() - 1 },
-        .west => .{ .x = p.rect.x, .y = p.rect.y + offset },
-        .east => .{ .x = p.rect.right() - 1, .y = p.rect.y + offset },
-    };
-}

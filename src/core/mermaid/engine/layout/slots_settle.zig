@@ -153,7 +153,7 @@ const Run = struct { step: Point, length: i32, turn: ?Turn };
 fn drawnRun(s: Slot, edges: []const sketch.EdgePath) ?Run {
     const tip = s.tip();
     for (edges) |ep| {
-        if (declared(ep) != s.edge or ep.polyline.len < 2) continue;
+        if (ep.declaredId() != s.edge or ep.polyline.len < 2) continue;
         const pts = ep.polyline;
         const n = pts.len;
         const ends = [2][3]?Point{
@@ -176,15 +176,12 @@ fn drawnRun(s: Slot, edges: []const sketch.EdgePath) ?Run {
 }
 
 fn unit(p: Point, q: Point) ?Point {
-    const dx = std.math.sign(q.x - p.x);
-    const dy = std.math.sign(q.y - p.y);
-    if ((dx == 0) == (dy == 0)) return null;
-    return .{ .x = dx, .y = dy };
+    return (sketch.Dir4.of(p, q) orelse return null).delta();
 }
 
 fn held(s: Slot, all: []const Slot, open: []const bool, i: usize, ink: Ink) bool {
     var begins = false;
-    for (ink.edges) |ep| if (declared(ep) == s.edge) {
+    for (ink.edges) |ep| if (ep.declaredId() == s.edge) {
         if (s.reach(ep.polyline)) |d| begins = begins or s.holds(d);
     };
     if (!begins) return false;
@@ -209,17 +206,13 @@ fn inked(s: Slot, c: Point, ink: Ink) bool {
 fn onInk(c: Point, ink: Ink, own: ?Slot) bool {
     for (ink.edges) |ep| {
         if (ep.polyline.len < 2) continue;
-        if (own) |s| if (declared(ep) == s.edge and s.onStretch(c)) continue;
-        for (ep.polyline[0 .. ep.polyline.len - 1], ep.polyline[1..]) |p, q| if (onSegment(p, q, c)) return true;
+        if (own) |s| if (ep.declaredId() == s.edge and s.onStretch(c)) continue;
+        var legs = sketch.geom.runs(ep.polyline);
+        while (legs.next()) |leg| if (c.onRun(leg[0], leg[1])) return true;
     }
-    return onRail(c, ink.rails);
-}
-
-fn onRail(c: Point, rails: []const sketch.Rail) bool {
-    for (rails) |rail| {
-        if (rail.stem.len >= 2) for (rail.stem[0 .. rail.stem.len - 1], rail.stem[1..]) |p, q| if (onSegment(p, q, c)) return true;
-        if (onSegment(rail.crossbar[0], rail.crossbar[1], c)) return true;
-        for (rail.taps) |t| if (onSegment(t.at, t.landing, c)) return true;
+    for (ink.rails) |rail| {
+        var runs = rail.runs();
+        while (runs.next()) |run| if (c.onRun(run[0], run[1])) return true;
     }
     return false;
 }
@@ -227,8 +220,8 @@ fn onRail(c: Point, rails: []const sketch.Rail) bool {
 fn portsAt(a: std.mem.Allocator, s: Slot, edges: []const sketch.EdgePath, np: sketch.NodePlacement) error{OutOfMemory}![]const Point {
     var out: std.ArrayListUnmanaged(Point) = .empty;
     for (edges) |ep| {
-        if (declared(ep) == s.edge) continue;
-        for ([2]sketch.Port{ ep.port_from, ep.port_to }) |port| if (port.node == np.id) try out.append(a, rp.portPoint(np, port));
+        if (ep.declaredId() == s.edge) continue;
+        for ([2]sketch.Port{ ep.port_from, ep.port_to }) |port| if (port.node == np.id) try out.append(a, np.portPoint(port));
     }
     return out.items;
 }
@@ -236,21 +229,11 @@ fn portsAt(a: std.mem.Allocator, s: Slot, edges: []const sketch.EdgePath, np: sk
 fn inkLength(edge: sketch.EdgeId, edges: []const sketch.EdgePath) i32 {
     var total: i32 = 0;
     for (edges) |ep| {
-        if (declared(ep) != edge or ep.polyline.len < 2) continue;
-        for (ep.polyline[0 .. ep.polyline.len - 1], ep.polyline[1..]) |p, q| total += @intCast(@abs(p.x - q.x) + @abs(p.y - q.y));
+        if (ep.declaredId() == edge) total += sketch.length(ep.polyline);
     }
     return total;
 }
 
-fn declared(ep: sketch.EdgePath) sketch.EdgeId {
-    return if (ep.origin == std.math.maxInt(sketch.EdgeId)) ep.id else ep.origin;
-}
-
-fn onSegment(p: Point, q: Point, c: Point) bool {
-    if (p.x == q.x) return c.x == p.x and c.y >= @min(p.y, q.y) and c.y <= @max(p.y, q.y);
-    if (p.y == q.y) return c.y == p.y and c.x >= @min(p.x, q.x) and c.x <= @max(p.x, q.x);
-    return false;
-}
 
 test {
     _ = @import("slots_settle_test.zig");

@@ -72,7 +72,7 @@ pub fn finalMember(fin: Final, edge: sketch.EdgeId, pivot_end: rail_star.Endpoin
         return .{
             .edge = edge,
             .endpoints = .{ ends.from, ends.to },
-            .sites = .{ siteFromPort(path.port_from, path.from), siteFromPort(path.port_to, path.to) },
+            .sites = .{ path.port_from.of(path.from), path.port_to.of(path.to) },
             .arrows = ends.arrows,
             .kind = ends.kind,
             .pivot_end = pivot_end,
@@ -87,36 +87,14 @@ pub fn finalMember(fin: Final, edge: sketch.EdgeId, pivot_end: rail_star.Endpoin
                 .edge = edge,
                 .endpoints = .{ ends.from, ends.to },
                 .sites = .{
-                    siteFromPoint(fin.placements, ends.from, if (fan_in) tap.landing else rail.stem[0]),
-                    siteFromPoint(fin.placements, ends.to, if (fan_in) rail.stem[0] else tap.landing),
+                    sketch.siteAt(fin.placements, ends.from, if (fan_in) tap.landing else rail.stem[0]),
+                    sketch.siteAt(fin.placements, ends.to, if (fan_in) rail.stem[0] else tap.landing),
                 },
                 .arrows = ends.arrows,
                 .kind = ends.kind,
                 .pivot_end = pivot_end,
             };
         }
-    }
-    return null;
-}
-
-fn siteFromPort(port: sketch.Port, node: sketch.NodeId) ?rail_star.AttachmentSite {
-    if (port.node != node) return null;
-    return .{ .node = node, .side = port.side, .offset = port.offset };
-}
-
-fn siteFromPoint(placements: []const sketch.NodePlacement, node: sketch.NodeId, point: sketch.Point) ?rail_star.AttachmentSite {
-    for (placements) |placement| {
-        if (placement.id != node) continue;
-        const rect = placement.rect;
-        if (point.y == rect.y and point.x >= rect.x and point.x < rect.right())
-            return .{ .node = node, .side = .north, .offset = @intCast(point.x - rect.x) };
-        if (point.y == rect.bottom() - 1 and point.x >= rect.x and point.x < rect.right())
-            return .{ .node = node, .side = .south, .offset = @intCast(point.x - rect.x) };
-        if (point.x == rect.x and point.y >= rect.y and point.y < rect.bottom())
-            return .{ .node = node, .side = .west, .offset = @intCast(point.y - rect.y) };
-        if (point.x == rect.right() - 1 and point.y >= rect.y and point.y < rect.bottom())
-            return .{ .node = node, .side = .east, .offset = @intCast(point.y - rect.y) };
-        return null;
     }
     return null;
 }

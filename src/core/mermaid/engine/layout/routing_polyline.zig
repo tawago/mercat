@@ -4,16 +4,6 @@ const sketch = @import("../sketch.zig");
 const sketch_clearance = @import("../sketch_clearance.zig");
 const route_clearance = @import("route_clearance.zig");
 
-pub fn insetPort(pt: sketch.Point, side: sketch.Dir4, pad: i32) sketch.Point {
-    if (pad == 0) return pt;
-    return switch (side) {
-        .north => .{ .x = pt.x, .y = pt.y - pad },
-        .south => .{ .x = pt.x, .y = pt.y + pad },
-        .west => .{ .x = pt.x - pad, .y = pt.y },
-        .east => .{ .x = pt.x + pad, .y = pt.y },
-    };
-}
-
 pub const Straight = struct {
     from: bool = false,
     to: bool = false,
@@ -27,28 +17,6 @@ pub const Lanes = struct {
     entry: u32 = 0,
     exit: u32 = 0,
 };
-
-pub fn absDiff(x: i32, y: i32) i32 {
-    return if (x > y) x - y else y - x;
-}
-
-pub fn portPoint(p: sketch.NodePlacement, port: sketch.Port) sketch.Point {
-    return switch (port.side) {
-        .north => .{ .x = p.rect.x + @as(i32, @intCast(port.offset)), .y = p.rect.y },
-        .south => .{ .x = p.rect.x + @as(i32, @intCast(port.offset)), .y = p.rect.bottom() - 1 },
-        .west => .{ .x = p.rect.x, .y = p.rect.y + @as(i32, @intCast(port.offset)) },
-        .east => .{ .x = p.rect.right() - 1, .y = p.rect.y + @as(i32, @intCast(port.offset)) },
-    };
-}
-
-fn oppositeSide(side: sketch.Dir4) sketch.Dir4 {
-    return switch (side) {
-        .north => .south,
-        .south => .north,
-        .east => .west,
-        .west => .east,
-    };
-}
 
 pub fn reconcileTerminalSide(
     poly: []sketch.Point,
@@ -65,7 +33,7 @@ pub fn reconcileTerminalSide(
         (if (prev.x < end.x) .west else .east)
     else
         return port_to;
-    if (oppositeSide(entry_side) != port_to.side) return port_to;
+    if (entry_side.reverse() != port_to.side) return port_to;
     const r = to_p.rect;
     const intrudes = switch (entry_side) {
         .north => prev.y < r.y,
@@ -75,7 +43,7 @@ pub fn reconcileTerminalSide(
     };
     if (!intrudes) return port_to;
     const flipped: sketch.Port = .{ .node = port_to.node, .side = entry_side, .offset = port_to.offset };
-    poly[poly.len - 1] = portPoint(to_p, flipped);
+    poly[poly.len - 1] = to_p.portPoint(flipped);
     return flipped;
 }
 
@@ -125,26 +93,6 @@ pub fn ensureBaseStub(
     return true;
 }
 
-pub fn columnIntrudesRect(x: i32, y_top: i32, y_bot: i32, r: sketch.Rect) bool {
-    if (r.w < 3 or r.h < 3) return false;
-    const left = r.x;
-    const right_inc = r.right() - 1;
-    const top = r.y;
-    const bottom_inc = r.bottom() - 1;
-    if (x <= left or x >= right_inc) return false;
-    return y_top < bottom_inc and y_bot > top;
-}
-
-pub fn rowIntrudesRect(y: i32, x_left: i32, x_right: i32, r: sketch.Rect) bool {
-    if (r.w < 3 or r.h < 3) return false;
-    const top = r.y;
-    const bottom_inc = r.bottom() - 1;
-    const left = r.x;
-    const right_inc = r.right() - 1;
-    if (y <= top or y >= bottom_inc) return false;
-    return x_left < right_inc and x_right > left;
-}
-
 pub fn routePolyline(
     a: std.mem.Allocator,
     dir: sg.Direction,
@@ -160,10 +108,10 @@ pub fn routePolyline(
     lanes: Lanes,
     straight: Straight,
 ) error{OutOfMemory}![]sketch.Point {
-    const raw_start = portPoint(from_p, port_from);
-    const raw_end = portPoint(to_p, port_to);
-    const start = insetPort(raw_start, port_from.side, inset_from);
-    const end = insetPort(raw_end, port_to.side, inset_to);
+    const raw_start = from_p.portPoint(port_from);
+    const raw_end = to_p.portPoint(port_to);
+    const start = raw_start.stepBy(port_from.side, inset_from);
+    const end = raw_end.stepBy(port_to.side, inset_to);
     const horizontal = (dir == .LR or dir == .RL);
     const route_lane = lanes.exit;
 
@@ -277,19 +225,19 @@ fn plainRoute(
     if (virtuals.len == 0) {
         if (horizontal) {
             if (end.y != prev.y) {
-                const span_x = absDiff(end.x, prev.x);
+                const span_x: i32 = @intCast(@abs(end.x - prev.x));
                 const want_x_pad: i32 = (if (span_x >= 2) @as(i32, 2) else 1) + @as(i32, @intCast(route_lane));
                 const pad = jogPad(want_x_pad, span_x, straight);
-                const jog = insetPort(end, to_side, pad);
+                const jog = end.stepBy(to_side, pad);
                 try poly.append(a, .{ .x = jog.x, .y = prev.y });
                 try poly.append(a, .{ .x = jog.x, .y = end.y });
             }
         } else {
             if (end.x != prev.x) {
-                const span_y = absDiff(end.y, prev.y);
+                const span_y: i32 = @intCast(@abs(end.y - prev.y));
                 const want_y_pad: i32 = (if (span_y >= 2) @as(i32, 2) else 1) + @as(i32, @intCast(route_lane));
                 const pad = jogPad(want_y_pad, span_y, straight);
-                const jog = insetPort(end, to_side, pad);
+                const jog = end.stepBy(to_side, pad);
                 try poly.append(a, .{ .x = prev.x, .y = jog.y });
                 try poly.append(a, .{ .x = end.x, .y = jog.y });
             }
