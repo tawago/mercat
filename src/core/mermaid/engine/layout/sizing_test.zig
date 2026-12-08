@@ -18,7 +18,6 @@ test "labelLines hard-break-only path matches wrapToWidth at an effectively infi
     defer a.free(hard);
     const wrapped = try prim.wrapToWidth(a, label, 1_000_000);
     defer a.free(wrapped);
-
     try testing.expectEqual(hard.len, wrapped.len);
     for (hard, wrapped) |h, w| {
         try testing.expectEqualStrings(h, w);
@@ -33,12 +32,10 @@ test "sizeNodes pre-swaps an LR multi-line label so post-applyDirection dims mat
     const graph= kit.mkGraph(.LR, &nodes, &.{});
     var lg = try sugiyama.assignLayers(a, graph);
     defer lg.deinit(a);
-
     var geom: [1]NodeGeom = undefined;
     var node_lines: [1][]const []const u8 = undefined;
     try sizing.sizeNodes(a, graph, lg, &geom, 0, &.{}, null, &node_lines);
     defer a.free(node_lines[0]);
-
     mirror.applyDirection(&geom, .LR);
     try testing.expectEqual(@as(u32, 6), geom[0].w);
     try testing.expectEqual(@as(u32, 4), geom[0].h);
@@ -54,7 +51,6 @@ test "forcedWraps names each node whose label wrapped beyond its authored line b
     const graph= kit.mkGraph(.TD, &nodes, &.{});
     var lg = try sugiyama.assignLayers(a, graph);
     defer lg.deinit(a);
-
     var geom: [3]NodeGeom = undefined;
     var node_lines: [3][]const []const u8 = undefined;
     try sizing.sizeNodes(a, graph, lg, &geom, 0, &.{}, 4, &node_lines);

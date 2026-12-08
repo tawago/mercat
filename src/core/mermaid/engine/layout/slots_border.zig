@@ -69,7 +69,3 @@ fn textSpan(np: sketch.NodePlacement, off: u32, flip: bool) ?[2]i32 {
     }
     return null;
 }
-
-test {
-    _ = @import("slots_border_test.zig");
-}

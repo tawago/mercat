@@ -42,14 +42,12 @@ pub fn layout(allocator: std.mem.Allocator, graph: sg.SemGraph, opts: LayoutOpti
     var layout_graph = graph;
     const use_bt_mirror = source_direction == .BT;
     if (use_bt_mirror) layout_graph.direction = .TD;
-
     var lg = sugiyama.assignLayers(allocator, layout_graph) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.EmptyGraph => return error.EmptyGraph,
         error.InconsistentEdge => return error.EmptyGraph,
     };
     defer lg.deinit(allocator);
-
     if (opts.back_edge_tracks != .lower) lg.upper_back_edges = try back_edges.splitTracks(lg.arena.?.allocator(), layout_graph, lg, opts.back_edge_tracks == .zigzag);
     try crossing.reduceCrossings(allocator, &lg);
 
@@ -60,7 +58,6 @@ pub fn layout(allocator: std.mem.Allocator, graph: sg.SemGraph, opts: LayoutOpti
         allocator.destroy(arena);
     }
     const a = arena.allocator();
-
     var result = try buildSketch(a, layout_graph, lg, opts, use_bt_mirror);
     if (layout_graph.degradation.unshare_strays and layout_graph.direction == .TD) {
         var keyed = layout_graph;
@@ -117,18 +114,12 @@ fn buildSketch(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGra
     const v_sp_per_gap = try gaps(a, graph.direction, lg, opts.v_spacing);
 
     const compact_x = (graph.direction == .TD) and !opts.is_direction_rotated;
-
     try x_assign.spread(a, graph, geom, lg, layerSpacing(graph.direction, opts), compact_x);
-
-    if (fans.len > 0) fan_mod.gateFanInSharedLabels(NodeGeom, fans, geom);
+    if (fans.len > 0) fan_mod.gateFanInSharedLabels(fans, geom);
     if (fans.len > 0) try fan_lanes.assignLanes(NodeGeom, a, graph, lg, geom, fans, decision.bundles);
-
     if (fans.len > 0) fan_mod.refreshLabelWidths(graph, fans);
-
     assignY(geom, lg.layers, layer_h, v_sp_per_gap);
-
     try pressure.run(a, graph, lg, geom, fans, v_sp_per_gap, opts, compact_x);
-
     if (fans.len > 0) fan_mod.assignRoles(fans, try x_assign.centersX(a, geom));
     foldLayerOffsets(lg, geom, layer_h);
 
@@ -137,7 +128,6 @@ fn buildSketch(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGra
     for (opts.fixed_sizes, supers) |fixed, *sup| sup.* = .{ .node = fixed.node, .drawn = !fixed.synthetic };
     const rows = try gap_rows.buildPiece(a, graph, lg, geom, fans, decision.bundles, predicted_ports, v_sp_per_gap, supers, opts.departures, .{ .mid = opts.label_room, .denied = opts.room_denied });
     restack(lg, geom, layer_h, v_sp_per_gap, rows);
-
     mirror.applyDirection(geom, graph.direction);
 
     const placements = try sizing.buildPlacements(a, graph, lg, geom, node_lines, flip_rules);
@@ -304,6 +294,29 @@ pub fn restack(lg: sugiyama.LayeredGraph, geom: []NodeGeom, layer_h: []u32, v_sp
 }
 
 test {
-    _ = @import("layout/layout_test.zig");
+    _ = @import("layout/back_edges_test.zig");
+    _ = @import("layout/bbox_test.zig");
+    _ = @import("layout/bundle_commit_test.zig");
+    _ = @import("layout/crossing_test.zig");
+    _ = @import("layout/decascade_test.zig");
+    _ = @import("layout/fan_lanes_test.zig");
+    _ = @import("layout/fan_provenance_test.zig");
+    _ = @import("layout/fan_test.zig");
+    _ = @import("layout/gap_rows_test.zig");
+    _ = @import("layout/lanes_test.zig");
     _ = @import("layout/layer_axis_test.zig");
+    _ = @import("layout/layout_test.zig");
+    _ = @import("layout/mirror_test.zig");
+    _ = @import("layout/port_plan_test.zig");
+    _ = @import("layout/ports_test.zig");
+    _ = @import("layout/pressure_test.zig");
+    _ = @import("layout/rank_grid_test.zig");
+    _ = @import("layout/route_clearance_test.zig");
+    _ = @import("layout/sizing_test.zig");
+    _ = @import("layout/sketch_props_test.zig");
+    _ = @import("layout/slots_border_test.zig");
+    _ = @import("layout/slots_settle_test.zig");
+    _ = @import("layout/slots_test.zig");
+    _ = @import("layout/sugiyama_test.zig");
+    _ = @import("layout/x_assign_test.zig");
 }

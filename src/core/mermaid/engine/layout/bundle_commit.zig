@@ -131,7 +131,6 @@ fn settle(c: Ctx, slots: []Slot) error{OutOfMemory}!void {
     var order: std.ArrayListUnmanaged(usize) = .empty;
     for (slots, 0..) |slot, gi| if (slot == .rail) try order.append(c.a, gi);
     std.mem.sort(usize, order.items, @as([]const Slot, slots), widestFirst);
-
     for (order.items, 0..) |ki, rank| {
         const keeper = switch (slots[ki]) {
             .rail => |rail| rail,
@@ -182,7 +181,6 @@ fn realized(c: Ctx, slots: []const Slot) error{OutOfMemory}!pb.RealizedBundles {
         try selected.append(c.a, .{ .id = jid, .candidate_bundle = group.id, .members = slot.rail.members });
         try drawn.appendSlice(c.a, slot.rail.members);
     }
-
     var discharged: std.ArrayListUnmanaged(pb.EdgeId) = .empty;
     for (slots) |slot| {
         if (slot != .rail) continue;

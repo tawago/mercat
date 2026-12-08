@@ -49,7 +49,6 @@ test "reduceCrossings parks a back-edge endpoint at the last within-layer index 
     try crossing.reduceCrossings(testing.allocator, &lg);
     const after = order.crossings(lg.layers);
     try testing.expect(after <= before);
-
     var found = false;
     for (lg.layers) |row| {
         if (row.len == 2 and
@@ -68,7 +67,6 @@ test "two-layer X pattern reduces from 1 to 0" {
     const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 3), kit.mkEdge(1, 1, 2) };
     var lg = try sugiyama.assignLayers(testing.allocator, kit.mkGraph(.TD, &nodes, &edges));
     defer lg.deinit(testing.allocator);
-
     try testing.expectEqual(@as(usize, 2), lg.layers.len);
     try testing.expectEqual(@as(usize, 2), lg.layers[0].len);
     try testing.expectEqual(@as(usize, 2), lg.layers[1].len);
@@ -76,9 +74,7 @@ test "two-layer X pattern reduces from 1 to 0" {
 
     const orig_lower = try testing.allocator.dupe(u32, lg.layers[1]);
     defer testing.allocator.free(orig_lower);
-
     try crossing.reduceCrossings(testing.allocator, &lg);
-
     try testing.expectEqual(@as(u64, 0), try crossingsOf(lg));
     const upper_swapped = lg.layers[0][0] != 0 or lg.layers[0][1] != 1;
     const lower_swapped = lg.layers[1][0] != orig_lower[0] or lg.layers[1][1] != orig_lower[1];

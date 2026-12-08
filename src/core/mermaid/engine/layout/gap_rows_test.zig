@@ -95,7 +95,6 @@ test "a run with no decorated end keeps the base row only when no claim or post 
     const l2 = try pack(a, &alone, &posts, &bases);
     try testing.expectEqual(@as(i32, 0), rowOf(l2, 0));
     try testing.expectEqual(@as(u32, 1), l2.extraRows(0));
-
     var crowded = [_]Claim{ claim(0, 0, 10, .run), claim(0, 8, 30, .fan_in) };
     crowded[0].base_ok = true;
     const l3 = try pack(a, &crowded, &.{}, &bases);
@@ -120,7 +119,6 @@ test "fans of one class sharing a column fuse into one claim; other classes stay
     const l1 = try pack(a, &fused, &.{}, &bases);
     try testing.expectEqual(@as(usize, 1), l1.claims.len);
     try testing.expectEqual(@as(u32, 1), l1.gaps[0].rows_used);
-
     var apart = [_]Claim{ claim(0, 0, 20, .fan_in), claim(0, 0, 20, .fan_in) };
     apart[0].fuse = 0;
     apart[1].fuse = 1;
@@ -183,7 +181,6 @@ test "four disjoint realized rails share one row and the gap is rail, run, head"
         .{ .edge = 5, .source = port(2, .south, 2), .target = port(6, .north, 1), .source_ordinal = 1, .target_ordinal = 0 },
     };
     const plan: port_plan.Plan = .{ .edges = &plan_edges };
-
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
     const aa = arena.allocator();
@@ -191,7 +188,6 @@ test "four disjoint realized rails share one row and the gap is rail, run, head"
     const fans = try fan.detect(aa, graph, lg);
     const bases = [_]u32{2};
     const ledger = try flt.buildPiece(aa, graph, lg, &geom, fans, bundles, plan, &bases, &.{}, &.{});
-
     try testing.expectEqual(@as(usize, 4), ledger.claims.len);
     for (ledger.claims) |c| try testing.expectEqual(@as(i32, 0), c.row);
     try testing.expectEqual(@as(u32, 1), ledger.gaps[0].rows_used);
@@ -236,7 +232,6 @@ test "a skip edge claims one row in the gap above its target layer, a plain chai
     try testing.expectEqual(@as(u32, 1), ledger.extraRows(1));
     try testing.expectEqual(@as(?i32, 0), ledger.rowOfEdge(2, .exit));
     try testing.expectEqual(@as(?i32, null), ledger.rowOfEdge(2, .entry));
-
     var plain_edges = [_]sugiyama.LayerEdge{ edges[0], edges[1] };
     var plain_row0 = [_]u32{0};
     var plain_row1 = [_]u32{1};
@@ -272,7 +267,6 @@ test "an offset decorated terminal claims one row; a column-aligned or undecorat
     const l2 = try flt.buildPiece(aa, decorated, lg, &aligned_geom, &.{}, .{}, .{}, &bases, &.{}, &.{});
     try testing.expectEqual(@as(u32, 0), l2.extraRows(0));
     try testing.expectEqual(@as(u32, 0), l2.laneOfEdge(0, .exit));
-
     var bare = try flt.mkGraph(aa, &edges);
     @constCast(bare.edges)[0].arrow_to = .none;
     const l3 = try flt.buildPiece(aa, bare, lg, &offset_geom, &.{}, .{}, .{}, &bases, &.{}, &.{});
@@ -406,7 +400,6 @@ test "two unlabeled duplicate arrows claim one fan row and no detour band" {
     const plan: port_plan.Plan = .{ .edges = &plan_edges };
     const bases = [_]u32{2};
     const ledger = try flt.buildPiece(aa, graph, lg, &geom, &fans, .{}, plan, &bases, &.{}, &.{});
-
     try testing.expectEqual(@as(usize, 1), ledger.claims.len);
     try testing.expectEqual(@as(u32, 1), ledger.gaps[0].rows_used);
 }

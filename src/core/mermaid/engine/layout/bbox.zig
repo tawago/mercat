@@ -57,7 +57,6 @@ pub fn computeBbox(placements: []sketch.NodePlacement, edges: []sketch.EdgePath,
             if (anchor.y + 1 > max_y) max_y = anchor.y + 1;
         }
     }
-
     for (edges) |*e| {
         if (!(pressure and e.role == .back_edge)) continue;
         if (labelFootprint(e.*, true, max_width, max_x)) |fp| {
@@ -86,7 +85,6 @@ pub fn computeBbox(placements: []sketch.NodePlacement, edges: []sketch.EdgePath,
         }
         for (slots) |*sl| sl.* = sl.moved(m);
     }
-
     return .{
         .x = 0,
         .y = 0,
@@ -176,8 +174,4 @@ fn pickMidSegmentBbox(poly: []const sketch.Point) ?SegPair {
         seen += 1;
     }
     return null;
-}
-
-test {
-    _ = @import("bbox_test.zig");
 }

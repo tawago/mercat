@@ -43,11 +43,9 @@ test "assignY adds to the y a node already has, so a second pass stacks on the f
     };
     const layer_h = [_]u32{ 3, 3 };
     const gaps = [_]u32{2};
-
     layout.assignY(&geom, &layers, &layer_h, &gaps);
     try testing.expectEqual(@as(i32, 0), geom[0].y);
     try testing.expectEqual(@as(i32, 5), geom[1].y);
-
     layout.assignY(&geom, &layers, &layer_h, &gaps);
     try testing.expectEqual(@as(i32, 0), geom[0].y);
     try testing.expectEqual(@as(i32, 10), geom[1].y);
@@ -76,9 +74,7 @@ test "restack: the ledger's extra rows widen the gaps, push the nodes under a su
         .{ .gap = 2, .layer = 0, .top = 10, .far = 8, .base = 2 },
     };
     const rows: pack_mod.Ledger = .{ .gaps = &accounts, .sub_gaps = &sub_gaps };
-
     layout.restack(layered(&nodes, &layers), &geom, &layer_h, &v_sp_per_gap, rows);
-
     try testing.expectEqualSlices(u32, &.{3}, &v_sp_per_gap);
     try testing.expectEqualSlices(u32, &.{ 15, 3 }, &layer_h);
     try testing.expectEqual(@as(i32, 0), geom[0].y);

@@ -169,7 +169,6 @@ pub fn buildPiece(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.Layered
 
     const eligible = try a.alloc(bool, fans.len);
     for (fans, eligible) |f, *ok| ok.* = fan_rail.eligible(f, graph, bundles);
-
     var claims: std.ArrayListUnmanaged(Claim) = .empty;
     var posts: std.ArrayListUnmanaged(Post) = .empty;
     var per_peer: std.AutoHashMapUnmanaged(sg.EdgeId, void) = .empty;
@@ -184,8 +183,4 @@ pub fn buildPiece(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.Layered
     var out = try pack_mod.pack(a, claims.items, posts.items, all_bases, c.sub_gaps);
     out.proxies = try proxies.toOwnedSlice(a);
     return out;
-}
-
-test {
-    _ = @import("gap_rows_test.zig");
 }

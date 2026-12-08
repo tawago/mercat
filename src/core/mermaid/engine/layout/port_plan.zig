@@ -92,7 +92,6 @@ pub fn allocate(a: std.mem.Allocator, graph: sg.SemGraph, placements: []const sk
             .east, .west => opposite.rect.y + @divTrunc(@as(i32, @intCast(opposite.rect.h)), 2),
         };
     }
-
     var faces: std.ArrayListUnmanaged(FaceAssignments) = .empty;
     const sides = [_]sk.Dir4{ .north, .south, .east, .west };
     for (placements) |placement| for (sides) |side| {

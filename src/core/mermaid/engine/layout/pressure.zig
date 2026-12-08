@@ -20,8 +20,8 @@ pub fn run(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, 
         x_assign.normalizeX(geom);
     }
     if (graph.direction == .TD and fans.len > 0) {
-        fan_mod.wrapWideFanOut(NodeGeom, fans, geom, opts.max_width, opts.h_spacing, opts.v_spacing);
-        if (under_pressure) fan_mod.wrapWideFanIn(NodeGeom, fans, geom, opts.max_width, opts.h_spacing, opts.v_spacing);
+        fan_mod.wrapWide(.out, fans, geom, opts.max_width, opts.h_spacing, opts.v_spacing);
+        if (under_pressure) fan_mod.wrapWide(.in, fans, geom, opts.max_width, opts.h_spacing, opts.v_spacing);
         x_assign.normalizeX(geom);
     }
     if (under_pressure) {
@@ -43,7 +43,6 @@ pub fn flushLeftRows(graph: sg.SemGraph, geom: []NodeGeom, lg: sugiyama.LayeredG
         }
     }
     if (margin == std.math.maxInt(i32)) return;
-
     for (lg.layers) |row| {
         var real_count: u32 = 0;
         var row_min: i32 = std.math.maxInt(i32);
@@ -58,10 +57,8 @@ pub fn flushLeftRows(graph: sg.SemGraph, geom: []NodeGeom, lg: sugiyama.LayeredG
         }
         if (real_count < 2) continue;
         if (x_assign.rowHasLabeledIncomingEdge(graph, geom, lg, row)) continue;
-
         var delta = margin - row_min;
         if (delta >= 0) continue;
-
         var floor_x: i32 = std.math.minInt(i32);
         for (row) |idx| {
             const nb = leftmostNeighbourX(geom, lg, idx) orelse continue;
@@ -86,8 +83,4 @@ fn leftmostNeighbourX(geom: []const NodeGeom, lg: sugiyama.LayeredGraph, idx: u3
         }
     }
     return if (found) min_cx else null;
-}
-
-test {
-    _ = @import("pressure_test.zig");
 }

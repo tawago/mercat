@@ -218,7 +218,3 @@ fn inkLength(edge: sketch.EdgeId, edges: []const sketch.EdgePath) i32 {
     }
     return total;
 }
-
-test {
-    _ = @import("slots_settle_test.zig");
-}

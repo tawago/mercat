@@ -19,7 +19,6 @@ test "diamond" {
     const g = kit.mkGraph(.TD, &nodes, &edges);
     var lg = try assignLayers(testing.allocator, g);
     defer lg.deinit(testing.allocator);
-
     try testing.expectEqual(@as(usize, 3), lg.layers.len);
     try testing.expectEqual(@as(usize, 1), lg.layers[0].len);
     try testing.expectEqual(@as(usize, 2), lg.layers[1].len);
@@ -33,7 +32,6 @@ test "cycle removed" {
     const g = kit.mkGraph(.TD, &nodes, &edges);
     var lg = try assignLayers(testing.allocator, g);
     defer lg.deinit(testing.allocator);
-
     try testing.expectEqual(@as(usize, 1), lg.reversed_edges.len);
     try testing.expectEqual(@as(usize, 2), lg.layers.len);
     for (lg.nodes) |n| try testing.expect(n == .real);
@@ -51,7 +49,6 @@ test "a long edge inserts one virtual per skipped layer, so every layered edge s
         const g = kit.mkGraph(.TD, &nodes, &edges);
         var lg = try assignLayers(testing.allocator, g);
         defer lg.deinit(testing.allocator);
-
         try testing.expectEqual(want_virtuals + 2, lg.layers.len);
         var virtuals: usize = 0;
         for (lg.nodes) |n| switch (n) {
@@ -84,7 +81,6 @@ test "a self-loop is excluded from the LayeredGraph" {
     const g = kit.mkGraph(.TD, &nodes, &edges);
     var lg = try assignLayers(testing.allocator, g);
     defer lg.deinit(testing.allocator);
-
     try testing.expectEqual(@as(usize, 1), lg.edges.len);
     try testing.expectEqual(@as(sg.EdgeId, 1), lg.edges[0].edge);
     try testing.expectEqual(@as(usize, 2), lg.layers.len);
@@ -102,7 +98,6 @@ test "iterative cycle-removal DFS handles a very deep chain without stack overfl
     const g = kit.mkGraph(.TD, nodes, edges);
     var lg = try assignLayers(testing.allocator, g);
     defer lg.deinit(testing.allocator);
-
     try testing.expectEqual(n, lg.layers.len);
     for (lg.layers) |row| try testing.expectEqual(@as(usize, 1), row.len);
     try testing.expectEqual(n, lg.nodes.len);

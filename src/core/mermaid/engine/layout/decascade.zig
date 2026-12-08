@@ -13,13 +13,11 @@ pub const CorridorDrop = struct { gap: u32, rows: u32 };
 pub fn deCascade(a: std.mem.Allocator, geom: []NodeGeom, lg: sugiyama.LayeredGraph) error{OutOfMemory}!?CorridorDrop {
     const nl = lg.layers.len;
     if (nl < 3) return null;
-
     var margin: i32 = std.math.maxInt(i32);
     for (lg.nodes, 0..) |ln, i| {
         if (ln == .real and geom[i].x < margin) margin = geom[i].x;
     }
     if (margin == std.math.maxInt(i32)) return null;
-
     var seed_idx: ?u32 = null;
     var best_drift: i32 = MIN_DRIFT;
     {
@@ -34,7 +32,6 @@ pub fn deCascade(a: std.mem.Allocator, geom: []NodeGeom, lg: sugiyama.LayeredGra
         }
     }
     const seed = seed_idx orelse return null;
-
     var head = seed;
     while (true) {
         const p = soleForwardParent(lg, head) orelse break;
@@ -45,7 +42,6 @@ pub fn deCascade(a: std.mem.Allocator, geom: []NodeGeom, lg: sugiyama.LayeredGra
     }
     if (soleForwardParent(lg, head) == null) return null;
     const lo: usize = geom[head].layer;
-
     var hi = lo;
     var cur = head;
     while (true) {
@@ -55,14 +51,12 @@ pub fn deCascade(a: std.mem.Allocator, geom: []NodeGeom, lg: sugiyama.LayeredGra
         hi = geom[next].layer;
         cur = next;
     }
-
     if (hi <= lo) return null;
 
     const n = lg.nodes.len;
     const in_unit = try a.alloc(bool, n);
     defer a.free(in_unit);
     @memset(in_unit, false);
-
     var stack: std.ArrayListUnmanaged(u32) = .empty;
     defer stack.deinit(a);
     {
@@ -90,16 +84,13 @@ pub fn deCascade(a: std.mem.Allocator, geom: []NodeGeom, lg: sugiyama.LayeredGra
             try stack.append(a, t);
         }
     }
-
     var unit_min: i32 = std.math.maxInt(i32);
     for (lg.nodes, 0..) |ln, i| {
         if (ln == .real and in_unit[i] and geom[i].x < unit_min) unit_min = geom[i].x;
     }
     if (unit_min == std.math.maxInt(i32)) return null;
-
     var delta = margin - unit_min;
     if (delta >= 0) return null;
-
     var floor: i32 = std.math.minInt(i32);
     for (lg.nodes, 0..) |ln, i| {
         if (ln != .real or !in_unit[i]) continue;
@@ -117,7 +108,6 @@ pub fn deCascade(a: std.mem.Allocator, geom: []NodeGeom, lg: sugiyama.LayeredGra
     }
     if (floor != std.math.minInt(i32) and delta < floor) delta = floor;
     if (delta >= 0) return null;
-
     for (lg.nodes, 0..) |_, i| {
         if (in_unit[i]) geom[i].x += delta;
     }
@@ -171,8 +161,4 @@ fn soleForwardChild(lg: sugiyama.LayeredGraph, idx: u32) ?u32 {
         found = e.to;
     }
     return found;
-}
-
-test {
-    _ = @import("decascade_test.zig");
 }

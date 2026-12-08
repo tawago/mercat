@@ -73,9 +73,8 @@ fn centerLayer(a: std.mem.Allocator, graph: sg.SemGraph, geom: []NodeGeom, lg: s
     if (row.len == 0) return;
     const desired = try a.alloc(i32, row.len);
     defer a.free(desired);
-
     for (row, 0..) |idx, k| {
-        if (fan_mod.fanInCentroid(NodeGeom, geom, lg, idx)) |cx| {
+        if (fan_mod.fanInCentroid(geom, lg, idx)) |cx| {
             desired[k] = cx;
             continue;
         }
@@ -101,7 +100,6 @@ fn centerLayer(a: std.mem.Allocator, graph: sg.SemGraph, geom: []NodeGeom, lg: s
             desired[k] = @intCast(@divTrunc(sum, @as(i64, @intCast(n))));
         }
     }
-
     var cursor: i32 = std.math.minInt(i32) / 2;
     for (row, 0..) |idx, k| {
         const w_i: i32 = @intCast(geom[idx].w);
@@ -110,9 +108,7 @@ fn centerLayer(a: std.mem.Allocator, graph: sg.SemGraph, geom: []NodeGeom, lg: s
         geom[idx].x = left;
         cursor = left + w_i + h_spacing.after(row, k);
     }
-
     if (!compact) return;
-
     if (!rowHasLabeledIncomingEdge(graph, geom, lg, row)) {
         centerRunOnDesired(geom, lg, row, desired);
     }
@@ -154,7 +150,6 @@ fn centerRunOnDesired(geom: []NodeGeom, lg: sugiyama.LayeredGraph, row: []const 
     if (n == 0) return;
     var delta: i32 = @intCast(@divTrunc(sum_desired - sum_actual, n));
     if (delta == 0) return;
-
     var min_x: i32 = std.math.maxInt(i32);
     for (row) |idx| {
         if (geom[idx].x < min_x) min_x = geom[idx].x;
@@ -178,8 +173,4 @@ pub fn centersX(a: std.mem.Allocator, geom: []const NodeGeom) error{OutOfMemory}
     const cx = try a.alloc(i32, geom.len);
     for (geom, 0..) |g, i| cx[i] = g.centerX();
     return cx;
-}
-
-test {
-    _ = @import("x_assign_test.zig");
 }

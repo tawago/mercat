@@ -351,7 +351,6 @@ test "a face grows for end labels because its ends carry them, never because of 
     var geom: [3]NodeGeom = undefined;
     for (&geom) |*x| x.* = .{ .x = 0, .y = 0, .w = 5, .h = 3, .layer = 0 };
     const at = lg.real_index.get(0).?;
-
     port_plan.applyEndLabelDemand(g, lg, &geom, &derived);
     try std.testing.expectEqual(@as(u32, 5), geom[at].w);
 

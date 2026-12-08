@@ -50,19 +50,16 @@ fn allocateTrack(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredG
     defer items.deinit(a);
 
     const horizontal = (graph.direction == .LR or graph.direction == .RL);
-
     for (graph.edges) |orig| {
         if (orig.from == orig.to) continue;
         if (!lg.isReversed(orig.id)) continue;
         if (isUpper(lg, orig.id) != upper) continue;
-
         const src_geom_idx = nodeGeomIndex(lg, orig.from) orelse continue;
         const dst_geom_idx = nodeGeomIndex(lg, orig.to) orelse continue;
         const sl = geom[src_geom_idx].layer;
         const dl = geom[dst_geom_idx].layer;
         const lo = if (sl < dl) sl else dl;
         const hi = if (sl < dl) dl else sl;
-
         var max_extent: i32 = 0;
         for (placements) |p| {
             const pidx = nodeGeomIndex(lg, p.id) orelse continue;
@@ -72,7 +69,6 @@ fn allocateTrack(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredG
             if (ext > max_extent) max_extent = ext;
         }
         const fallback_base = max_extent + RAIL_PAD;
-
         const base = lanes.clearRunBase(
             horizontal,
             placements,
@@ -80,7 +76,6 @@ fn allocateTrack(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredG
             orig.to,
             RAIL_PAD,
         ) orelse fallback_base;
-
         try items.append(a, .{
             .eid = orig.id,
             .from = orig.from,
@@ -91,7 +86,6 @@ fn allocateTrack(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredG
             .base = base,
         });
     }
-
     var members: std.ArrayListUnmanaged(BackEdgeRail) = .empty;
     defer members.deinit(a);
     var k: usize = 0;
@@ -121,16 +115,13 @@ fn allocateTrack(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredG
         }
     };
     std.mem.sort(Item, items.items, SortCtx{}, SortCtx.lt);
-
     var demands = try a.alloc(lanes.LaneClaim, items.items.len);
     defer a.free(demands);
     for (items.items, 0..) |it, i| {
         demands[i] = .{ .lo = it.lo, .hi = it.hi, .base = it.base };
     }
-
     var asg = try lanes.assign(a, demands, RAIL_STACK_GAP);
     defer asg.deinit(a);
-
     var rails = try a.alloc(BackEdgeRail, items.items.len + members.items.len);
     for (items.items, 0..) |it, i| {
         rails[i] = .{ .edge_id = it.eid, .rail_pos = asg.posOf(i) };
@@ -138,7 +129,6 @@ fn allocateTrack(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredG
     for (members.items, items.items.len..) |m, i| {
         rails[i] = .{ .edge_id = m.edge_id, .rail_pos = findRail(rails[0..items.items.len], @intCast(m.rail_pos)) };
     }
-
     return rails;
 }
 
@@ -461,10 +451,8 @@ fn lowerPolyline(a: std.mem.Allocator, dir: sg.Direction, src_p: sketch.NodePlac
     const end_along: i32 = if (rows) dr.right() else dr.bottom() - 1;
 
     const pt = sketch.Point.on;
-
     var poly: std.ArrayListUnmanaged(sketch.Point) = .empty;
     try poly.append(a, pt(rows, src_on, src_line));
-
     var rail_start_line = src_line;
     if (sketch_clearance.lineTouchesAny(rows, src_line, src_out, rail_pos, placements, src_p.id, dst_p.id)) {
         const esc = sketch_clearance.clearLine(rows, src_line, src_out, rail_pos, placements, src_p.id, dst_p.id, .{ .toward = dst_line });
@@ -477,7 +465,6 @@ fn lowerPolyline(a: std.mem.Allocator, dir: sg.Direction, src_p: sketch.NodePlac
         }
     }
     try poly.append(a, pt(rows, rail_pos, rail_start_line));
-
     if (sketch_clearance.lineTouchesAny(rows, dst_line, dst_out, rail_pos, placements, src_p.id, dst_p.id)) {
         const ent = sketch_clearance.clearLine(rows, dst_line, dst_out, rail_pos, placements, src_p.id, dst_p.id, .{ .toward = src_line });
         if (ent != dst_line) {
@@ -492,10 +479,5 @@ fn lowerPolyline(a: std.mem.Allocator, dir: sg.Direction, src_p: sketch.NodePlac
     }
     try poly.append(a, pt(rows, rail_pos, dst_line));
     try poly.append(a, pt(rows, end_along, dst_line));
-
     return try poly.toOwnedSlice(a);
-}
-
-test {
-    _ = @import("back_edges_test.zig");
 }

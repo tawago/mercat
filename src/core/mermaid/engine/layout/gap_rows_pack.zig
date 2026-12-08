@@ -221,7 +221,6 @@ fn packGap(a: std.mem.Allocator, claims: []Claim, posts: []const Post, gap: u32,
     const placed = try a.alloc(bool, n);
     defer a.free(placed);
     @memset(placed, false);
-
     for (idx.items, 0..) |ci, i| {
         const c = claims[ci];
         if (c.pin) |r| {
@@ -241,7 +240,6 @@ fn packGap(a: std.mem.Allocator, claims: []Claim, posts: []const Post, gap: u32,
         claims[ci].row = -1;
         placed[i] = true;
     }
-
     var remaining: usize = 0;
     for (placed) |p| if (!p) {
         remaining += 1;

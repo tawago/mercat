@@ -46,7 +46,6 @@ test "reflowWideRanks: a second wide layer's base_y reflects the first wide laye
         .{ .from = 7, .to = 8, .edge = 203, .reversed = false },
     };
     const lg = mkGraph(&nodes, &layers, &edges);
-
     var geom = [_]NodeGeom{
         .{ .x = 0, .y = 0, .w = 8, .h = 3, .layer = 0 },
         .{ .x = 20, .y = 0, .w = 8, .h = 3, .layer = 0 },
@@ -59,11 +58,8 @@ test "reflowWideRanks: a second wide layer's base_y reflects the first wide laye
         .{ .x = 0, .y = 200, .w = 6, .h = 3, .layer = 2 },
         .{ .x = 20, .y = 200, .w = 0, .h = 0, .layer = 2 },
     };
-
     rank_grid.reflowWideRanks(lg, &geom, 20, 2, 1);
-
     try testing.expectEqual(@as(i32, 106), geom[4].y);
-
     try testing.expectEqual(@as(i32, 212), geom[8].y);
     try testing.expectEqual(@as(i32, 212), geom[9].y);
 }
@@ -84,7 +80,6 @@ test "reflowWideRanks: a same-layer virtual node's (oversized) width never enter
         .{ .from = 3, .to = 8, .edge = 103, .reversed = false },
     };
     const lg = mkGraph(&nodes, &layers, &edges);
-
     var geom = [_]NodeGeom{
         .{ .x = 0, .y = 0, .w = 8, .h = 3, .layer = 0 },
         .{ .x = 20, .y = 0, .w = 8, .h = 3, .layer = 0 },
@@ -96,14 +91,11 @@ test "reflowWideRanks: a same-layer virtual node's (oversized) width never enter
         .{ .x = 20, .y = 100, .w = 6, .h = 3, .layer = 1 },
         .{ .x = 30, .y = 100, .w = 6, .h = 3, .layer = 1 },
     };
-
     rank_grid.reflowWideRanks(lg, &geom, 20, 2, 1);
-
     var rows = std.AutoHashMapUnmanaged(i32, void).empty;
     defer rows.deinit(testing.allocator);
     for (0..4) |i| try rows.put(testing.allocator, geom[i].y, {});
     try testing.expectEqual(@as(usize, 2), rows.count());
-
     try testing.expectEqual(@as(i32, 999), geom[4].x);
     try testing.expectEqual(@as(i32, 0), geom[4].y);
 }
@@ -122,7 +114,6 @@ test "reflowWideRanks: nodes drifted far apart by centering are compacted even t
         .{ .from = 2, .to = 5, .edge = 102, .reversed = false },
     };
     const lg = mkGraph(&nodes, &layers, &edges);
-
     var geom = [_]NodeGeom{
         .{ .x = 0, .y = 0, .w = 4, .h = 3, .layer = 0 },
         .{ .x = 50, .y = 0, .w = 4, .h = 3, .layer = 0 },
@@ -131,9 +122,7 @@ test "reflowWideRanks: nodes drifted far apart by centering are compacted even t
         .{ .x = 6, .y = 100, .w = 4, .h = 3, .layer = 1 },
         .{ .x = 12, .y = 100, .w = 4, .h = 3, .layer = 1 },
     };
-
     rank_grid.reflowWideRanks(lg, &geom, 20, 2, 1);
-
     var xs = [_]i32{ geom[0].x, geom[1].x, geom[2].x };
     std.mem.sort(i32, &xs, {}, std.sort.asc(i32));
     try testing.expectEqual(xs[0] + 4 + 2, xs[1]);
@@ -154,7 +143,6 @@ test "reflowWideRanks: a row exactly at the compact_floor boundary compacts to o
         .{ .from = 2, .to = 5, .edge = 102, .reversed = false },
     };
     const lg = mkGraph(&nodes, &layers, &edges);
-
     {
         var geom = [_]NodeGeom{
             .{ .x = 0, .y = 0, .w = 22, .h = 3, .layer = 0 },
@@ -168,7 +156,6 @@ test "reflowWideRanks: a row exactly at the compact_floor boundary compacts to o
         try testing.expectEqual(geom[0].y, geom[1].y);
         try testing.expectEqual(geom[0].y, geom[2].y);
     }
-
     {
         var geom = [_]NodeGeom{
             .{ .x = 0, .y = 0, .w = 22, .h = 3, .layer = 0 },
@@ -200,7 +187,6 @@ test "reflowWideRanks: the widest-node column formula still forces >=2 rows even
         .{ .from = 2, .to = 5, .edge = 102, .reversed = false },
     };
     const lg = mkGraph(&nodes, &layers, &edges);
-
     var geom = [_]NodeGeom{
         .{ .x = 0, .y = 0, .w = 30, .h = 3, .layer = 0 },
         .{ .x = 400, .y = 0, .w = 30, .h = 3, .layer = 0 },
@@ -209,14 +195,11 @@ test "reflowWideRanks: the widest-node column formula still forces >=2 rows even
         .{ .x = 40, .y = 200, .w = 6, .h = 3, .layer = 1 },
         .{ .x = 80, .y = 200, .w = 6, .h = 3, .layer = 1 },
     };
-
     rank_grid.reflowWideRanks(lg, &geom, 100, 2, 1);
-
     var rows = std.AutoHashMapUnmanaged(i32, void).empty;
     defer rows.deinit(testing.allocator);
     for (0..3) |i| try rows.put(testing.allocator, geom[i].y, {});
     try testing.expectEqual(@as(usize, 2), rows.count());
-
     var row_w = std.AutoHashMapUnmanaged(i32, u32).empty;
     defer row_w.deinit(testing.allocator);
     for (0..3) |i| {
@@ -242,7 +225,6 @@ test "reflowWideRanks: row_step (max_h + the grid gap) keeps a tall sub-row thre
         .{ .from = 3, .to = 7, .edge = 103, .reversed = false },
     };
     const lg = mkGraph(&nodes, &layers, &edges);
-
     var geom = [_]NodeGeom{
         .{ .x = 0, .y = 0, .w = 8, .h = 9, .layer = 0 },
         .{ .x = 20, .y = 0, .w = 8, .h = 3, .layer = 0 },
@@ -253,7 +235,6 @@ test "reflowWideRanks: row_step (max_h + the grid gap) keeps a tall sub-row thre
         .{ .x = 60, .y = 100, .w = 6, .h = 3, .layer = 1 },
         .{ .x = 90, .y = 100, .w = 6, .h = 3, .layer = 1 },
     };
-
     rank_grid.reflowWideRanks(lg, &geom, 20, 2, 1);
 
     const row0_y = geom[0].y;
@@ -269,15 +250,12 @@ test "reflowWideRanks: two edge-free sibling nodes (all-roots AND all-leaves) ar
     var layers = [_][]u32{&layer0};
     var edges = [_]sugiyama.LayerEdge{};
     const lg = mkGraph(&nodes, &layers, &edges);
-
     var geom = [_]NodeGeom{
         .{ .x = 0, .y = 0, .w = 6, .h = 3, .layer = 0 },
         .{ .x = 100, .y = 0, .w = 6, .h = 3, .layer = 0 },
     };
     const before = geom;
-
     rank_grid.reflowWideRanks(lg, &geom, 20, 2, 1);
-
     try testing.expectEqualSlices(NodeGeom, &before, &geom);
 }
 
@@ -298,7 +276,6 @@ test "reflowWideRanks: a rank fed from above that ALSO converges to one child is
         .{ .from = 3, .to = 4, .edge = 201, .reversed = false },
     };
     const lg = mkGraph(&nodes, &layers, &edges);
-
     var geom = [_]NodeGeom{
         .{ .x = 0, .y = 0, .w = 6, .h = 3, .layer = 0 },
         .{ .x = 20, .y = 0, .w = 6, .h = 3, .layer = 0 },
@@ -306,9 +283,7 @@ test "reflowWideRanks: a rank fed from above that ALSO converges to one child is
         .{ .x = 12, .y = 100, .w = 10, .h = 3, .layer = 1 },
         .{ .x = 0, .y = 200, .w = 6, .h = 3, .layer = 2 },
     };
-
     rank_grid.reflowWideRanks(lg, &geom, 20, 2, 1);
-
     try testing.expect(geom[2].y != geom[3].y);
 }
 
@@ -344,7 +319,6 @@ test "rank-grid leaves a wrapped fan-OUT layer as one row but still grids an ove
         .{ .from = 8, .to = 12, .edge = 203, .reversed = false },
     };
     const lg = mkGraph(&nodes, &layers, &edges);
-
     var geom = [_]NodeGeom{
         .{ .x = 0, .y = 0, .w = 6, .h = 3, .layer = 0 },
         .{ .x = 0, .y = 20, .w = 8, .h = 3, .layer = 1 },
@@ -364,7 +338,6 @@ test "rank-grid leaves a wrapped fan-OUT layer as one row but still grids an ove
 
     const c_y = geom[1].y;
     for (1..5) |i| try testing.expectEqual(c_y, geom[i].y);
-
     var distinct_rows = std.AutoHashMapUnmanaged(i32, void).empty;
     defer distinct_rows.deinit(testing.allocator);
     for (5..9) |i| try distinct_rows.put(testing.allocator, geom[i].y, {});

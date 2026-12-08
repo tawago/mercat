@@ -326,7 +326,6 @@ pub fn fanPolyline(a: std.mem.Allocator, dir: sg.Direction, fan: fan_mod.Fan, pi
     const lane: i32 = @intCast(member_lane);
     var pts: Points = .empty;
     try pts.append(a, s);
-
     if (out and fan.rows > 1 and south_flow) {
         const rail = @max(peer_p.rect.y - 2 - lane, s.y + off_source);
         if (sketch_clearance.columnTouchesAny(s.x, s.y + 1, rail, placements, sid, tid)) {

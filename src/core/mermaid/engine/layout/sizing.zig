@@ -214,7 +214,3 @@ fn mapShape(s: sg.NodeShape) sketch.Shape {
         .trapezoid, .trapezoid_alt => .trapezoid,
     };
 }
-
-test {
-    _ = @import("sizing_test.zig");
-}

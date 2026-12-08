@@ -4,7 +4,7 @@ const tie_break = @import("../base/tie_break.zig");
 const sg = @import("../sem_graph.zig");
 const sk = @import("../sketch.zig");
 const rail_closure = @import("../base/rail_closure.zig");
-const fan_types = @import("fan_types.zig");
+const fan_types = @import("fan.zig");
 
 pub fn forwardSide(direction: sg.Direction, endpoint_side: pb.EndpointSide) sk.Dir4 {
     const out = endpoint_side == .source_exit;

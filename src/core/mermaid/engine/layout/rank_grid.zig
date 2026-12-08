@@ -1,6 +1,6 @@
 const std = @import("std");
 const sugiyama = @import("sugiyama.zig");
-const fan_grid = @import("fan_grid.zig");
+const fan_grid = @import("fan.zig");
 const node_geom = @import("node_geom.zig");
 
 const NodeGeom = node_geom.NodeGeom;
@@ -28,9 +28,7 @@ fn reflowOneLayer(lg: sugiyama.LayeredGraph, geom: []NodeGeom, budget: u32, h_sp
     if (n_reals < 2) return;
     const reals = reals_buf[0..n_reals];
     if (layerWrappedByFan(lg, reals)) return;
-
     sortByX(reals, geom);
-
     var span_min: i32 = std.math.maxInt(i32);
     var span_max: i32 = std.math.minInt(i32);
     var single_row_w: u32 = 0;
@@ -64,7 +62,6 @@ fn reflowOneLayer(lg: sugiyama.LayeredGraph, geom: []NodeGeom, budget: u32, h_sp
     const rows: u32 = (n + cols - 1) / cols;
 
     const row_step = fan_grid.rowStep(max_h, v_spacing);
-
     var base_y: i32 = std.math.maxInt(i32);
     for (reals) |idx| base_y = @min(base_y, geom[idx].y);
     const added_h: i32 = @as(i32, @intCast(rows - 1)) * row_step;
@@ -73,13 +70,11 @@ fn reflowOneLayer(lg: sugiyama.LayeredGraph, geom: []NodeGeom, budget: u32, h_sp
     }
 
     const block_cx = layerCenterX(reals, geom);
-
     var i: u32 = 0;
     while (i < n) : (i += 1) {
         const row_idx = i / cols;
         const col_start = row_idx * cols;
         const col_end = @min(col_start + cols, n);
-
         var rw: u32 = 0;
         var c: u32 = col_start;
         while (c < col_end) : (c += 1) {
@@ -87,7 +82,6 @@ fn reflowOneLayer(lg: sugiyama.LayeredGraph, geom: []NodeGeom, budget: u32, h_sp
             if (c + 1 < col_end) rw += h_spacing;
         }
         const row_left: i32 = block_cx - @divTrunc(@as(i32, @intCast(rw)), 2);
-
         var cursor: i32 = row_left;
         var k: u32 = col_start;
         while (k < col_end) : (k += 1) {
@@ -189,8 +183,4 @@ fn layerCenterX(reals: []const u32, geom: []const NodeGeom) i32 {
         if (right > max_x) max_x = right;
     }
     return @divTrunc(min_x + max_x, 2);
-}
-
-test {
-    _ = @import("rank_grid_test.zig");
 }

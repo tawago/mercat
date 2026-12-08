@@ -15,13 +15,11 @@ pub fn packComponents(a: std.mem.Allocator, graph: sg.SemGraph, geom: []NodeGeom
 
     const parent = try Sets.init(a, n);
     defer a.free(parent.parent);
-
     for (graph.edges) |e| {
         const fi = lg.real_index.get(e.from) orelse continue;
         const ti = lg.real_index.get(e.to) orelse continue;
         _ = parent.join(fi, ti, .lower);
     }
-
     for (lg.nodes, 0..) |ln, i| {
         switch (ln) {
             .virtual => |v| {
@@ -35,7 +33,6 @@ pub fn packComponents(a: std.mem.Allocator, graph: sg.SemGraph, geom: []NodeGeom
             .real => {},
         }
     }
-
     var roots: std.ArrayListUnmanaged(u32) = .empty;
     const min_x = try a.alloc(i32, n);
     defer a.free(min_x);
@@ -43,7 +40,6 @@ pub fn packComponents(a: std.mem.Allocator, graph: sg.SemGraph, geom: []NodeGeom
     defer a.free(max_x);
     for (min_x) |*m| m.* = std.math.maxInt(i32);
     for (max_x) |*m| m.* = std.math.minInt(i32);
-
     for (lg.nodes, 0..) |ln, i| {
         if (ln != .real) continue;
         const r = parent.find(@intCast(i));
@@ -56,16 +52,13 @@ pub fn packComponents(a: std.mem.Allocator, graph: sg.SemGraph, geom: []NodeGeom
         if (right > max_x[r]) max_x[r] = right;
     }
     defer roots.deinit(a);
-
     if (roots.items.len < 2) return;
-
     std.sort.pdq(u32, roots.items, SortCtx{ .min_x = min_x }, SortCtx.less);
 
     const delta = try a.alloc(i32, n);
     defer a.free(delta);
     for (delta) |*d| d.* = 0;
     var has_delta = false;
-
     var cursor: i32 = min_x[roots.items[0]];
     for (roots.items) |r| {
         const d = cursor - min_x[r];
@@ -76,9 +69,7 @@ pub fn packComponents(a: std.mem.Allocator, graph: sg.SemGraph, geom: []NodeGeom
         const width = max_x[r] - min_x[r];
         cursor += width + COMPONENT_GAP;
     }
-
     if (!has_delta) return;
-
     for (lg.nodes, 0..) |_, i| {
         const r = parent.find(@intCast(i));
         geom[i].x += delta[r];
@@ -108,14 +99,12 @@ test "packComponents: virtual-node geometry cannot widen a component's span" {
         kit.mkEdge(100, 20, 21),
     };
     const graph = kit.mkGraph(.TD, &nodes, &edges);
-
     var real_index: std.AutoHashMapUnmanaged(sg.NodeId, u32) = .empty;
     defer real_index.deinit(testing.allocator);
     try real_index.put(testing.allocator, 20, 0);
     try real_index.put(testing.allocator, 21, 1);
     try real_index.put(testing.allocator, 10, 2);
     try real_index.put(testing.allocator, 11, 3);
-
     var lg_nodes = [_]sugiyama.LayerNode{
         .{ .real = 20 },
         .{ .real = 21 },
@@ -131,7 +120,6 @@ test "packComponents: virtual-node geometry cannot widen a component's span" {
         .real_index = real_index,
         .arena = null,
     };
-
     var geom = [_]NodeGeom{
         .{ .x = 0, .y = 0, .w = 10, .h = 1, .layer = 0 },
         .{ .x = 5, .y = 0, .w = 5, .h = 1, .layer = 0 },
@@ -139,9 +127,7 @@ test "packComponents: virtual-node geometry cannot widen a component's span" {
         .{ .x = 20, .y = 0, .w = 5, .h = 1, .layer = 0 },
         .{ .x = 25, .y = 0, .w = 5, .h = 1, .layer = 0 },
     };
-
     try packComponents(testing.allocator, graph, &geom, lg);
-
     try testing.expectEqual(@as(i32, 0), geom[0].x);
     try testing.expectEqual(@as(i32, 14), geom[3].x);
     try testing.expectEqual(@as(i32, 1000), geom[2].x);
@@ -159,14 +145,12 @@ test "packComponents: equal-min_x components tiebreak by ascending root index" {
         kit.mkEdge(100, 20, 21),
     };
     const graph = kit.mkGraph(.TD, &nodes, &edges);
-
     var real_index: std.AutoHashMapUnmanaged(sg.NodeId, u32) = .empty;
     defer real_index.deinit(testing.allocator);
     try real_index.put(testing.allocator, 10, 1);
     try real_index.put(testing.allocator, 11, 2);
     try real_index.put(testing.allocator, 20, 3);
     try real_index.put(testing.allocator, 21, 4);
-
     var lg_nodes = [_]sugiyama.LayerNode{
         .{ .virtual = .{ .edge = 100, .index = 0 } },
         .{ .real = 10 },
@@ -182,7 +166,6 @@ test "packComponents: equal-min_x components tiebreak by ascending root index" {
         .real_index = real_index,
         .arena = null,
     };
-
     var geom = [_]NodeGeom{
         .{ .x = 0, .y = 0, .w = 1, .h = 1, .layer = 0 },
         .{ .x = 0, .y = 0, .w = 6, .h = 1, .layer = 0 },
@@ -190,9 +173,7 @@ test "packComponents: equal-min_x components tiebreak by ascending root index" {
         .{ .x = 0, .y = 0, .w = 4, .h = 1, .layer = 0 },
         .{ .x = 2, .y = 0, .w = 2, .h = 1, .layer = 0 },
     };
-
     try packComponents(testing.allocator, graph, &geom, lg);
-
     try testing.expectEqual(@as(i32, 0), geom[3].x);
     try testing.expectEqual(@as(i32, 8), geom[1].x);
 }
@@ -204,13 +185,11 @@ test "packComponents: packed components are contiguous with exactly COMPONENT_GA
         kit.mkNode(2, "C"),
     };
     const graph = kit.mkGraph(.TD, &nodes, &.{});
-
     var real_index: std.AutoHashMapUnmanaged(sg.NodeId, u32) = .empty;
     defer real_index.deinit(testing.allocator);
     try real_index.put(testing.allocator, 0, 0);
     try real_index.put(testing.allocator, 1, 1);
     try real_index.put(testing.allocator, 2, 2);
-
     var lg_nodes = [_]sugiyama.LayerNode{
         .{ .real = 0 },
         .{ .real = 1 },
@@ -224,13 +203,11 @@ test "packComponents: packed components are contiguous with exactly COMPONENT_GA
         .real_index = real_index,
         .arena = null,
     };
-
     var geom = [_]NodeGeom{
         .{ .x = 0, .y = 0, .w = 6, .h = 1, .layer = 0 },
         .{ .x = 50, .y = 0, .w = 8, .h = 1, .layer = 0 },
         .{ .x = 200, .y = 0, .w = 4, .h = 1, .layer = 0 },
     };
-
     try packComponents(testing.allocator, graph, &geom, lg);
 
     const Span = struct { left: i32, right: i32 };
@@ -241,7 +218,6 @@ test "packComponents: packed components are contiguous with exactly COMPONENT_GA
             return l.left < r.left;
         }
     }.less);
-
     try testing.expectEqual(spans[0].right + COMPONENT_GAP, spans[1].left);
     try testing.expectEqual(spans[1].right + COMPONENT_GAP, spans[2].left);
 }
@@ -250,7 +226,6 @@ test "packComponents leaves node geometry unchanged for a single connected compo
     const nodes = [_]sg.Node{ kit.mkNode(0, "A"), kit.mkNode(1, "B"), kit.mkNode(2, "C") };
     const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 1, 2) };
     const g = kit.mkGraph(.TD, &nodes, &edges);
-
     var lg = try sugiyama.assignLayers(testing.allocator, g);
     defer lg.deinit(testing.allocator);
 
@@ -261,8 +236,6 @@ test "packComponents leaves node geometry unchanged for a single connected compo
     }
     const before = try testing.allocator.dupe(NodeGeom, geom);
     defer testing.allocator.free(before);
-
     try packComponents(testing.allocator, g, geom, lg);
-
     try testing.expectEqualSlices(NodeGeom, before, geom);
 }

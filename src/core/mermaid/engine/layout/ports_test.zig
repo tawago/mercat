@@ -297,7 +297,6 @@ test "V-D-PORT-06: realized Km1 fan-IN derives one north pivot attachment and ke
     const allocated = try assigned(try ports.allocateRuled(a, 7, &.{}, target));
     try std.testing.expectEqual(@as(usize, 1), allocated.len);
     try std.testing.expectEqual(@as(u32, 3), allocated[0].offset);
-
     for ([_]u32{ 0, 1 }) |src| {
         const exits = try ports.forSide(a, derived, src, .south);
         try std.testing.expectEqual(@as(usize, 1), exits.len);

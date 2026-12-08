@@ -37,7 +37,6 @@ test "allocateBackEdgeRails: span-ascending sort shares the innermost rail betwe
     var lg = try sugiyama.assignLayers(a, graph);
     defer lg.deinit(a);
     try testing.expectEqual(@as(usize, N), lg.layers.len);
-
     var geom: [N]NodeGeom = undefined;
     var placements: [N]sketch.NodePlacement = undefined;
     for (0..N) |i| {
@@ -52,7 +51,6 @@ test "allocateBackEdgeRails: span-ascending sort shares the innermost rail betwe
     const r_big = back_edges.findRail(rails, e_big_id);
     const r1 = back_edges.findRail(rails, e1_id);
     const r2 = back_edges.findRail(rails, e2_id);
-
     try testing.expectEqual(r1, r2);
     try testing.expect(r_big > r1);
 }

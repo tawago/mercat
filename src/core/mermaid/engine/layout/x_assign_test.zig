@@ -73,7 +73,6 @@ test "monotonic packing's min_cursor floor drifts a shared-barycenter run right 
         .{ .x = 0, .y = 5, .w = 10, .h = 3, .layer = 1 },
         .{ .x = 0, .y = 5, .w = 10, .h = 3, .layer = 1 },
     };
-
     var packed_only = initial;
     try cx_mod.sweep(testing.allocator, empty_g, &packed_only, lg, .{ .base = 2 }, .down, false);
     const a_cx = packed_only[0].x + @as(i32, @intCast(packed_only[0].w / 2));
@@ -83,7 +82,6 @@ test "monotonic packing's min_cursor floor drifts a shared-barycenter run right 
         const mean_bc = @divTrunc(b_cx + c_cx, 2);
         try testing.expect(mean_bc != a_cx);
     }
-
     var corrected = initial;
     try cx_mod.sweep(testing.allocator, empty_g, &corrected, lg, .{ .base = 2 }, .down, true);
     const b_cx2 = corrected[1].x + @as(i32, @intCast(corrected[1].w / 2));
@@ -138,7 +136,6 @@ test "centerLayer skips re-centering a row that is both clustered and a labeled 
     try cx_mod.sweep(testing.allocator, g, &packed_only, lg, .{ .base = 2 }, .down, false);
     var corrected = geom;
     try cx_mod.sweep(testing.allocator, g, &corrected, lg, .{ .base = 2 }, .down, true);
-
     try testing.expectEqual(packed_only[1].x, corrected[1].x);
     try testing.expectEqual(packed_only[2].x, corrected[2].x);
 
@@ -151,7 +148,6 @@ test "centerLayer skips re-centering a row that is both clustered and a labeled 
 
 test "centerRunOnDesired re-centers using only real nodes, keeping the real node's rail straight" {
     const empty_g = sg.SemGraph{ .direction = .TD, .nodes = &.{}, .edges = &.{}, .clusters = &.{}, .classes = &.{}, .arena = null };
-
     var nodes = [_]sugiyama.LayerNode{
         .{ .real = 100 },
         .{ .virtual = .{ .edge = 5, .index = 0 } },
@@ -177,7 +173,6 @@ test "centerRunOnDesired re-centers using only real nodes, keeping the real node
         .{ .x = 0, .y = 5, .w = 0, .h = 0, .layer = 1 },
         .{ .x = 0, .y = 5, .w = 10, .h = 3, .layer = 1 },
     };
-
     var real = initial;
     try cx_mod.sweep(testing.allocator, empty_g, &real, lg, .{ .base = 2 }, .down, true);
     const a_cx = real[0].x + @as(i32, @intCast(real[0].w / 2));
@@ -187,7 +182,6 @@ test "centerRunOnDesired re-centers using only real nodes, keeping the real node
 
 test "centerRunOnDesired's width clamp keeps a recentered row from crossing x=0" {
     const empty_g = sg.SemGraph{ .direction = .TD, .nodes = &.{}, .edges = &.{}, .clusters = &.{}, .classes = &.{}, .arena = null };
-
     var nodes = [_]sugiyama.LayerNode{
         .{ .real = 100 },
         .{ .virtual = .{ .edge = 5, .index = 0 } },
@@ -213,7 +207,6 @@ test "centerRunOnDesired's width clamp keeps a recentered row from crossing x=0"
         .{ .x = 0, .y = 5, .w = 0, .h = 0, .layer = 1 },
         .{ .x = 0, .y = 5, .w = 10, .h = 3, .layer = 1 },
     };
-
     var packed_only = initial;
     try cx_mod.sweep(testing.allocator, empty_g, &packed_only, lg, .{ .base = 2 }, .down, false);
     const a_cx = packed_only[0].x + @as(i32, @intCast(packed_only[0].w / 2));
@@ -221,7 +214,6 @@ test "centerRunOnDesired's width clamp keeps a recentered row from crossing x=0"
     const unclamped_delta = a_cx - r_actual;
     const row_min_before = @min(packed_only[1].x, packed_only[2].x);
     try testing.expect(row_min_before + unclamped_delta < 0);
-
     var real = initial;
     try cx_mod.sweep(testing.allocator, empty_g, &real, lg, .{ .base = 2 }, .down, true);
     try testing.expect(real[1].x >= 0);
@@ -252,7 +244,6 @@ test "spread centres a parent over its two children and leaves the leftmost node
         .{ .x = 0, .y = 0, .w = 5, .h = 3, .layer = 1 },
     };
     try cx_mod.spread(testing.allocator, empty_g, &geom, lg, 2, true);
-
     try testing.expectEqual(@as(i32, 0), @min(geom[0].x, @min(geom[1].x, geom[2].x)));
     try testing.expectEqual(@as(i32, 7), geom[2].x - geom[1].x);
     try testing.expectEqual(@divTrunc(geom[1].centerX() + geom[2].centerX(), 2), geom[0].centerX());

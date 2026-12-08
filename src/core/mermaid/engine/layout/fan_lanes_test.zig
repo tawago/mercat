@@ -81,7 +81,6 @@ test "incomplete overlapping fans get separate lanes" {
         .{ .x = 0, .w = 3 }, .{ .x = 9, .w = 3 }, .{ .x = 18, .w = 3 },
         .{ .x = 0, .w = 3 }, .{ .x = 9, .w = 3 }, .{ .x = 18, .w = 3 },
     };
-
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
     const aa = arena.allocator();
@@ -144,11 +143,9 @@ test "a clustered undirected fan with no declared leaf pairs unfuses onto separa
     const geom = [_]Geom{
         .{ .x = 0, .w = 3 }, .{ .x = 9, .w = 3 }, .{ .x = 18, .w = 3 }, .{ .x = 9, .w = 3 },
     };
-
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
     const aa = arena.allocator();
-
     {
         const graph = try mkBareGraph(aa, &edges, &.{});
         const fans = try fan.detect(aa, graph, lg);
@@ -159,7 +156,6 @@ test "a clustered undirected fan with no declared leaf pairs unfuses onto separa
         try testing.expect(lanes[1] != lanes[2]);
         try testing.expect(lanes[0] != lanes[2]);
     }
-
     {
         const clique = [_]sg.Edge{
             .{ .id = 20, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .none, .label = null },
@@ -225,7 +221,6 @@ test "a salvaged fan's excluded members never land on the kept rail's lane" {
     const aa = arena.allocator();
     const graph = try mkGraph(aa, &edges);
     const fans = try fan.detect(aa, graph, lg);
-
     var rail = [_]u32{ 10, 11 };
     const selected = [_]sg.EdgeId{ 10, 11 };
     _ = selected;
@@ -267,7 +262,6 @@ test "a gap whose departures all defer lane-separates the arrival rails that dra
         .{ .x = 0, .w = 3 }, .{ .x = 9, .w = 3 }, .{ .x = 18, .w = 3 },
         .{ .x = 0, .w = 3 }, .{ .x = 9, .w = 3 },
     };
-
     var x_members = [_]pb.EdgeId{ 0, 2 };
     var y_members = [_]pb.EdgeId{ 1, 3, 4 };
     var selected = [_]pb.SelectedBundle{
@@ -281,7 +275,6 @@ test "a gap whose departures all defer lane-separates the arrival rails that dra
         .target = .{ .selected = if (i == 0 or i == 2) 0 else 1 },
     };
     const bundles: pb.RealizedBundles = .{ .selected_bundles = &selected, .memberships = &memberships };
-
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
     const aa = arena.allocator();
@@ -305,11 +298,9 @@ test "two clustered rails implying one declared leaf pair both refuse" {
     const declared_pair = [_]sg.Edge{
         .{ .id = 20, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .none, .label = null },
     };
-
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
     const aa = arena.allocator();
-
     {
         var edges = [_]sugiyama.LayerEdge{
             .{ .from = 0, .to = 2, .reversed = false, .edge = 10 },
@@ -322,7 +313,6 @@ test "two clustered rails implying one declared leaf pair both refuse" {
         const graph = try mkBareGraph(aa, &edges, &declared_pair);
         const fans = try fan.detect(aa, graph, lg);
         try fan_lanes.assignLanes(Geom, aa, graph, lg, &geom, fans, .{});
-
         var z_lanes = [_]u32{ 0, 0 };
         peerLanes(fans, .in, 2, &z_lanes);
         var w_lanes = [_]u32{ 0, 0 };
@@ -330,7 +320,6 @@ test "two clustered rails implying one declared leaf pair both refuse" {
         try testing.expect(z_lanes[0] != z_lanes[1]);
         try testing.expect(w_lanes[0] != w_lanes[1]);
     }
-
     {
         var edges = [_]sugiyama.LayerEdge{
             .{ .from = 0, .to = 2, .reversed = false, .edge = 10 },
@@ -341,7 +330,6 @@ test "two clustered rails implying one declared leaf pair both refuse" {
         const graph = try mkBareGraph(aa, &edges, &declared_pair);
         const fans = try fan.detect(aa, graph, lg);
         try fan_lanes.assignLanes(Geom, aa, graph, lg, &geom, fans, .{});
-
         var z_lanes = [_]u32{ 9, 9 };
         peerLanes(fans, .in, 2, &z_lanes);
         for (z_lanes) |l| try testing.expectEqual(@as(u32, 0), l);
@@ -369,7 +357,6 @@ test "an arrow-free group whose declared set is complete still separates" {
     var reversed = [_]sg.EdgeId{};
     const lg = mkLg(&fixture.nodes, &layers, &fixture.edges, &reversed);
     const geom = [_]Geom{ .{ .x = 0, .w = 3 }, .{ .x = 9, .w = 3 }, .{ .x = 0, .w = 3 }, .{ .x = 9, .w = 3 } };
-
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
     const aa = arena.allocator();
@@ -388,7 +375,6 @@ test "a directed group whose declared set is complete keeps one shared row" {
     var reversed = [_]sg.EdgeId{};
     const lg = mkLg(&fixture.nodes, &layers, &fixture.edges, &reversed);
     const geom = [_]Geom{ .{ .x = 0, .w = 3 }, .{ .x = 9, .w = 3 }, .{ .x = 0, .w = 3 }, .{ .x = 9, .w = 3 } };
-
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
     const aa = arena.allocator();
@@ -422,7 +408,6 @@ test "a directed group whose declared set is short of complete still separates" 
         .{ .x = 10, .w = 3 }, .{ .x = 20, .w = 3 },
         .{ .x = 40, .w = 3 },
     };
-
     var x_members = [_]pb.EdgeId{3};
     var y_members = [_]pb.EdgeId{4};
     var selected = [_]pb.SelectedBundle{
@@ -437,7 +422,6 @@ test "a directed group whose declared set is short of complete still separates" 
         .{ .edge = 4, .source = .{ .independent = .{ .candidate_bundle = 2, .reason = .not_selected } }, .target = .{ .selected = 1 } },
     };
     const bundles: pb.RealizedBundles = .{ .selected_bundles = &selected, .memberships = &memberships };
-
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
     const aa = arena.allocator();

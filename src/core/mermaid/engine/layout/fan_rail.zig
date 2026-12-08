@@ -118,7 +118,6 @@ pub fn build(a: std.mem.Allocator, resolved: Resolved, lane: u32) error{OutOfMem
     const sx = pivot_p.rect.x + @as(i32, @intCast(if (resolved.pivot_port) |port| port.offset else pivot_p.rect.w / 2));
     const fan_in = resolved.direction == .in;
     const s_peri: i32 = if (fan_in) pivot_p.rect.y else pivot_p.rect.bottom() - 1;
-
     var peer_line: i32 = if (fan_in) std.math.minInt(i32) else std.math.maxInt(i32);
     var labeled = false;
     for (resolved.peers) |p| {

@@ -23,7 +23,6 @@ test "computeBbox: a self-loop detour point at the diagram's extreme corner exte
     var rails = [_]fan_rail.Built{};
 
     const bbox = bounds.computeBbox(&placements, &edges, &.{}, &polylines, &rails, &.{}, false, 200);
-
     try testing.expectEqual(@as(u32, 21), bbox.w);
     try testing.expectEqual(@as(u32, 11), bbox.h);
 }
@@ -36,7 +35,6 @@ test "computeBbox: back-edge rail label relocation depends on the diagram's full
     const max_width: u32 = 50;
     try testing.expect(40 + 2 + lbl_w > max_width);
     try testing.expect(40 - 1 - @as(i32, @intCast(lbl_w)) >= 0);
-
     {
         var placements = [_]sketch.NodePlacement{
             .{ .id = 0, .rect = .{ .x = 0, .y = 0, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
@@ -45,11 +43,9 @@ test "computeBbox: back-edge rail label relocation depends on the diagram's full
         var edges = [_]sketch.EdgePath{mkEdge(0, 0, 0, label, .back_edge, &poly_a)};
         var polylines = [_][]sketch.Point{&poly_a};
         var rails = [_]fan_rail.Built{};
-
         _ = bounds.computeBbox(&placements, &edges, &.{}, &polylines, &rails, &.{}, true, max_width);
         try testing.expect(edges[0].label_left_of_run);
     }
-
     {
         var placements = [_]sketch.NodePlacement{
             .{ .id = 1, .rect = .{ .x = 0, .y = 5, .w = 80, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
@@ -58,7 +54,6 @@ test "computeBbox: back-edge rail label relocation depends on the diagram's full
         var edges = [_]sketch.EdgePath{mkEdge(0, 0, 0, label, .back_edge, &poly_b)};
         var polylines = [_][]sketch.Point{&poly_b};
         var rails = [_]fan_rail.Built{};
-
         _ = bounds.computeBbox(&placements, &edges, &.{}, &polylines, &rails, &.{}, true, max_width);
         try testing.expect(!edges[0].label_left_of_run);
     }
@@ -72,7 +67,6 @@ test "computeBbox: back-edge rail lever leaves the label right when the right pl
     var edges = [_]sketch.EdgePath{mkEdge(0, 0, 0, "ok", .back_edge, &poly)};
     var polylines = [_][]sketch.Point{&poly};
     var rails = [_]fan_rail.Built{};
-
     _ = bounds.computeBbox(&placements, &edges, &.{}, &polylines, &rails, &.{}, true, 200);
     try testing.expect(!edges[0].label_left_of_run);
 }
@@ -84,7 +78,6 @@ test "computeBbox: the bbox reserves room for a rail tap label" {
     };
     var edges = [_]sketch.EdgePath{};
     var polylines = [_][]sketch.Point{};
-
     var stem = [_]sketch.Point{ .{ .x = 5, .y = 8 }, .{ .x = 5, .y = 3 } };
     var taps = [_]sketch.Tap{
         .{ .edge = 1, .node = 10, .at = .{ .x = 12, .y = 3 }, .landing = .{ .x = 12, .y = 8 }, .label = "tap label" },
@@ -102,7 +95,6 @@ test "computeBbox: the bbox reserves room for a rail tap label" {
     }};
 
     const bbox = bounds.computeBbox(&placements, &edges, &.{}, &polylines, &rails, &.{}, false, 200);
-
     try testing.expectEqual(@as(u32, 16), bbox.w);
     try testing.expectEqual(@as(u32, 9), bbox.h);
 }
@@ -124,7 +116,6 @@ test "the back-edge rail label lever fires for authored TD but not for a rotated
 
     const s_authored = try coords.layout(kit.arena(), g, .{ .spacing_scale = 1, .max_width = 12, .is_direction_rotated = false });
     const s_rotated = try coords.layout(kit.arena(), g, .{ .spacing_scale = 1, .max_width = 12, .is_direction_rotated = true });
-
     var back_authored: ?sketch.EdgePath = null;
     for (s_authored.edges) |e| {
         if (e.role == .back_edge) back_authored = e;
@@ -133,7 +124,6 @@ test "the back-edge rail label lever fires for authored TD but not for a rotated
     for (s_rotated.edges) |e| {
         if (e.role == .back_edge) back_rotated = e;
     }
-
     try testing.expect(back_authored.?.label_left_of_run);
     try testing.expect(!back_rotated.?.label_left_of_run);
     try testing.expect(s_authored.bbox.w < s_rotated.bbox.w);

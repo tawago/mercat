@@ -40,7 +40,6 @@ test "vertical mirror deeply mirrors RailClaim sites" {
 
     const out = try mirror.vertical(kit.arena(), s, .BT);
     const claim = out.sharing.claims[0];
-
     try testing.expectEqual(@as(rail_star.RailClaimId, 7), claim.id);
     try testing.expectEqual(rail_star.RailPolarity.out, claim.polarity);
     const checked = rail_star.check(claim);
@@ -81,14 +80,12 @@ test "vertical BT mirror remaps clustered bundle scopes, keeping null and empty 
     };
 
     const out = try mirror.vertical(kit.arena(), s, .BT);
-
     try testing.expectEqual(sketch.Direction.BT, out.direction);
     try testing.expectEqual(@as(usize, 4), out.sharing.bundles.len);
     for (sets, out.sharing.bundles) |before, after| {
         try testing.expectEqual(before.origin, after.origin);
         try testing.expectEqualSlices(ledger.EdgeId, before.members, after.members);
     }
-
     try testing.expectEqualDeep(sets[0], out.sharing.bundles[0]);
     try testing.expect(out.sharing.bundles[2].cells == null);
     try testing.expect(out.sharing.bundles[2].pairwise == null);
@@ -105,7 +102,6 @@ test "vertical BT mirror remaps clustered bundle scopes, keeping null and empty 
     try testing.expectEqual(@as(i32, 19), scoped.pairwise.?[0].cells[0].y);
     try testing.expectEqual(@as(i32, 18), scoped.pairwise.?[1].cells[0].y);
     try testing.expectEqual(@as(i32, 17), scoped.pairwise.?[1].cells[1].y);
-
     try testing.expect(bundle_mod.bundleMembersAt(s.sharing.bundles, 1, 2, .{ .x = 4, .y = 12 }));
     try testing.expect(!bundle_mod.bundleMembersAt(out.sharing.bundles, 1, 2, .{ .x = 4, .y = 12 }));
     try testing.expect(bundle_mod.bundleMembersAt(out.sharing.bundles, 1, 2, .{ .x = 4, .y = 19 }));
@@ -142,7 +138,6 @@ test "vertical mirror flips y geometry and ports" {
     };
 
     const out = try mirror.vertical(kit.arena(), s, .BT);
-
     try std.testing.expectEqual(sketch.Direction.BT, out.direction);
     try std.testing.expectEqual(@as(i32, 6), out.nodes[0].rect.y);
     try std.testing.expectEqual(@as(i32, 1), out.nodes[1].rect.y);
@@ -179,12 +174,10 @@ test "vertical mirror preserves rail tap x-order; only the rail row shifts" {
     };
 
     const out = try mirror.vertical(kit.arena(), s, .BT);
-
     try std.testing.expectEqual(taps[0].at.x, out.rails[0].taps[0].at.x);
     try std.testing.expectEqual(taps[1].at.x, out.rails[0].taps[1].at.x);
     try std.testing.expectEqual(taps[0].landing.x, out.rails[0].taps[0].landing.x);
     try std.testing.expectEqual(taps[1].landing.x, out.rails[0].taps[1].landing.x);
-
     try std.testing.expect(out.rails[0].crossbar[0].x <= out.rails[0].crossbar[1].x);
     try std.testing.expectEqual(out.rails[0].crossbar[0].y, out.rails[0].crossbar[1].y);
     try std.testing.expect(out.rails[0].crossbar[0].y != rails[0].crossbar[0].y);
@@ -203,13 +196,11 @@ test "RL: sugiyama's own layer reversal plus applyDirection's axis swap alone yi
     const g = kit.mkGraph(.RL, &nodes, &edges);
     var lg = try sugiyama.assignLayers(std.testing.allocator, g);
     defer lg.deinit(std.testing.allocator);
-
     var geom = try std.testing.allocator.alloc(NodeGeom, lg.nodes.len);
     defer std.testing.allocator.free(geom);
     for (lg.layers, 0..) |row, li| {
         for (row) |idx| geom[idx] = .{ .x = 0, .y = @as(i32, @intCast(li)) * 10, .w = 6, .h = 3, .layer = @intCast(li) };
     }
-
     mirror.applyDirection(geom, .RL);
 
     const idx_a = lg.real_index.get(0).?;

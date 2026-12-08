@@ -57,7 +57,6 @@ test "drift compaction fires on natural TD but is suppressed by is_direction_rot
         kit.mkEdge(3, 2, 3),
     };
     const td_g = kit.mkGraph(.TD, &td_nodes, &td_edges);
-
     {
         const s = try coords.layout(kit.arena(), td_g, .{});
         const a = findById(s.nodes, 0);
@@ -69,7 +68,6 @@ test "drift compaction fires on natural TD but is suppressed by is_direction_rot
         const mean_bc = @divTrunc(b_cx + c_cx, 2);
         try testing.expectEqual(mean_bc, a_cx);
     }
-
     {
         const s = try coords.layout(kit.arena(), td_g, .{ .is_direction_rotated = true });
         const a = findById(s.nodes, 0);
@@ -92,7 +90,6 @@ test "drift compaction fires on natural TD but is suppressed by is_direction_rot
     const lr_g = kit.mkGraph(.LR, &lr_nodes, &lr_edges);
     const s_normal = try coords.layout(kit.arena(), lr_g, .{});
     const s_flagged = try coords.layout(kit.arena(), lr_g, .{ .is_direction_rotated = true });
-
     for (0..4) |id| {
         const n_id: sketch.NodeId = @intCast(id);
         const normal = findById(s_normal.nodes, n_id);

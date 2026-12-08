@@ -51,7 +51,6 @@ fn leafOf(graph: sg.SemGraph, lg: sugiyama.LayeredGraph, f: Fan, p: fan_mod.FanE
 pub fn assignLanes(comptime G: type, a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []const G, fans: []Fan, bundles: pb.RealizedBundles) error{OutOfMemory}!void {
     if (fans.len == 0 or lg.layers.len < 2) return;
     const ngaps: u32 = @intCast(lg.layers.len - 1);
-
     var invisible: std.AutoHashMapUnmanaged(sg.EdgeId, void) = .empty;
     defer invisible.deinit(a);
     var blocking: std.AutoHashMapUnmanaged(sg.EdgeId, void) = .empty;
@@ -66,17 +65,14 @@ pub fn assignLanes(comptime G: type, a: std.mem.Allocator, graph: sg.SemGraph, l
         try style_of.put(a, e.id, styleKey(e));
         if (e.fusion_closed) try closed.put(a, e.id, {});
     }
-
     var pruned_gaps: std.AutoHashMapUnmanaged(u32, void) = .empty;
     defer pruned_gaps.deinit(a);
-
     var fanout_edges: std.AutoHashMapUnmanaged(sg.EdgeId, void) = .empty;
     defer fanout_edges.deinit(a);
     for (fans) |f| {
         if (f.direction != .out or allPeersJoinArrivals(f, bundles)) continue;
         for (f.peers) |p| if (p.shared) try fanout_edges.put(a, p.edge_id, {});
     }
-
     var rails: std.ArrayListUnmanaged(Rail) = .empty;
     defer {
         for (rails.items) |t| a.free(t.edges);
@@ -90,7 +86,6 @@ pub fn assignLanes(comptime G: type, a: std.mem.Allocator, graph: sg.SemGraph, l
         var has_run = false;
         var edges: std.ArrayListUnmanaged(Edge) = .empty;
         errdefer edges.deinit(a);
-
         if (f.direction == .out) {
             for (f.peers) |p| {
                 if (!p.shared) continue;
@@ -145,7 +140,6 @@ pub fn assignLanes(comptime G: type, a: std.mem.Allocator, graph: sg.SemGraph, l
             .phantom = f.direction == .out and allPeersJoinArrivals(f, bundles),
         });
     }
-
     var gap: u32 = 0;
     while (gap < ngaps) : (gap += 1) {
         var members: std.ArrayListUnmanaged(u32) = .empty;
@@ -156,13 +150,11 @@ pub fn assignLanes(comptime G: type, a: std.mem.Allocator, graph: sg.SemGraph, l
         if (members.items.len < 2) continue;
         try processGap(a, rails.items, members.items, fans, pruned_gaps.contains(gap));
     }
-
     if (bundles.memberships.len == 0) {
         try refuseSharedOnly(a, graph, lg, fans, invisible);
         separatePrivatePeers(fans);
         return;
     }
-
     for (fans) |*fan| {
         if (fanSelected(fan.*, bundles)) continue;
         if (fan.direction == .out and allPeersJoinArrivals(fan.*, bundles)) continue;
@@ -276,7 +268,6 @@ fn processGap(a: std.mem.Allocator, rails: []const Rail, members: []const u32, f
             }
         }
     }
-
     var seen: std.ArrayListUnmanaged(u32) = .empty;
     defer seen.deinit(a);
     for (0..n) |i| {
@@ -290,7 +281,6 @@ fn processGap(a: std.mem.Allocator, rails: []const Rail, members: []const u32, f
         }
         if (already) continue;
         try seen.append(a, r);
-
         var group: std.ArrayListUnmanaged(u32) = .empty;
         defer group.deinit(a);
         for (0..n) |k| {
@@ -303,7 +293,6 @@ fn processGap(a: std.mem.Allocator, rails: []const Rail, members: []const u32, f
 
 fn laneAssignGroup(a: std.mem.Allocator, rails: []const Rail, members: []const u32, group: []const u32, fans: []Fan, gap_pruned: bool) error{OutOfMemory}!void {
     if (!fusionClosed(rails, members, group) and !fusionForbidden(a, rails, members, group, gap_pruned)) return;
-
     var runs: std.ArrayListUnmanaged(u32) = .empty;
     defer runs.deinit(a);
     for (group) |gi| if (rails[members[gi]].has_run) try runs.append(a, gi);
@@ -321,7 +310,6 @@ fn laneAssignGroup(a: std.mem.Allocator, rails: []const Rail, members: []const u
             break :blk nclaims - 1;
         };
     }
-
     var min_x: i32 = std.math.maxInt(i32);
     for (runs.items) |gi| min_x = @min(min_x, rails[members[gi]].lo);
 
@@ -338,7 +326,6 @@ fn laneAssignGroup(a: std.mem.Allocator, rails: []const Rail, members: []const u
     }
     var asg = try lanes.assign(a, demands, 1);
     defer asg.deinit(a);
-
     for (runs.items, claim_of) |gi, c| {
         fans[rails[members[gi]].fan_idx].lane = asg.lane_of[c];
     }
@@ -442,8 +429,4 @@ fn addUniquePair(a: std.mem.Allocator, list: *std.ArrayListUnmanaged(Pair), e: E
 fn addUnique(a: std.mem.Allocator, list: *std.ArrayListUnmanaged(sg.NodeId), v: sg.NodeId) !void {
     for (list.items) |x| if (x == v) return;
     try list.append(a, v);
-}
-
-test {
-    _ = @import("fan_lanes_test.zig");
 }

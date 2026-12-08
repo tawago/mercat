@@ -33,7 +33,3 @@ pub fn clearRunBase(horizontal: bool, placements: []const sketch.NodePlacement, 
     }
     return start;
 }
-
-test {
-    _ = @import("lanes_test.zig");
-}

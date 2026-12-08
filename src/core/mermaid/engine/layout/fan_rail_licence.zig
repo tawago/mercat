@@ -46,7 +46,6 @@ pub fn refuseUndeclared(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.L
 
     const refused = try reserve(a, claims);
     defer a.free(refused);
-
     for (fans, claims, refused) |*f, claim, lost_pair| {
         defer a.free(claim.members);
         if (lost_pair) {

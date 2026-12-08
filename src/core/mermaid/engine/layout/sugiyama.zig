@@ -87,7 +87,6 @@ pub fn assignLayers(allocator: std.mem.Allocator, graph: sg.SemGraph) LayoutErro
     const n: u32 = @intCast(graph.nodes.len);
     var index: std.AutoHashMapUnmanaged(sg.NodeId, u32) = .empty;
     for (graph.nodes, 0..) |node, i| try index.put(a, node.id, @intCast(i));
-
     var links: std.ArrayListUnmanaged(Link) = .empty;
     for (graph.edges) |e| {
         const first = e.earlier orelse e.from;
@@ -99,13 +98,11 @@ pub fn assignLayers(allocator: std.mem.Allocator, graph: sg.SemGraph) LayoutErro
 
     const reversed = try breakCycles(a, n, links.items);
     const layer_of = try longestPaths(a, n, links.items);
-
     var depth: u32 = 0;
     for (layer_of) |l| depth = @max(depth, l + 1);
     const rows = try a.alloc(std.ArrayListUnmanaged(u32), depth);
     for (rows) |*row| row.* = .empty;
     for (layer_of, 0..) |l, v| try rows[l].append(a, @intCast(v));
-
     var nodes: std.ArrayListUnmanaged(LayerNode) = .empty;
     var node_layer: std.ArrayListUnmanaged(u32) = .empty;
     const flat = try a.alloc(u32, n);
@@ -117,7 +114,6 @@ pub fn assignLayers(allocator: std.mem.Allocator, graph: sg.SemGraph) LayoutErro
         v.* = idx;
     };
     for (graph.nodes, flat) |node, idx| index.putAssumeCapacity(node.id, idx);
-
     var edges: std.ArrayListUnmanaged(LayerEdge) = .empty;
     for (links.items) |link| {
         const last = layer_of[link.head()];
@@ -142,7 +138,6 @@ pub fn assignLayers(allocator: std.mem.Allocator, graph: sg.SemGraph) LayoutErro
     const layers = try a.alloc([]u32, depth);
     for (rows, layers) |row, *out| out.* = row.items;
     if (graph.direction == .BT or graph.direction == .RL) std.mem.reverse([]u32, layers);
-
     return .{
         .nodes = nodes.items,
         .layers = layers,
@@ -225,8 +220,4 @@ fn longestPaths(a: std.mem.Allocator, n: u32, links: []const Link) ![]u32 {
         }
     }
     return layer;
-}
-
-test {
-    _ = @import("sugiyama_test.zig");
 }

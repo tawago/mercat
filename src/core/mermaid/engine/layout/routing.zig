@@ -176,7 +176,6 @@ fn buildEdgesOrdered(j: Job, ahead: []const sg.EdgeId) error{OutOfMemory}!EdgesR
     var out = drawn.edges;
     var polys = drawn.polylines;
     const bar_views = drawn.views;
-
     var routing_edges: std.ArrayListUnmanaged(sg.Edge) = .empty;
     if (planless) {
         for (graph.edges) |edge| if (!rows.isProxy(edge.id)) try routing_edges.append(a, edge);

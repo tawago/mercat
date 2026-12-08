@@ -38,7 +38,6 @@ test "flushLeftRows' connector-stretch floor stops short of the margin instead o
     };
     const empty_g = sg.SemGraph{ .direction = .TD, .nodes = &.{}, .edges = &.{}, .clusters = &.{}, .classes = &.{}, .arena = null };
     pressure.flushLeftRows(empty_g, &geom, lg);
-
     try testing.expectEqual(@as(i32, 5), geom[1].x);
     try testing.expectEqual(@as(i32, 25), geom[2].x);
 }
@@ -76,7 +75,6 @@ test "run moves nodes only when the options ask for flush-left and the direction
         .{ .id = 1, .from = 10, .to = 12, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
     const graph = sg.SemGraph{ .direction = .TD, .nodes = &sg_nodes, .edges = &sg_edges, .clusters = &.{}, .classes = &.{}, .arena = null };
-
     var real_index: std.AutoHashMapUnmanaged(sg.NodeId, u32) = .empty;
     defer real_index.deinit(testing.allocator);
     try real_index.put(testing.allocator, 10, 0);
@@ -97,22 +95,18 @@ test "run moves nodes only when the options ask for flush-left and the direction
         .{ .x = 45, .y = 5, .w = 10, .h = 3, .layer = 1 },
     };
     var gaps = [_]u32{2};
-
     var centred = start;
     try pressure.run(testing.allocator, graph, lg, &centred, &.{}, &gaps, .{ .justify = .center }, true);
     try testing.expectEqualSlices(NodeGeom, &start, &centred);
-
     var rotated = start;
     try pressure.run(testing.allocator, graph, lg, &rotated, &.{}, &gaps, .{ .justify = .flush_left }, false);
     try testing.expectEqualSlices(NodeGeom, &start, &rotated);
-
     var flushed = start;
     try pressure.run(testing.allocator, graph, lg, &flushed, &.{}, &gaps, .{ .justify = .flush_left }, true);
     try testing.expectEqual(@as(i32, 5), flushed[1].x);
     try testing.expectEqual(@as(i32, 20), flushed[2].x);
     try testing.expectEqual(@as(i32, 0), flushed[0].x);
     try testing.expect(bboxOf(&flushed) < bboxOf(&start));
-
     var lone_nodes = [_]sugiyama.LayerNode{ .{ .real = 20 }, .{ .real = 21 } };
     var lone0 = [_]u32{0};
     var lone1 = [_]u32{1};

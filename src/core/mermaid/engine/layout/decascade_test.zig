@@ -50,7 +50,6 @@ test "deCascade anchors on the most-drifted rail, not the first-drifted one" {
         edge(6, 7),
     };
     const lg = lgOf(&nodes, &layers, &edges);
-
     var geom = [_]NodeGeom{
         geomAt(0, 0, 2, 1, 0),
         geomAt(6, 0, 2, 1, 0),
@@ -61,9 +60,7 @@ test "deCascade anchors on the most-drifted rail, not the first-drifted one" {
         geomAt(30, 8, 2, 1, 4),
         geomAt(30, 10, 2, 1, 5),
     };
-
     _ = try decascade.deCascade(testing.allocator, &geom, lg);
-
     try testing.expectEqual(@as(i32, 0), geom[6].x);
     try testing.expectEqual(@as(i32, 0), geom[7].x);
     try testing.expectEqual(@as(i32, 6), geom[2].x);
@@ -89,7 +86,6 @@ test "deCascade head climb stops exactly at a multi-node fork layer" {
         edge(3, 4),
     };
     const lg = lgOf(&nodes, &layers, &edges);
-
     var geom = [_]NodeGeom{
         geomAt(0, 0, 2, 1, 0),
         geomAt(6, 2, 2, 1, 1),
@@ -97,9 +93,7 @@ test "deCascade head climb stops exactly at a multi-node fork layer" {
         geomAt(6, 4, 2, 1, 2),
         geomAt(6, 6, 2, 1, 3),
     };
-
     _ = try decascade.deCascade(testing.allocator, &geom, lg);
-
     try testing.expectEqual(@as(i32, 0), geom[3].x);
     try testing.expectEqual(@as(i32, 0), geom[4].x);
     try testing.expectEqual(@as(i32, 6), geom[1].x);
@@ -127,7 +121,6 @@ test "deCascade rail walk stops at a branch instead of treating it as rail-strai
         edge(3, 5),
     };
     const lg = lgOf(&nodes, &layers, &edges);
-
     var geom = [_]NodeGeom{
         geomAt(0, 0, 2, 1, 0),
         geomAt(20, 0, 2, 1, 0),
@@ -136,9 +129,7 @@ test "deCascade rail walk stops at a branch instead of treating it as rail-strai
         geomAt(15, 4, 2, 1, 2),
         geomAt(6, 6, 2, 1, 3),
     };
-
     _ = try decascade.deCascade(testing.allocator, &geom, lg);
-
     try testing.expectEqual(@as(i32, 6), geom[2].x);
     try testing.expectEqual(@as(i32, 6), geom[3].x);
     try testing.expectEqual(@as(i32, 6), geom[5].x);
@@ -159,15 +150,12 @@ test "deCascade no-op guards: a true-source rail head, and a lone drifted single
             edge(1, 2),
         };
         const lg = lgOf(&nodes, &layers, &edges);
-
         var geom = [_]NodeGeom{
             geomAt(0, 0, 2, 1, 0),
             geomAt(6, 2, 2, 1, 1),
             geomAt(6, 4, 2, 1, 2),
         };
-
         _ = try decascade.deCascade(testing.allocator, &geom, lg);
-
         try testing.expectEqual(@as(i32, 0), geom[0].x);
         try testing.expectEqual(@as(i32, 6), geom[1].x);
         try testing.expectEqual(@as(i32, 6), geom[2].x);
@@ -187,16 +175,13 @@ test "deCascade no-op guards: a true-source rail head, and a lone drifted single
             edge(0, 2),
         };
         const lg = lgOf(&nodes, &layers, &edges);
-
         var geom = [_]NodeGeom{
             geomAt(0, 0, 2, 1, 0),
             geomAt(20, 0, 2, 1, 0),
             geomAt(6, 2, 2, 1, 1),
             geomAt(0, 4, 2, 1, 2),
         };
-
         _ = try decascade.deCascade(testing.allocator, &geom, lg);
-
         try testing.expectEqual(@as(i32, 6), geom[2].x);
     }
 }
@@ -218,16 +203,13 @@ test "deCascade flood-forward never pulls a node above the run into the unit" {
         edge(3, 1),
     };
     const lg = lgOf(&nodes, &layers, &edges);
-
     var geom = [_]NodeGeom{
         geomAt(0, 0, 2, 1, 0),
         geomAt(20, 0, 2, 1, 0),
         geomAt(6, 2, 2, 1, 1),
         geomAt(6, 4, 2, 1, 2),
     };
-
     _ = try decascade.deCascade(testing.allocator, &geom, lg);
-
     try testing.expectEqual(@as(i32, 0), geom[2].x);
     try testing.expectEqual(@as(i32, 0), geom[3].x);
     try testing.expectEqual(@as(i32, 20), geom[1].x);
@@ -253,7 +235,6 @@ test "deCascade collision floor clamps the slide short of a fixed sibling's righ
         edge(3, 4),
     };
     const lg = lgOf(&nodes, &layers, &edges);
-
     var geom = [_]NodeGeom{
         geomAt(0, 0, 2, 1, 0),
         geomAt(50, 0, 2, 1, 0),
@@ -262,9 +243,7 @@ test "deCascade collision floor clamps the slide short of a fixed sibling's righ
         geomAt(30, 6, 2, 1, 3),
         geomAt(20, 6, 4, 1, 3),
     };
-
     _ = try decascade.deCascade(testing.allocator, &geom, lg);
-
     try testing.expectEqual(@as(i32, 26), geom[2].x);
     try testing.expectEqual(@as(i32, 26), geom[3].x);
     try testing.expectEqual(@as(i32, 26), geom[4].x);
@@ -289,7 +268,6 @@ test "deCascade entry-corridor drop uses the tallest fork-layer sibling, not jus
         edge(2, 3),
     };
     const lg = lgOf(&nodes, &layers, &edges);
-
     var geom = [_]NodeGeom{
         geomAt(0, 0, 4, 3, 0),
         geomAt(60, 0, 4, 10, 0),
@@ -299,7 +277,6 @@ test "deCascade entry-corridor drop uses the tallest fork-layer sibling, not jus
     };
 
     const drop = try decascade.deCascade(testing.allocator, &geom, lg);
-
     try testing.expectEqual(@as(i32, 0), geom[2].x);
     try testing.expectEqual(@as(u32, 0), drop.?.gap);
     try testing.expectEqual(@as(u32, 10), drop.?.rows);

@@ -15,7 +15,6 @@ pub fn build(a: std.mem.Allocator, graph: sg.SemGraph, placements: []const sketc
             if (!effective(bundles, seed_edge)) continue;
             const lane = fan_mod.effectiveLane(f, seed.lane);
             if (groupSeen(graph, f, bundles, f.peers[0..i], lane)) continue;
-
             var members: std.ArrayListUnmanaged(rail_star.RailClaimMember) = .empty;
             for (f.peers) |peer| {
                 if (!peer.shared) continue;
@@ -28,7 +27,6 @@ pub fn build(a: std.mem.Allocator, graph: sg.SemGraph, placements: []const sketc
                 members.deinit(a);
                 continue;
             }
-
             const owned = try members.toOwnedSlice(a);
             const claim: rail_star.RailClaim = .{
                 .id = @intCast(out.items.len + 1),
@@ -49,7 +47,6 @@ fn memberFor(f: fan_mod.Fan, semantic: sg.Edge, placements: []const sketch.NodeP
         member.stands_for = semantic.stands_for;
         return member;
     }
-
     return .{
         .edge = semantic.id,
         .endpoints = .{ semantic.from, semantic.to },

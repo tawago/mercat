@@ -208,9 +208,3 @@ pub fn lastHostAt(slots: []const Slot, edge: sg.EdgeId, node: sg.NodeId) u32 {
     for (slots) |s| if (s.edge == edge and s.node == node) return s.last_host;
     return 0;
 }
-
-test {
-    _ = @import("slots_test.zig");
-    _ = @import("slots_border.zig");
-    _ = @import("slots_settle.zig");
-}
