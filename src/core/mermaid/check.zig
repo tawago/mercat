@@ -1,4 +1,5 @@
 const std = @import("std");
+const prim = @import("prim");
 const grid = @import("check/grid.zig");
 const trace = @import("check/trace.zig");
 
@@ -169,7 +170,7 @@ pub fn key(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     var i: usize = 0;
     while (i < text.len) {
-        if (breakTag(text[i..])) |n| {
+        if (prim.breakAt(text, i, false)) |n| {
             i += n;
             continue;
         }
@@ -181,11 +182,4 @@ pub fn key(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
         i += 1;
     }
     return out.items;
-}
-
-fn breakTag(text: []const u8) ?usize {
-    for ([_][]const u8{ "<br>", "<br/>", "<br />" }) |tag| {
-        if (text.len >= tag.len and std.ascii.eqlIgnoreCase(text[0..tag.len], tag)) return tag.len;
-    }
-    return null;
 }

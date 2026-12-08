@@ -177,6 +177,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     check_mod.addImport("unicode", unicode_mod);
+    check_mod.addImport("prim", prim_mod);
 
     const mermaid_props_module = b.createModule(.{
         .root_source_file = b.path("tests/mermaid/all_test.zig"),

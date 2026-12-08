@@ -1,4 +1,5 @@
 const std = @import("std");
+const prim = @import("prim");
 const sg = @import("../../engine/sem_graph.zig");
 const scanner = @import("scanner.zig");
 
@@ -65,20 +66,16 @@ pub fn peek(sc: Scanner) Token {
 
 fn keyword(text: []const u8) Kind {
     const table = [_]struct { []const u8, Kind }{
-        .{ "TD", .dir },              .{ "TB", .dir },             .{ "BT", .dir },             .{ "LR", .dir },
-        .{ "RL", .dir },              .{ "flowchart", .header },   .{ "graph", .header },       .{ "subgraph", .subgraph },
-        .{ "end", .end },             .{ "classDef", .class_def }, .{ "classdef", .class_def }, .{ "class", .class },
-        .{ "direction", .direction },
+        .{ "flowchart", .header },   .{ "graph", .header }, .{ "subgraph", .subgraph },   .{ "end", .end },
+        .{ "classDef", .class_def }, .{ "classdef", .class_def }, .{ "class", .class }, .{ "direction", .direction },
     };
+    if (prim.DirectionWord.parse(text) != null) return .dir;
     for (table) |entry| if (std.mem.eql(u8, text, entry[0])) return entry[1];
     return .id;
 }
 
 pub fn direction(text: []const u8) sg.Direction {
-    if (std.mem.eql(u8, text, "BT")) return .BT;
-    if (std.mem.eql(u8, text, "LR")) return .LR;
-    if (std.mem.eql(u8, text, "RL")) return .RL;
-    return .TD;
+    return (prim.DirectionWord.parse(text) orelse return .TD).direction();
 }
 
 fn readLink(sc: *Scanner) ?Token {

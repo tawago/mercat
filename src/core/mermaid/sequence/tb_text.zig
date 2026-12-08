@@ -1,11 +1,10 @@
 const std = @import("std");
+const prim = @import("prim");
 const Allocator = std.mem.Allocator;
 const unicode = @import("unicode");
 const seq = @import("seq.zig");
 
 pub const Line = struct { bytes: []const u8, width: u32 };
-
-const br_tags = [_][]const u8{ "<br/>", "<br>" };
 
 pub const Texts = struct {
     arena: Allocator,
@@ -95,9 +94,7 @@ const Cut = struct { start: usize, end: usize };
 fn nextBr(text: []const u8) Cut {
     var i: usize = 0;
     while (i < text.len) : (i += 1) {
-        for (br_tags) |tag| {
-            if (std.mem.startsWith(u8, text[i..], tag)) return .{ .start = i, .end = i + tag.len };
-        }
+        if (prim.breakAt(text, i, true)) |n| return .{ .start = i, .end = i + n };
     }
     return .{ .start = text.len, .end = text.len };
 }

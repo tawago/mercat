@@ -1,4 +1,4 @@
-const std = @import("std");
+const prim = @import("prim");
 const types = @import("../types.zig");
 const canvas_mod = @import("canvas.zig");
 
@@ -6,103 +6,34 @@ const Rect = types.Rect;
 
 const Canvas = canvas_mod.Canvas;
 
-pub fn processLabel(label: []const u8, buf: []u8) []const u8 {
-    var out_idx: usize = 0;
+fn drawWrappedTextCentered(canvas: *Canvas, rect: Rect, label: []const u8) void {
+    var line: [256]u8 = undefined;
+    var n: usize = 0;
+    var seen: usize = 0;
+    var gap = false;
     var i: usize = 0;
-    while (i < label.len and out_idx < buf.len) {
-        if (i + 4 < label.len and std.mem.eql(u8, label[i .. i + 4], "<br>")) {
-            buf[out_idx] = ' ';
-            out_idx += 1;
-            i += 4;
-        } else if (i + 5 <= label.len and std.mem.eql(u8, label[i .. i + 5], "<br/>")) {
-            buf[out_idx] = ' ';
-            out_idx += 1;
-            i += 5;
-        } else {
-            buf[out_idx] = label[i];
-            out_idx += 1;
-            i += 1;
+    while (i < label.len and seen < line.len) : (seen += 1) {
+        const br = prim.breakAt(label, i, true) orelse 0;
+        const tag = br == 5 or (br == 4 and i + 4 < label.len);
+        if (tag or label[i] == ' ') {
+            gap = true;
+            i += if (tag) br else 1;
+            continue;
         }
-    }
-    return buf[0..out_idx];
-}
-
-fn drawWrappedTextCentered(canvas: *Canvas, rect: Rect, raw_label: []const u8) void {
-    var storage: [8][128]u8 = undefined;
-    var lines: [8][]const u8 = undefined;
-    const line_count = wrapLabelLines(raw_label, &storage, &lines);
-    if (line_count == 0) return;
-
-    const box_height: i32 = @intCast(rect.height);
-    const content_height = @max(box_height - 2, 1);
-    const start_y = rect.y + 1 + @divFloor(content_height - @as(i32, @intCast(line_count)), 2);
-
-    for (lines[0..line_count], 0..) |line, idx| {
-        const line_len: i32 = @intCast(line.len);
-        const x = rect.x + @divFloor(@as(i32, @intCast(rect.width)) - line_len, 2);
-        canvas.drawText(x, start_y + @as(i32, @intCast(idx)), line, .node_text);
-    }
-}
-
-fn wrapLabelLines(raw_label: []const u8, storage: *[8][128]u8, out_lines: *[8][]const u8) usize {
-    var processed_buf: [256]u8 = undefined;
-    const processed = processLabel(raw_label, &processed_buf);
-    const wrap_width: usize = processed.len;
-
-    var line_count: usize = 0;
-    var line_len: usize = 0;
-    var i: usize = 0;
-
-    while (i < processed.len and line_count < out_lines.len) {
-        while (i < processed.len and processed[i] == ' ' and line_len == 0) : (i += 1) {}
-        if (i >= processed.len) break;
-
-        var word_end = i;
-        while (word_end < processed.len and processed[word_end] != ' ') : (word_end += 1) {}
-        const word = processed[i..word_end];
-
-        if (line_len > 0 and line_len + 1 + word.len > wrap_width) {
-            out_lines[line_count] = storage[line_count][0..line_len];
-            line_count += 1;
-            line_len = 0;
-            if (line_count >= out_lines.len) break;
+        if (gap and n > 0) {
+            line[n] = ' ';
+            n += 1;
         }
-
-        if (word.len > wrap_width and wrap_width > 0) {
-            var consumed: usize = 0;
-            while (consumed < word.len and line_count < out_lines.len) {
-                if (line_len > 0) {
-                    out_lines[line_count] = storage[line_count][0..line_len];
-                    line_count += 1;
-                    line_len = 0;
-                    if (line_count >= out_lines.len) break;
-                }
-
-                const chunk_len = @min(wrap_width, word.len - consumed);
-                @memcpy(storage[line_count][0..chunk_len], word[consumed .. consumed + chunk_len]);
-                out_lines[line_count] = storage[line_count][0..chunk_len];
-                line_count += 1;
-                consumed += chunk_len;
-            }
-        } else {
-            if (line_len > 0) {
-                storage[line_count][line_len] = ' ';
-                line_len += 1;
-            }
-            @memcpy(storage[line_count][line_len .. line_len + word.len], word);
-            line_len += word.len;
-        }
-
-        i = word_end;
-        while (i < processed.len and processed[i] == ' ') : (i += 1) {}
+        gap = false;
+        line[n] = label[i];
+        n += 1;
+        i += 1;
     }
-
-    if (line_len > 0 and line_count < out_lines.len) {
-        out_lines[line_count] = storage[line_count][0..line_len];
-        line_count += 1;
-    }
-
-    return line_count;
+    if (n == 0) return;
+    const height: i32 = @intCast(rect.height);
+    const y = rect.y + 1 + @divFloor(@max(height - 2, 1) - 1, 2);
+    const x = rect.x + @divFloor(@as(i32, @intCast(rect.width)) - @as(i32, @intCast(n)), 2);
+    canvas.drawText(x, y, line[0..n], .node_text);
 }
 
 pub fn drawDiamondNode(canvas: *Canvas, rect: Rect, label: []const u8) void {

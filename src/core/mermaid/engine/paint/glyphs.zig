@@ -2,13 +2,10 @@ const std = @import("std");
 const prim = @import("prim");
 const lattice = @import("../lattice.zig");
 
-const light = [16]u21{ ' ', '╵', '╶', '└', '╷', '│', '┌', '├', '╴', '┘', '─', '┴', '┐', '┤', '┬', '┼' };
-const dotted = [16]u21{ ' ', '┊', '╌', '└', '┊', '┊', '┌', '├', '╌', '┘', '╌', '┴', '┐', '┤', '┬', '┼' };
-const thick = [16]u21{ ' ', '║', '═', '╚', '║', '║', '╔', '╠', '═', '╝', '═', '╩', '╗', '╣', '╦', '╬' };
-const thick_border = [16]u21{ ' ', '╨', '╞', '└', '╥', '║', '┌', '╞', '╡', '┘', '═', '╨', '┐', '╡', '╥', '┼' };
-
-const filled_arrow = [4]u21{ '▲', '▶', '▼', '◀' };
-const open_arrow = [4]u21{ '△', '▷', '▽', '◁' };
+const light = prim.box.light;
+const dotted = prim.box.dotted;
+const thick = prim.box.thick;
+const thick_border = prim.box.thick_border;
 
 const Outline = struct {
     corners: [4]?u21 = @splat(null),
@@ -17,7 +14,7 @@ const Outline = struct {
     lids: bool = false,
 };
 
-const rounded = [4]?u21{ '╭', '╮', '╯', '╰' };
+const rounded = [4]?u21{ prim.box.rounded[0], prim.box.rounded[1], prim.box.rounded[2], prim.box.rounded[3] };
 const slashed = [4]?u21{ '╱', '╲', '╱', '╲' };
 
 const outlines = std.EnumArray(lattice.Shape, Outline).init(.{
@@ -65,8 +62,8 @@ pub fn ink(cell: lattice.Cell) ?u21 {
 fn arrowhead(kind: lattice.ArrowKind, dir: lattice.Dir4) u21 {
     const row: [4]u21 = switch (kind) {
         .none => unreachable,
-        .filled => filled_arrow,
-        .open => open_arrow,
+        .filled => prim.box.filled_arrow,
+        .open => prim.box.open_arrow,
         .circle => @splat('○'),
         .cross => @splat('\u{2715}'),
         .diamond_filled => @splat('◆'),

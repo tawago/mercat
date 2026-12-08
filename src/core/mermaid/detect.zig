@@ -1,4 +1,5 @@
 const std = @import("std");
+const prim = @import("prim");
 const text = @import("text");
 
 pub const Kind = enum {
@@ -23,8 +24,6 @@ const keywords = [_]struct { []const u8, Kind }{
     .{ "erDiagram", .er },
 };
 
-const directions = [_][]const u8{ "TB", "TD", "BT", "LR", "RL" };
-
 const Head = struct { kind: Kind, indented: bool, rest: []const u8 };
 
 fn head(src: []const u8) ?Head {
@@ -48,10 +47,8 @@ pub fn looksLikeBareMermaid(src: []const u8) bool {
 }
 
 fn startsWithDirection(s: []const u8) bool {
-    for (directions) |d| {
-        if (std.mem.startsWith(u8, s, d) and endsWord(s[d.len..])) return true;
-    }
-    return false;
+    const word = s[0..@min(s.len, 2)];
+    return prim.DirectionWord.parse(word) != null and endsWord(s[word.len..]);
 }
 
 fn endsWord(rest: []const u8) bool {

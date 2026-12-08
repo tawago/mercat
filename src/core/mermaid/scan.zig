@@ -30,11 +30,7 @@ pub const Scanner = struct {
     }
 
     pub fn parseDirection(self: *Scanner) Direction {
-        if (self.consumeKeyword("LR")) return .LR;
-        if (self.consumeKeyword("RL")) return .RL;
-        if (self.consumeKeyword("TD")) return .TD;
-        if (self.consumeKeyword("TB")) return .TB;
-        if (self.consumeKeyword("BT")) return .BT;
+        inline for (comptime std.meta.tags(Direction)) |d| if (self.consumeKeyword(@tagName(d))) return d;
         return .TD;
     }
 

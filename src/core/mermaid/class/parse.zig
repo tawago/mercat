@@ -1,4 +1,5 @@
 const std = @import("std");
+const prim = @import("prim");
 const model = @import("model.zig");
 const relation = @import("relation.zig");
 
@@ -104,16 +105,7 @@ const Parser = struct {
         const word = firstWord(rest);
         const tail = trim(rest[word.len..]);
         if (tail.len != 0 and tail[0] != '}') return p.skip();
-        p.d.direction = if (eql(word, "TB") or eql(word, "TD"))
-            .TD
-        else if (eql(word, "BT"))
-            .BT
-        else if (eql(word, "LR"))
-            .LR
-        else if (eql(word, "RL"))
-            .RL
-        else
-            return p.skip();
+        p.d.direction = (prim.DirectionWord.parse(word) orelse return p.skip()).direction();
         return p.statement(tail);
     }
 

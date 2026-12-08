@@ -107,21 +107,21 @@ pub const Canvas = struct {
         const w: i32 = @intCast(rect.width);
         const h: i32 = @intCast(rect.height);
 
-        self.setChar(x, y, style.top_left, priority);
-        self.setChar(x + w - 1, y, style.top_right, priority);
-        self.setChar(x, y + h - 1, style.bottom_left, priority);
-        self.setChar(x + w - 1, y + h - 1, style.bottom_right, priority);
+        self.setChar(x, y, style[0], priority);
+        self.setChar(x + w - 1, y, style[1], priority);
+        self.setChar(x, y + h - 1, style[3], priority);
+        self.setChar(x + w - 1, y + h - 1, style[2], priority);
 
         var col = x + 1;
         while (col < x + w - 1) : (col += 1) {
-            self.setChar(col, y, style.horizontal, priority);
-            self.setChar(col, y + h - 1, style.horizontal, priority);
+            self.setChar(col, y, LineChars.horizontal, priority);
+            self.setChar(col, y + h - 1, LineChars.horizontal, priority);
         }
 
         var row = y + 1;
         while (row < y + h - 1) : (row += 1) {
-            self.setChar(x, row, style.vertical, priority);
-            self.setChar(x + w - 1, row, style.vertical, priority);
+            self.setChar(x, row, LineChars.vertical, priority);
+            self.setChar(x + w - 1, row, LineChars.vertical, priority);
         }
     }
 
