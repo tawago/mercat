@@ -15,48 +15,24 @@ pub const Assignment = struct {
     }
 };
 
-fn overlapsAny(claims: []const LaneClaim, members: []const u32, c: LaneClaim) bool {
-    for (members) |mi| {
-        const m = claims[mi];
-        if (!(c.hi < m.lo or c.lo > m.hi)) return true;
-    }
-    return false;
-}
-
 pub fn assign(a: std.mem.Allocator, claims: []const LaneClaim, stack_gap: i32) error{OutOfMemory}!Assignment {
     const lane_of = try a.alloc(u32, claims.len);
     errdefer a.free(lane_of);
-    const Lane = struct { members: std.ArrayListUnmanaged(u32), max_base: i32 };
-    var lanes_buf: std.ArrayListUnmanaged(Lane) = .empty;
-    defer {
-        for (lanes_buf.items) |*ln| ln.members.deinit(a);
-        lanes_buf.deinit(a);
-    }
+    var bases: std.ArrayListUnmanaged(i32) = .empty;
+    defer bases.deinit(a);
     for (claims, 0..) |c, i| {
-        var chosen: ?usize = null;
-        for (lanes_buf.items, 0..) |ln, li| {
-            if (!overlapsAny(claims, ln.members.items, c)) {
-                chosen = li;
-                break;
-            }
+        var lane: u32 = 0;
+        while (lane < bases.items.len) : (lane += 1) {
+            const taken = for (claims[0..i], lane_of[0..i]) |m, held| {
+                if (held == lane and c.hi >= m.lo and c.lo <= m.hi) break true;
+            } else false;
+            if (!taken) break;
         }
-        const li = chosen orelse blk: {
-            try lanes_buf.append(a, .{ .members = .empty, .max_base = std.math.minInt(i32) });
-            break :blk lanes_buf.items.len - 1;
-        };
-        var ln = &lanes_buf.items[li];
-        try ln.members.append(a, @intCast(i));
-        if (c.base > ln.max_base) ln.max_base = c.base;
-        lane_of[i] = @intCast(li);
+        if (lane == bases.items.len) try bases.append(a, c.base);
+        bases.items[lane] = @max(bases.items[lane], c.base);
+        lane_of[i] = lane;
     }
-    const lane_pos = try a.alloc(i32, lanes_buf.items.len);
-    errdefer a.free(lane_pos);
-    var prev_pos: i32 = std.math.minInt(i32);
-    for (lanes_buf.items, 0..) |ln, li| {
-        var pos = ln.max_base;
-        if (prev_pos != std.math.minInt(i32) and pos <= prev_pos) pos = prev_pos + stack_gap;
-        prev_pos = pos;
-        lane_pos[li] = pos;
-    }
+    const lane_pos = try a.alloc(i32, bases.items.len);
+    for (bases.items, lane_pos, 0..) |base, *pos, lane| pos.* = if (lane > 0 and base <= lane_pos[lane - 1]) lane_pos[lane - 1] + stack_gap else base;
     return .{ .lane_of = lane_of, .lane_pos = lane_pos };
 }
