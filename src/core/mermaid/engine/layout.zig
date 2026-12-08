@@ -294,29 +294,17 @@ pub fn restack(lg: sugiyama.LayeredGraph, geom: []NodeGeom, layer_h: []u32, v_sp
 }
 
 test {
-    _ = @import("layout/back_edges_test.zig");
-    _ = @import("layout/bbox_test.zig");
     _ = @import("layout/bundle_commit_test.zig");
-    _ = @import("layout/crossing_test.zig");
-    _ = @import("layout/decascade_test.zig");
     _ = @import("layout/fan_lanes_test.zig");
     _ = @import("layout/fan_provenance_test.zig");
     _ = @import("layout/fan_test.zig");
     _ = @import("layout/gap_rows_test.zig");
-    _ = @import("layout/lanes_test.zig");
-    _ = @import("layout/layer_axis_test.zig");
-    _ = @import("layout/layout_test.zig");
-    _ = @import("layout/mirror_test.zig");
+    _ = @import("layout/place_test.zig");
     _ = @import("layout/port_plan_test.zig");
     _ = @import("layout/ports_test.zig");
-    _ = @import("layout/pressure_test.zig");
-    _ = @import("layout/rank_grid_test.zig");
     _ = @import("layout/route_clearance_test.zig");
-    _ = @import("layout/sizing_test.zig");
     _ = @import("layout/sketch_props_test.zig");
     _ = @import("layout/slots_border_test.zig");
     _ = @import("layout/slots_settle_test.zig");
     _ = @import("layout/slots_test.zig");
-    _ = @import("layout/sugiyama_test.zig");
-    _ = @import("layout/x_assign_test.zig");
 }
