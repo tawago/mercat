@@ -36,9 +36,6 @@ fn indexIn(pal: []const Rgb, c: ?Rgb) u8 {
     return 0;
 }
 
-pub fn ofNode(lat: *const lattice.Lattice, np: sketch.NodePlacement) u8 {
-    return index(lat, np.outline);
-}
 
 pub fn ofOrigin(lat: *const lattice.Lattice, origin: prim.EdgeId) u8 {
     return if (origin < lat.edge_colours.len) lat.edge_colours[origin] else 0;
@@ -64,8 +61,4 @@ pub fn ofCrossbarCell(lat: *const lattice.Lattice, rail: sketch.Rail, x: i32) u8
 
 pub fn merge(a: u8, b: u8) u8 {
     return if (a == b) a else 0;
-}
-
-test {
-    _ = @import("colour_test.zig");
 }

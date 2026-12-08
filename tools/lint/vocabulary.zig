@@ -59,7 +59,7 @@ pub const table = [_]Row{
     },
     .{
         .token = "repairReciprocalStrokes",
-        .why = "DELETED mechanism: the post-walk pass that re-added a neighbour bit toward any reciprocating edge_segment. It ran before the side table was attached and was handed no crossing context, so it could not tell a legal bundle sharer from the foreign arm the crossing rule had just refused — and it put both back, painting a junction no source declares. The remedy for a false disconnect is evidence upstream (declare the sharing relation as a ledger.Bundle so the refusal never fires on a legal sharer), never an additive repair downstream. raster/reconcile.zig CLEARS only",
+        .why = "DELETED mechanism: the post-walk pass that re-added a neighbour bit toward any reciprocating edge_segment. It ran before the side table was attached and was handed no crossing context, so it could not tell a legal bundle sharer from the foreign arm the crossing rule had just refused — and it put both back, painting a junction no source declares. The remedy for a false disconnect is evidence upstream (declare the sharing relation as a ledger.Bundle so the refusal never fires on a legal sharer), never an additive repair downstream. reconcile in raster/ink_paths.zig CLEARS only",
     },
     .{
         .token = "ensureBaseApproachLengthen",
@@ -67,7 +67,7 @@ pub const table = [_]Row{
     },
     .{
         .token = "pub fn weld",
-        .why = "raster/arrow_base's pass is receiveBase (rename wave B); 'weld' stays as the event vocabulary (c_border_arm_weld, the weld-order pin), never as a function name",
+        .why = "raster/ink_faults's arrow-base pass is receiveBase (rename wave B); 'weld' stays as the event vocabulary (c_border_arm_weld, the weld-order pin), never as a function name",
     },
     .{
         .token = "fan_out_trunk",
@@ -79,7 +79,7 @@ pub const table = [_]Row{
     },
     .{
         .token = "BusBar",
-        .why = "the first-class fan rail type is sketch.Rail, and its horizontal span is the `crossbar` field; the whole camelCase family went with it (rasterizeRails, drawRail, translateRail, conflictsRails/RailArrows/RailJunctions, railDirection, checkRails), and the lowercase family followed (raster/rails.zig, Sketch.rails)",
+        .why = "the first-class fan rail type is sketch.Rail, and its horizontal span is the `crossbar` field; the whole camelCase family went with it (rasterizeRails, drawRail, translateRail, conflictsRails/RailArrows/RailJunctions, railDirection, checkRails), and the lowercase family followed (raster/ink_paths.zig, Sketch.rails)",
     },
     .{
         .token = "fan_busbar",
@@ -111,7 +111,7 @@ pub const table = [_]Row{
     },
     .{
         .token = "stampFanTrunks",
-        .why = "the post-hoc grid re-derivation of fan roles is gone: roles are stamped from producer facts (raster/fan_roles.markShared at write time) and the fan-OUT strip resolved from the Sketch's pivot geometry (raster/fan_roles.resolveMasks). Never re-infer a role by scanning the finished lattice",
+        .why = "the post-hoc grid re-derivation of fan roles is gone: roles are stamped from producer facts (raster/ink_paths.markShared at write time) and the fan-OUT strip resolved from the Sketch's pivot geometry (raster/ink_paths.resolveMasks). Never re-infer a role by scanning the finished lattice",
     },
     .{
         .token = "MERCAT_FANROLE_SHADOW",

@@ -2,6 +2,7 @@ const std = @import("std");
 const sg = @import("engine/sem_graph.zig");
 const sketch = @import("engine/sketch.zig");
 const lattice = @import("engine/lattice.zig");
+const paint = @import("engine/paint.zig");
 const flow_parse = @import("flowchart/parse.zig");
 const class_parse = @import("class/parse.zig");
 const class_graph = @import("class/graph.zig");
@@ -152,3 +153,62 @@ pub const Grid = struct {
         return null;
     }
 };
+
+pub fn pts(comptime xy: []const i32) []const sketch.Point {
+    const out = comptime blk: {
+        var buf: [xy.len / 2]sketch.Point = undefined;
+        for (&buf, 0..) |*p, i| p.* = .{ .x = xy[2 * i], .y = xy[2 * i + 1] };
+        break :blk buf;
+    };
+    return &out;
+}
+
+pub fn arms(comptime letters: []const u8) lattice.Neighbours {
+    var n: lattice.Neighbours = .{};
+    inline for (letters) |c| @field(n, &.{c}) = true;
+    return n;
+}
+
+pub const Ink = struct { role: lattice.EdgeRole = .forward, cohabit: lattice.Cohabit = .alone, kind: lattice.EdgeKind = .solid };
+
+pub fn seg(edge: lattice.EdgeId, comptime a: []const u8, o: Ink) lattice.Cell {
+    return .{ .occupant = .{ .edge_segment = .{ .edge = edge, .kind = o.kind, .role = o.role, .cohabit = o.cohabit } }, .neighbours = arms(a), .stroke_kind = o.kind };
+}
+
+pub fn head(edge: lattice.EdgeId, dir: lattice.Dir4, comptime a: []const u8) lattice.Cell {
+    return .{ .occupant = .{ .arrowhead = .{ .dir = dir, .edge = edge } }, .neighbours = arms(a) };
+}
+
+pub fn wall(node: lattice.NodeId, role: lattice.BorderRole, comptime a: []const u8) lattice.Cell {
+    return .{ .occupant = .{ .node_border = .{ .node = node, .role = role } }, .neighbours = arms(a) };
+}
+
+pub fn fill(lat: lattice.Lattice, x0: u32, y0: u32, x1: u32, y1: u32, cell: lattice.Cell) void {
+    var y = y0;
+    while (y <= y1) : (y += 1) {
+        var x = x0;
+        while (x <= x1) : (x += 1) lat.at(x, y).* = cell;
+    }
+}
+
+pub fn expectRows(lat: lattice.Lattice, y0: usize, want: []const u8) !void {
+    const text = try paint.paint(arena(), lat, 0);
+    var start: usize = 0;
+    for (0..y0) |_| start = std.mem.indexOfScalarPos(u8, text, start, '\n').? + 1;
+    var end = start;
+    for (0..std.mem.count(u8, want, "\n") + 1) |_| end = std.mem.indexOfScalarPos(u8, text, end, '\n').? + 1;
+    try std.testing.expectEqualStrings(want, text[start .. end - 1]);
+}
+
+pub fn textAt(lat: lattice.Lattice, x: u32, y: u32) u21 {
+    return switch (lat.atConst(x, y).occupant) {
+        .label_char => |c| c,
+        else => 0,
+    };
+}
+
+pub fn textCells(lat: lattice.Lattice) u32 {
+    var n: u32 = 0;
+    for (lat.cells) |c| n += @intFromBool(c.occupant == .label_char or c.occupant == .label_cont);
+    return n;
+}

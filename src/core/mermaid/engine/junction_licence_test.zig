@@ -5,7 +5,6 @@ const bundle_mod = @import("base/bundle.zig");
 const permits = @import("ledger/permits.zig");
 const select = @import("select.zig");
 const raster = @import("raster.zig");
-const crossings = @import("raster/crossings.zig");
 const lattice = @import("lattice.zig");
 const sketch_mod = @import("sketch.zig");
 const sem_graph = @import("sem_graph.zig");
@@ -352,7 +351,7 @@ test "junction licence: rail membership at both ends — the tap cell reads both
         const x: u32 = @intCast(rail.taps[1].at.x);
         const y: u32 = @intCast(rail.taps[1].at.y);
         try testing.expectEqual(bc, ownerOf(r.report.lattice.atConst(x, y)).?);
-        try testing.expect(s.sharing.sameBundle(bc, ac, crossings.bundleCellAt(x, y)));
+        try testing.expect(s.sharing.sameBundle(bc, ac, .{ .x = @intCast(x), .y = @intCast(y) }));
         try expectNoRasterDefect(r.report);
 
         try testing.expectEqual(@as(usize, 2), s.rails.len);
@@ -383,7 +382,7 @@ test "junction licence: rail membership at both ends — the tap cell reads both
         const x: u32 = @intCast(rail.taps[1].at.x);
         const y: u32 = @intCast(rail.taps[1].at.y);
         try testing.expectEqual(ac, ownerOf(r.report.lattice.atConst(x, y)).?);
-        try testing.expect(s.sharing.sameBundle(ac, bc, crossings.bundleCellAt(x, y)));
+        try testing.expect(s.sharing.sameBundle(ac, bc, .{ .x = @intCast(x), .y = @intCast(y) }));
         try expectNoRasterDefect(r.report);
     }
 }
