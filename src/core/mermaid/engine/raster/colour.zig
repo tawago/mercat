@@ -36,9 +36,6 @@ fn indexIn(pal: []const Rgb, c: ?Rgb) u8 {
     return 0;
 }
 
-pub fn ofNode(lat: *const lattice.Lattice, np: sketch.NodePlacement) u8 {
-    return index(lat, np.outline);
-}
 
 pub fn ofOrigin(lat: *const lattice.Lattice, origin: prim.EdgeId) u8 {
     return if (origin < lat.edge_colours.len) lat.edge_colours[origin] else 0;

@@ -467,3 +467,46 @@ test "the relation of a cell to a host: own ink reads by its cohabitation, forei
     const h = labels.Host.of(9, .{ 1, 2 }, .{ .x = 0, .y = 1 }, .{ .x = 7, .y = 1 });
     for (rows) |r| try testing.expectEqual(r[3], labels.relationAt(&lat, h, r[0], r[1]));
 }
+
+const Read = struct { i32, i32, i32, bool };
+
+fn readingsOf(nodes: []const sketch.NodePlacement, poly: ?[]const sketch.Point, head: bool, rails: []const sketch.Rail, side: []const bool) ![]const labels.Reading {
+    var s = kit.emptySketch(40, 40, .TD);
+    s.nodes = nodes;
+    if (poly) |p| s.edges = try kit.arena().dupe(sketch.EdgePath, &.{kit.makeEdge(0, p, .{ .arrow_to = if (head) .filled else .none })});
+    s.rails = rails;
+    s.end_side = side;
+    return labels.readings(kit.arena(), s);
+}
+
+fn expectReads(all: []const labels.Reading, count: usize, rows: []const Read) !void {
+    try testing.expectEqual(count, all.len);
+    for (rows) |r| try testing.expectEqual(r[3], labels.reads(all, r[0], r[1], r[2]));
+}
+
+const stacked = [_]sketch.NodePlacement{ kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }), kit.mkPlacement(1, .{ .x = 0, .y = 12, .w = 5, .h = 3 }), kit.mkPlacement(2, .{ .x = 8, .y = 12, .w = 5, .h = 3 }) };
+
+test "an edge the Graph gives no end side has no end reading, so a flowchart's mid labels go where they always went" {
+    try expectReads(try readingsOf(&stacked, pts(&.{ 2, 2, 2, 12 }), true, &.{}, &.{}), 0, &.{});
+    try expectReads(try readingsOf(&stacked, pts(&.{ 2, 2, 2, 12 }), true, &.{}, &.{false}), 0, &.{});
+}
+
+test "right of a vertical end run a text reads as the end from beside the head's base to the nearer half, and never on the other side; a middle point on a straight run does not cut the reading short" {
+    try expectReads(try readingsOf(&stacked, pts(&.{ 2, 2, 2, 12 }), true, &.{}, &.{true}), 2, &.{ .{ 3, 3, 1, true }, .{ 3, 6, 4, true }, .{ 3, 7, 1, false }, .{ 3, 10, 1, true }, .{ 3, 11, 1, false }, .{ -3, 6, 4, false }, .{ 4, 6, 1, false } });
+    try expectReads(try readingsOf(&stacked, pts(&.{ 2, 2, 2, 4, 2, 12 }), true, &.{}, &.{true}), 2, &.{.{ 3, 5, 1, true }});
+}
+
+test "below a horizontal end run a text reads as the end where a cell stands under a host cell, and under the tip by its first cell at a left face and its last at a right face" {
+    const nodes = [_]sketch.NodePlacement{ stacked[0], kit.mkPlacement(1, .{ .x = 20, .y = 0, .w = 5, .h = 3 }) };
+    try expectReads(try readingsOf(&nodes, pts(&.{ 4, 1, 20, 1 }), false, &.{}, &.{true}), 2, &.{ .{ 6, 2, 3, true }, .{ 6, 0, 3, false }, .{ 12, 2, 1, false }, .{ 1, 2, 5, true }, .{ 0, 2, 5, false }, .{ 19, 2, 4, true }, .{ 20, 2, 4, false } });
+}
+
+test "the ends of relations drawn on a shared tree read too: the pivot's end of the stem and each tap's end" {
+    const taps = [_]sketch.Tap{
+        .{ .edge = 0, .node = 1, .at = .{ .x = 2, .y = 6 }, .landing = .{ .x = 2, .y = 12 } },
+        .{ .edge = 1, .node = 2, .at = .{ .x = 10, .y = 6 }, .landing = .{ .x = 10, .y = 12 } },
+    };
+    const rails = [_]sketch.Rail{.{ .pivot = 0, .stem = pts(&.{ 2, 2, 2, 6 }), .crossbar = .{ .{ .x = 2, .y = 6 }, .{ .x = 10, .y = 6 } }, .taps = &taps, .kind = .solid }};
+    try expectReads(try readingsOf(&stacked, null, false, &rails, &.{ true, true }), 4, &.{ .{ 3, 4, 1, true }, .{ 11, 9, 1, true }, .{ 11, 5, 1, false } });
+    try expectReads(try readingsOf(&stacked, null, false, &rails, &.{ false, false }), 0, &.{});
+}

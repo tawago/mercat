@@ -668,5 +668,4 @@ fn verdict(lat: *const lattice.Lattice, h: Host, run: text.Run, lx: i32, ly: i32
 
 test {
     _ = @import("labels_test.zig");
-    _ = @import("end_reading_test.zig");
 }
