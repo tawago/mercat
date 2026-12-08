@@ -22,9 +22,7 @@ pub fn routes(c: Candidate) bool {
     return true;
 }
 
-pub fn choose(aa: std.mem.Allocator, graph: sem_graph.SemGraph, candidates: []const Candidate, subgraph_edges: prim.SubgraphEdges) !usize {
-    return select.chooseIndex(aa, graph, candidates, subgraph_edges);
-}
+pub const choose = select.chooseIndex;
 
 pub fn evaluate(aa: std.mem.Allocator, graph: sem_graph.SemGraph, candidates: []const Candidate, index: usize, subgraph_edges: prim.SubgraphEdges) !Evaluation {
     return select.evaluate(aa, candidates[index].sketch, graph.direction, @intCast(index), subgraph_edges);

@@ -8,14 +8,6 @@ const raster = @import("raster.zig");
 const painter = @import("paint.zig");
 const testing = std.testing;
 
-fn styledEdge(id: u32, from: u32, to: u32, kind: sg.EdgeKind, from_arrow: sg.ArrowEnd, to_arrow: sg.ArrowEnd, label: ?[]const u8) sg.Edge {
-    return .{ .id = id, .from = from, .to = to, .kind = kind, .arrow_from = from_arrow, .arrow_to = to_arrow, .label = label };
-}
-
-fn graph(direction: sg.Direction, nodes: []const sg.Node, edges: []const sg.Edge, clusters: []const sg.Cluster) sg.SemGraph {
-    return .{ .direction = direction, .nodes = nodes, .edges = edges, .clusters = clusters, .classes = &.{}, .arena = null };
-}
-
 fn productionLayout(a: std.mem.Allocator, g: sg.SemGraph) !sketch.Sketch {
     const built = try permits_mod.build(a, g, .joined);
     return coords.layout(a, g, .{ .bundle_permits = &built.plan });
@@ -49,7 +41,7 @@ test "port plan: two and three identical arrows, and a duplicate (labelled or no
         }
         if (c.leaf) edges[c.dups] = kit.mkEdge(@intCast(c.dups), 0, 2);
         const n = c.dups + @intFromBool(c.leaf);
-        const g = graph(.TD, nodes[0 .. 2 + @as(usize, @intFromBool(c.leaf))], edges[0..n], &.{});
+        const g = kit.mkGraph(.TD, nodes[0 .. 2 + @as(usize, @intFromBool(c.leaf))], edges[0..n]);
         const s = try productionLayout(a, g);
         try expectTerminalEvidence(a, g, s, n);
     }
