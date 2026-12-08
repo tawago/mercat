@@ -2,7 +2,7 @@ const std = @import("std");
 const sketch = @import("../sketch.zig");
 const sg = @import("../sem_graph.zig");
 const ledger = @import("../base/ledger.zig");
-const stitch_sharing = @import("stitch_sharing.zig");
+const stitch_sharing = @import("stitch.zig");
 const rail_star = @import("../base/rail_star.zig");
 
 pub fn count(graph: sg.SemGraph) u32 {
@@ -56,48 +56,35 @@ fn rename(renamed: []const ?ledger.CandidateBundleId, groups: []const ledger.Can
     return null;
 }
 
-pub const Part = struct {
-    sketch: sketch.Sketch,
-    first: i32,
-};
+pub const Part = struct { sketch: sketch.Sketch, first: i32 };
+
+fn lead(r: sketch.Rect, dir: sketch.Direction) i32 {
+    return switch (dir) {
+        .TD => r.y,
+        .BT => r.bottom(),
+        .LR => r.x,
+        .RL => r.right(),
+    };
+}
 
 pub fn firstLine(s: sketch.Sketch, firsts: []const sg.NodeId) i32 {
     var line: ?i32 = null;
     for (s.nodes) |p| {
         if (std.mem.indexOfScalar(sg.NodeId, firsts, p.id) == null) continue;
-        const at = switch (s.direction) {
-            .TD => p.rect.y,
-            .BT => p.rect.bottom(),
-            .LR => p.rect.x,
-            .RL => p.rect.right(),
-        };
-        line = if (line) |l| switch (s.direction) {
-            .TD, .LR => @min(l, at),
-            .BT, .RL => @max(l, at),
-        } else at;
+        const at = lead(p.rect, s.direction);
+        line = if (line) |l| (if (s.direction == .TD or s.direction == .LR) @min(l, at) else @max(l, at)) else at;
     }
-    return line orelse switch (s.direction) {
-        .TD => s.bbox.y,
-        .BT => s.bbox.bottom(),
-        .LR => s.bbox.x,
-        .RL => s.bbox.right(),
-    };
+    return line orelse lead(s.bbox, s.direction);
 }
 
-pub const Box = struct {
-    across: u32,
-    along: u32,
-    rise: i32,
-};
+pub const Box = struct { across: u32, along: u32, rise: i32 };
 
 fn boxOf(p: Part) Box {
     const b = p.sketch.bbox;
-    return switch (p.sketch.direction) {
-        .TD => .{ .across = b.w, .along = b.h, .rise = p.first - b.y },
-        .BT => .{ .across = b.w, .along = b.h, .rise = b.bottom() - p.first },
-        .LR => .{ .across = b.h, .along = b.w, .rise = p.first - b.x },
-        .RL => .{ .across = b.h, .along = b.w, .rise = b.right() - p.first },
-    };
+    const dir = p.sketch.direction;
+    const upright = dir == .TD or dir == .BT;
+    const rise = p.first - lead(b, dir);
+    return .{ .across = if (upright) b.w else b.h, .along = if (upright) b.h else b.w, .rise = if (dir == .TD or dir == .LR) rise else -rise };
 }
 
 pub fn arrange(arena: std.mem.Allocator, boxes: []const Box, blank: u32, width: u32, wraps: bool) error{OutOfMemory}![]sketch.Point {
@@ -161,11 +148,7 @@ pub fn join(arena: std.mem.Allocator, parts: []const Part, blank: u32) error{Out
         try out.nodes.appendSlice(arena, s.nodes);
         try out.addInk(arena, s);
         try out.bundles.appendSlice(arena, s.sharing.bundles);
-        for (s.sharing.claims) |c| {
-            var renamed = c;
-            renamed.id = @intCast(claims.items.len + 1);
-            try claims.append(arena, renamed);
-        }
+        try claims.appendSlice(arena, s.sharing.claims);
         try joins.append(arena, .{ .bundles = s.sharing.realized });
         try fused.appendSlice(arena, s.sharing.realized.fused);
         for (s.diagnostics) |d| if (d != .width_overflow) try diagnostics.append(arena, d);
@@ -175,12 +158,9 @@ pub fn join(arena: std.mem.Allocator, parts: []const Part, blank: u32) error{Out
     if (joined.bbox.w > budget.max_width) try diagnostics.append(arena, .width_overflow);
     joined.sharing.realized = try stitch_sharing.merge(arena, joins.items);
     joined.sharing.realized.fused = fused.items;
+    for (claims.items, 1..) |*c, id| c.id = @intCast(id);
     joined.sharing.claims = claims.items;
     joined.diagnostics = diagnostics.items;
     joined.molecules = rects;
     return joined;
-}
-
-test {
-    _ = @import("molecules_test.zig");
 }

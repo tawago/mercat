@@ -1,319 +1,314 @@
 const std = @import("std");
 const prim = @import("prim");
 const sketch = @import("../sketch.zig");
-const clearance = @import("bridge_clearance.zig");
 const scene = @import("bridge_scene.zig");
-const corridors = @import("corridors.zig");
-const requests = @import("bridge_requests.zig");
-const bridge_rails = @import("bridge_rails.zig");
+const rail_star = @import("../base/rail_star.zig");
+const bridge_fans = @import("bridge_fans.zig");
 const types = @import("bridge_types.zig");
-const private = @import("bridge_private.zig");
 const maze = @import("bridge_maze.zig");
 
 pub const Crossing = types.Crossing;
+pub const Scene = types.Scene;
+pub const sceneObstacles = scene.sceneObstacles;
 const Pending = types.Pending;
-const Sides = types.Sides;
+const RailEnd = types.RailEnd;
+const Obstacles = scene.Obstacles;
+const Pt = sketch.Point;
+const Dir4 = sketch.Dir4;
+const ends = [2]RailEnd{ .start, .end };
 
-pub fn route(
-    arena: std.mem.Allocator,
-    crossings: []const Crossing,
-    placements: []const sketch.NodePlacement,
-    clusters: []const sketch.ClusterFrame,
-    rails: []const sketch.Rail,
-    edge_paths: []const sketch.EdgePath,
-    dir: sketch.Direction,
-    build: prim.BridgeBuild,
-) error{OutOfMemory}![]sketch.EdgePath {
-    const obstacles = try sceneObstacles(arena, rails, edge_paths);
-    const pends = try collect(arena, crossings, placements, clusters, dir);
+pub fn route(arena: std.mem.Allocator, crossings: []const Crossing, s: Scene, dir: sketch.Direction, build: prim.BridgeBuild) error{OutOfMemory}![]sketch.EdgePath {
+    const ink = try sceneObstacles(arena, s.rails, s.edge_paths);
+    var with_runs = try scene.Ink.from(arena, ink);
+    for (s.edge_paths) |e| try with_runs.legs(arena, e.polyline);
+    const pends = try collect(arena, crossings, s, dir);
     for (pends) |*p| p.resetJog();
-    try requests.assignJogs(arena, pends, clusters, obstacles);
-    try disciplineFaces(arena, pends, placements, clusters);
-    slideOffArrowheads(pends, obstacles);
-    try privatePorts(arena, pends, placements, clusters, obstacles, edge_paths);
-    try requests.assignJogs(arena, pends, clusters, obstacles);
-    if (try private.sortPorts(arena, pends, placements, placements, isElbow)) try requests.assignJogs(arena, pends, clusters, obstacles);
-
-    if (build == .railed) {
-        const full = try bridge_rails.withStaticRuns(arena, obstacles, edge_paths);
-        try bridge_rails.overrideJogs(arena, pends, placements, clusters, full);
-    }
-    try private.orderJogs(arena, pends);
-    const paths = try buildPaths(arena, pends, placements, clusters, try withPortStubs(arena, crossings, obstacles, edge_paths), build == .dodged);
-    try maze.reroute(arena, pends, paths, .{ .placements = placements, .clusters = clusters, .rails = rails, .edge_paths = edge_paths });
+    try assignJogs(arena, pends, s.clusters, ink);
+    try disciplineFaces(arena, pends, s);
+    slideOffArrowheads(pends, ink);
+    privatePorts(pends, s, ink, with_runs.seen());
+    try assignJogs(arena, pends, s.clusters, ink);
+    if (try sortPorts(arena, pends, s.placements)) try assignJogs(arena, pends, s.clusters, ink);
+    if (build == .railed) try overrideJogs(arena, pends, s, with_runs.seen());
+    const paths = try buildPaths(arena, pends, s, ink, build == .dodged);
+    try maze.reroute(arena, pends, paths, s);
     return paths;
 }
 
-fn withPortStubs(arena: std.mem.Allocator, crossings: []const Crossing, obstacles: clearance.Obstacles, edge_paths: []const sketch.EdgePath) error{OutOfMemory}!clearance.Obstacles {
-    for (crossings) |c| {
-        if (!c.private) continue;
-        var heads: std.ArrayListUnmanaged(Pt) = .empty;
-        try heads.appendSlice(arena, obstacles.heads);
-        for (edge_paths) |e| if (e.polyline.len >= 2) try heads.appendSlice(arena, &scene.portStubs(e.polyline));
-        return .{ .heads = heads.items, .runs = obstacles.runs };
-    }
-    return obstacles;
-}
-
-fn collect(
-    arena: std.mem.Allocator,
-    crossings: []const Crossing,
-    placements: []const sketch.NodePlacement,
-    clusters: []const sketch.ClusterFrame,
-    dir: sketch.Direction,
-) error{OutOfMemory}![]Pending {
+fn collect(arena: std.mem.Allocator, crossings: []const Crossing, s: Scene, dir: sketch.Direction) error{OutOfMemory}![]Pending {
     var pends: std.ArrayListUnmanaged(Pending) = .empty;
     for (crossings) |c| {
-        const gf = c.from;
-        const gt = c.to;
-        const from_p = sketch.placementById(placements, gf) orelse continue;
-        const to_p = sketch.placementById(placements, gt) orelse continue;
-
-        const from_box = boxOf(clusters, from_p) orelse from_p.rect;
-        const to_box = boxOf(clusters, to_p) orelse to_p.rect;
-        const sides = relSides(from_box, to_box, dir);
+        const from = sketch.placementById(s.placements, c.from) orelse continue;
+        const to = sketch.placementById(s.placements, c.to) orelse continue;
+        const to_box = boxOf(s.clusters, to);
+        const sides = relSides(boxOf(s.clusters, from), to_box, dir);
         try pends.append(arena, .{
             .cross = c,
-            .gf = gf,
-            .gt = gt,
-            .from_rect = from_p.rect,
-            .to_rect = to_p.rect,
+            .gf = c.from,
+            .gt = c.to,
+            .from_rect = from.rect,
+            .to_rect = to.rect,
             .to_box = to_box,
             .sides = sides,
-            .start = from_p.rect.port(sides.exit, corridors.sideOffset(from_p.rect, sides.exit)),
-            .end = to_p.rect.port(sides.entry, corridors.sideOffset(to_p.rect, sides.entry)),
-            .off_from = corridors.sideOffset(from_p.rect, sides.exit),
-            .off_to = corridors.sideOffset(to_p.rect, sides.entry),
-            .from_frame = corridors.drawnFrame(clusters, from_p),
-            .to_frame = corridors.drawnFrame(clusters, to_p),
+            .start = from.rect.port(sides.exit, scene.sideOffset(from.rect, sides.exit)),
+            .end = to.rect.port(sides.entry, scene.sideOffset(to.rect, sides.entry)),
+            .from_frame = scene.drawnFrame(s.clusters, from),
+            .to_frame = scene.drawnFrame(s.clusters, to),
             .pref = null,
         });
     }
     return pends.toOwnedSlice(arena);
 }
 
-fn disciplineFaces(
-    arena: std.mem.Allocator,
-    pends: []Pending,
-    placements: []const sketch.NodePlacement,
-    clusters: []const sketch.ClusterFrame,
-) error{OutOfMemory}!void {
-    const pairs = try arena.alloc(corridors.Pair, pends.len);
-    for (pends, pairs) |p, *q| {
-        const exit_frame: ?sketch.ClusterId = if (scene.rerouted(p, placements)) null else p.from_frame;
-        q.* = .{
-            .from = .{ .node = p.gf, .rect = p.from_rect, .side = p.sides.exit, .frame = exit_frame },
-            .to = .{ .node = p.gt, .rect = p.to_rect, .side = p.sides.entry, .frame = p.to_frame },
-        };
-    }
-    for (pends, try corridors.discipline(arena, pairs, clusters, placements)) |*p, r| {
-        corridors.slide(&p.start, p.sides.exit, r.from_coord);
-        corridors.slide(&p.end, p.sides.entry, r.to_coord);
-        p.off_from = r.from_off;
-        p.off_to = r.to_off;
-        p.resetJog();
-    }
+fn boxOf(clusters: []const sketch.ClusterFrame, p: sketch.NodePlacement) sketch.Rect {
+    return scene.rectOf(clusters, p.cluster_id orelse return p.rect) orelse p.rect;
 }
 
-fn slideOffArrowheads(pends: []Pending, obstacles: clearance.Obstacles) void {
+fn relSides(f: sketch.Rect, t: sketch.Rect, dir: sketch.Direction) types.Sides {
+    const x_overlap = f.x < t.right() and t.x < f.right();
+    const y_overlap = f.y < t.bottom() and t.y < f.bottom();
+    const vertical = if (!y_overlap and !x_overlap) dir == .TD or dir == .BT else !y_overlap;
+    if (vertical) return if (t.center().y >= f.center().y) .{ .exit = .south, .entry = .north } else .{ .exit = .north, .entry = .south };
+    return if (t.center().x >= f.center().x) .{ .exit = .east, .entry = .west } else .{ .exit = .west, .entry = .east };
+}
+
+fn movePort(p: *Pending, end: RailEnd, c: i32) void {
+    scene.slide(if (end == .start) &p.start else &p.end, p.side(end), c);
+}
+
+pub fn disciplineFaces(arena: std.mem.Allocator, pends: []Pending, s: Scene) error{OutOfMemory}!void {
+    var reqs: std.ArrayListUnmanaged(scene.FaceReq) = .empty;
+    var owner: std.ArrayListUnmanaged(struct { *Pending, RailEnd }) = .empty;
+    for (pends) |*p| {
+        const frames = [2]?sketch.ClusterId{ if (scene.rerouted(p.*, s.placements)) null else p.from_frame, p.to_frame };
+        if (frames[0] != null and frames[0] == frames[1]) continue;
+        for (ends, frames) |end, frame| {
+            const f = frame orelse continue;
+            const rect = if (end == .start) p.from_rect else p.to_rect;
+            const side = p.side(end);
+            const rng = scene.faceRange(rect, side);
+            const run: scene.Span = if (scene.rectOf(s.clusters, f)) |fr| scene.approachRun(fr, rect, side) else .{ .lo = 0, .hi = -1 };
+            try reqs.append(arena, .{
+                .frame = f,
+                .side = side,
+                .want = scene.centre(rect, side),
+                .lo = rng.lo,
+                .hi = rng.hi,
+                .group = scene.groupKey(if (end == .start) p.gf else p.gt, side),
+                .run_lo = run.lo,
+                .run_hi = run.hi,
+                .skip_a = p.gf,
+                .skip_b = p.gt,
+            });
+            try owner.append(arena, .{ p, end });
+        }
+    }
+    for (owner.items, try scene.resolveFaces(arena, reqs.items, s)) |o, coord| movePort(o[0], o[1], coord);
+    for (pends) |*p| p.resetJog();
+}
+
+fn slideOffArrowheads(pends: []Pending, ink: Obstacles) void {
     for (pends, 0..) |*p, pi| {
-        const shared_start = p.start;
-        if (!slideOffHeads(&p.start, p.sides.exit, p.gf, p.from_rect, obstacles, pends, pi)) continue;
-        p.off_from = corridors.portOffset(p.from_rect, p.sides.exit, p.start.along(p.sides.exit));
+        const shared = p.start;
+        const side = p.sides.exit;
+        if (!p.from_rect.face(side, shared.along(side)).step(side).in(ink.heads)) continue;
+        const rng = scene.faceRange(p.from_rect, side);
+        var outward: scene.Outward = .{ .from = shared.along(side), .reach = rng.hi - rng.lo };
+        const c = while (outward.next()) |c| {
+            if (c < rng.lo or c > rng.hi or ink.covers(p.from_rect.face(side, c).step(side)) or faceTaken(pends, pi, p.gf, side, c, true)) continue;
+            break c;
+        } else continue;
+        movePort(p, .start, c);
         p.resetJog();
         for (pends[pi + 1 ..]) |*q| {
-            if (q.start.x != shared_start.x or q.start.y != shared_start.y) continue;
+            if (!q.start.eql(shared)) continue;
             q.start = p.start;
-            q.off_from = p.off_from;
             q.resetJog();
         }
     }
 }
 
-fn privatePorts(
-    arena: std.mem.Allocator,
-    pends: []Pending,
-    placements: []const sketch.NodePlacement,
-    clusters: []const sketch.ClusterFrame,
-    scene_ink: clearance.Obstacles,
-    edge_paths: []const sketch.EdgePath,
-) error{OutOfMemory}!void {
-    var ink: ?clearance.Obstacles = null;
-    for (pends, 0..) |*p, pi| {
+fn privatePorts(pends: []Pending, s: Scene, scene_ink: Obstacles, ink: Obstacles) void {
+    for (pends, 0..) |*p, pi| for (ends) |end| {
         if (!p.cross.private) continue;
-        const obstacles = ink orelse blk: {
-            var runs: std.ArrayListUnmanaged([2]Pt) = .empty;
-            try runs.appendSlice(arena, scene_ink.runs);
-            for (edge_paths) |e| for (e.polyline[0..e.polyline.len -| 1], e.polyline[@min(1, e.polyline.len)..]) |a, b| try runs.append(arena, .{ a, b });
-            ink = .{ .heads = scene_ink.heads, .runs = runs.items };
-            break :blk ink.?;
-        };
-        for ([2]bool{ true, false }) |exit| {
-            const node = if (exit) p.gf else p.gt;
-            const side = if (exit) p.sides.exit else p.sides.entry;
-            const port = if (exit) &p.start else &p.end;
-            const far = farCoord(p.*, exit, placements, clusters, scene_ink);
-            const np = sketch.placementById(placements, node) orelse continue;
-            const c0 = port.*.along(side);
-            if (portFree(np, side, c0, far, obstacles, pends, pi)) continue;
-            const c = freeCell(np, side, c0, far, obstacles, pends, pi, true) orelse
-                freeCell(np, side, c0, far, obstacles, pends, pi, false) orelse continue;
-            corridors.slide(port, side, c);
-            if (exit) p.off_from = corridors.portOffset(np.rect, side, c) else p.off_to = corridors.portOffset(np.rect, side, c);
-            p.resetJog();
-        }
-    }
+        const side = p.side(end);
+        const far = if (scene.rerouted(p.*, s.placements)) scene.Corridor.of(s, p.*, scene_ink).column else p.port(if (end == .start) .end else .start).along(side);
+        const np = sketch.placementById(s.placements, if (end == .start) p.gf else p.gt) orelse continue;
+        const c0 = p.port(end).along(side);
+        if (portFree(np, side, c0, far, ink, pends, pi, true)) continue;
+        movePort(p, end, freeCell(np, side, c0, far, ink, pends, pi, true) orelse freeCell(np, side, c0, far, ink, pends, pi, false) orelse continue);
+        p.resetJog();
+    };
 }
 
-fn freeCell(np: sketch.NodePlacement, side: sketch.Dir4, c0: i32, far: i32, obstacles: clearance.Obstacles, pends: []const Pending, self: usize, clear_way: bool) ?i32 {
-    const rng = corridors.faceRange(np.rect, side);
-    var outward: clearance.Outward = .{ .from = c0, .sign = if (far < c0) -1 else 1, .reach = rng.hi - rng.lo };
+fn freeCell(np: sketch.NodePlacement, side: Dir4, c0: i32, far: i32, ink: Obstacles, pends: []const Pending, self: usize, clear_way: bool) ?i32 {
+    const rng = scene.faceRange(np.rect, side);
+    var outward: scene.Outward = .{ .from = c0, .sign = if (far < c0) -1 else 1, .reach = rng.hi - rng.lo };
     while (outward.next()) |c| {
-        if (c < rng.lo or c > rng.hi) continue;
-        if (if (clear_way) portFree(np, side, c, far, obstacles, pends, self) else cellFree(np, side, c, obstacles, pends, self)) return c;
+        if (c >= rng.lo and c <= rng.hi and portFree(np, side, c, far, ink, pends, self, clear_way)) return c;
     }
     return null;
 }
 
-fn cellFree(np: sketch.NodePlacement, side: sketch.Dir4, c: i32, obstacles: clearance.Obstacles, pends: []const Pending, self: usize) bool {
-    if (np.isRule(side, corridors.portOffset(np.rect, side, c))) return false;
-    if (obstacles.covers(np.rect.face(side, c)) or obstacles.covers(np.rect.face(side, c).step(side))) return false;
-    return !heldBefore(pends, self, np.id, side, c);
-}
-
-fn isElbow(placements: []const sketch.NodePlacement, p: Pending) bool {
-    return !scene.rerouted(p, placements);
-}
-
-fn farCoord(p: Pending, exit: bool, placements: []const sketch.NodePlacement, clusters: []const sketch.ClusterFrame, ink: clearance.Obstacles) i32 {
-    if (scene.rerouted(p, placements)) return scene.corridorColumn(p, placements, clusters, ink);
-    return (if (exit) p.end else p.start).along(if (exit) p.sides.exit else p.sides.entry);
-}
-
-fn portFree(np: sketch.NodePlacement, side: sketch.Dir4, c: i32, far: i32, obstacles: clearance.Obstacles, pends: []const Pending, self: usize) bool {
-    if (np.isRule(side, corridors.portOffset(np.rect, side, c))) return false;
-    if (obstacles.covers(np.rect.face(side, c))) return false;
-    const rng = corridors.faceRange(np.rect, side);
-    const step: i32 = if (far < c) -1 else 1;
+fn portFree(np: sketch.NodePlacement, side: Dir4, c: i32, far: i32, ink: Obstacles, pends: []const Pending, self: usize, clear_way: bool) bool {
+    if (np.isRule(side, scene.portOffset(np.rect, side, c)) or ink.covers(np.rect.face(side, c))) return false;
+    if (!clear_way and ink.covers(np.rect.face(side, c).step(side))) return false;
+    const rng = scene.faceRange(np.rect, side);
     var at = c;
-    while (at >= rng.lo and at <= rng.hi) : (at += step) {
-        if (obstacles.covers(np.rect.face(side, at).step(side))) return false;
-        if (at != c and heldBefore(pends, self, np.id, side, at)) return false;
+    while (clear_way and at >= rng.lo and at <= rng.hi) : (at += if (far < c) -1 else 1) {
+        if (ink.covers(np.rect.face(side, at).step(side))) return false;
+        if (at != c and faceTaken(pends, self, np.id, side, at, false)) return false;
         if (at == far) break;
     }
-    return !heldBefore(pends, self, np.id, side, c);
+    return !faceTaken(pends, self, np.id, side, c, false);
 }
 
-fn buildPaths(
-    arena: std.mem.Allocator,
-    pends: []const Pending,
-    placements: []const sketch.NodePlacement,
-    clusters: []const sketch.ClusterFrame,
-    obstacles: clearance.Obstacles,
-    enable_dodge: bool,
-) error{OutOfMemory}![]sketch.EdgePath {
-    const order = try arena.alloc(usize, pends.len);
-    for (order, 0..) |*o, i| o.* = i;
-    const first = try buildOrdered(arena, pends, order, placements, clusters, obstacles, enable_dodge);
-    if (first.dirty.len == 0) return first.paths;
-    var n: usize = 0;
-    for (first.dirty) |d| {
-        order[n] = d;
-        n += 1;
+fn faceTaken(pends: []const Pending, self: usize, node: sketch.NodeId, side: Dir4, c: i32, later_private: bool) bool {
+    for (pends, 0..) |q, qi| {
+        if (qi == self or (!later_private and qi > self and q.cross.private)) continue;
+        if (q.gf == node and q.sides.exit == side and q.start.along(side) == c) return true;
+        if (q.gt == node and q.sides.entry == side and q.end.along(side) == c) return true;
     }
-    for (0..pends.len) |i| if (std.mem.indexOfScalar(usize, first.dirty, i) == null) {
-        order[n] = i;
-        n += 1;
-    };
-    const second = try buildOrdered(arena, pends, order, placements, clusters, obstacles, enable_dodge);
-    const best = if (second.dirty.len < first.dirty.len) second.paths else first.paths;
-    try ripUp(arena, best, pends, placements, clusters, obstacles);
-    return best;
+    return false;
 }
 
-const RIP_PASSES = 3;
+const End = struct { pend: usize, end: RailEnd };
 
-fn ripUp(
-    arena: std.mem.Allocator,
-    paths: []sketch.EdgePath,
-    pends: []const Pending,
-    placements: []const sketch.NodePlacement,
-    clusters: []const sketch.ClusterFrame,
-    obstacles: clearance.Obstacles,
-) error{OutOfMemory}!void {
-    for (0..RIP_PASSES) |_| {
-        var changed = false;
-        for (pends, 0..) |p, i| {
-            if (!p.cross.private or !p.vertical()) continue;
-            const ink = try othersInk(arena, paths, i, obstacles);
-            const cost = privateCost(paths[i].polyline, p, placements, clusters, ink);
-            if (cost == 0) continue;
-            const alt = try scene.verticalCorridor(arena, p.start, p.end, p.to_box, p.sides.exit, placements, p.gf, p.gt, clusters, ink, true);
-            if (privateCost(alt, p, placements, clusters, ink) >= cost) continue;
-            paths[i].polyline = alt;
-            changed = true;
+fn sortable(p: Pending) bool {
+    return p.cross.private and p.vertical();
+}
+
+fn nodeOf(p: Pending, end: RailEnd) sketch.NodeId {
+    return if (end == .start) p.gf else p.gt;
+}
+
+fn sortPorts(arena: std.mem.Allocator, pends: []Pending, placements: []const sketch.NodePlacement) error{OutOfMemory}!bool {
+    var moved = false;
+    for (0..2) |_| {
+        var done: std.AutoHashMapUnmanaged(End, void) = .empty;
+        for (pends, 0..) |p, i| for (ends) |end| {
+            if (!sortable(p) or done.contains(.{ .pend = i, .end = end })) continue;
+            var group: std.ArrayListUnmanaged(End) = .empty;
+            var all_elbows = true;
+            for (pends, 0..) |q, j| for (ends) |qe| {
+                if (!sortable(q) or nodeOf(q, qe) != nodeOf(p, end) or q.side(qe) != p.side(end)) continue;
+                all_elbows = all_elbows and !scene.rerouted(q, placements);
+                try group.append(arena, .{ .pend = j, .end = qe });
+                try done.put(arena, .{ .pend = j, .end = qe }, {});
+            };
+            if (all_elbows and try reassign(arena, pends, group.items)) moved = true;
+        };
+    }
+    return moved;
+}
+
+const Keyed = struct {
+    at: End,
+    far: i32,
+    cell: i32,
+
+    fn lt(_: void, a: Keyed, b: Keyed) bool {
+        return if (a.far != b.far) a.far < b.far else a.cell < b.cell;
+    }
+};
+
+fn reassign(arena: std.mem.Allocator, pends: []Pending, group: []const End) error{OutOfMemory}!bool {
+    if (group.len < 2) return false;
+    const side = pends[group[0].pend].side(group[0].end);
+    const keyed = try arena.alloc(Keyed, group.len);
+    const cells = try arena.alloc(i32, group.len);
+    for (group, keyed, cells) |e, *k, *c| {
+        const p = pends[e.pend];
+        c.* = p.port(e.end).along(side);
+        k.* = .{ .at = e, .far = p.port(if (e.end == .start) .end else .start).along(side), .cell = c.* };
+    }
+    std.mem.sort(i32, cells, {}, std.sort.asc(i32));
+    std.mem.sort(Keyed, keyed, {}, Keyed.lt);
+    var moved = false;
+    for (keyed, cells) |k, c| {
+        if (k.cell == c) continue;
+        moved = true;
+        movePort(&pends[k.at.pend], k.at.end, c);
+        pends[k.at.pend].resetJog();
+    }
+    return moved;
+}
+
+fn assignJogs(arena: std.mem.Allocator, pends: []Pending, clusters: []const sketch.ClusterFrame, ink: Obstacles) error{OutOfMemory}!void {
+    const done = try arena.alloc(bool, pends.len);
+    @memset(done, false);
+    for (0..pends.len) |i| {
+        if (done[i] or pends[i].pref == null) continue;
+        const p0 = pends[i];
+        const entry = p0.sides.entry;
+        const sign = scene.outwardSign(entry);
+        var members: std.ArrayListUnmanaged(usize) = .empty;
+        for (i..pends.len) |j| {
+            const m = pends[j];
+            if (done[j] or m.pref == null or m.sides.entry != entry) continue;
+            if (!m.sameAnchor(p0) and !(m.cross.private and p0.cross.private)) continue;
+            done[j] = true;
+            try members.append(arena, j);
         }
-        if (!changed) return;
-    }
-}
-
-fn othersInk(arena: std.mem.Allocator, paths: []const sketch.EdgePath, self: usize, obstacles: clearance.Obstacles) error{OutOfMemory}!clearance.Obstacles {
-    var heads: std.ArrayListUnmanaged(Pt) = .empty;
-    var runs: std.ArrayListUnmanaged([2]Pt) = .empty;
-    try heads.appendSlice(arena, obstacles.heads);
-    try runs.appendSlice(arena, obstacles.runs);
-    for (paths, 0..) |q, i| if (i != self) {
-        try scene.commitPoly(arena, &heads, &runs, q.polyline, q.arrow_from != .none, q.arrow_to != .none);
-        if (q.polyline.len >= 2) try heads.appendSlice(arena, &scene.portStubs(q.polyline));
-    };
-    return .{ .heads = heads.items, .runs = runs.items };
-}
-
-const Build = struct { paths: []sketch.EdgePath, dirty: []const usize };
-
-fn buildOrdered(
-    arena: std.mem.Allocator,
-    pends_src: []const Pending,
-    order: []const usize,
-    placements: []const sketch.NodePlacement,
-    clusters: []const sketch.ClusterFrame,
-    obstacles: clearance.Obstacles,
-    enable_dodge: bool,
-) error{OutOfMemory}!Build {
-    const pends = try arena.alloc(Pending, pends_src.len);
-    for (pends, order) |*p, o| p.* = pends_src[o];
-    var dyn_heads: std.ArrayListUnmanaged(Pt) = .empty;
-    var dyn_runs: std.ArrayListUnmanaged([2]Pt) = .empty;
-    try dyn_heads.appendSlice(arena, obstacles.heads);
-    try dyn_runs.appendSlice(arena, obstacles.runs);
-    const out = try arena.alloc(sketch.EdgePath, pends.len);
-    var dirty: std.ArrayListUnmanaged(usize) = .empty;
-    for (pends, order, 0..) |*p, o, pi| {
-        const dyn = clearance.Obstacles{ .heads = dyn_heads.items, .runs = dyn_runs.items };
-        const reroute = scene.rerouted(p.*, placements);
-        if (enable_dodge) {
-            if (requests.leaderJog(pends[0..pi], p.*)) |j| {
-                p.jog = j;
-            } else if (p.jog != null and !reroute) {
-                p.jog = try dodgeJog(arena, p.*, pi, pends, placements, clusters, dyn);
+        for (members.items) |mi| {
+            pends[mi].rail_end = for (members.items) |mj| {
+                if (mj != mi and pends[mj].start.eql(pends[mi].start)) break .start;
+            } else .end;
+        }
+        var keys: std.ArrayListUnmanaged(struct { RailEnd, Pt }) = .empty;
+        var reqs: std.ArrayListUnmanaged(scene.JogReq) = .empty;
+        const req_of = try arena.alloc(usize, members.items.len);
+        for (members.items, req_of) |mi, *ri| {
+            const m = pends[mi];
+            const a = types.xy(m.start, entry.vertical())[0];
+            const b = types.xy(m.end, entry.vertical())[0];
+            ri.* = for (keys.items, 0..) |k, si| {
+                if (k[0] == m.rail_end and k[1].eql(m.port(m.rail_end))) break si;
+            } else keys.items.len;
+            if (ri.* == keys.items.len) {
+                try keys.append(arena, .{ m.rail_end, m.port(m.rail_end) });
+                try reqs.append(arena, .{ .span_lo = @min(a, b), .span_hi = @max(a, b), .pref = m.pref.? });
+            } else {
+                const r = &reqs.items[ri.*];
+                r.* = .{ .span_lo = @min(r.span_lo, a, b), .span_hi = @max(r.span_hi, a, b), .pref = if (sign * m.pref.? < sign * r.pref) m.pref.? else r.pref };
             }
         }
-        const ink = if (p.cross.private) try laterStubs(arena, dyn, pends[pi + 1 ..]) else dyn;
-        const poly = if (reroute)
-            try scene.verticalCorridor(arena, p.start, p.end, p.to_box, p.sides.exit, placements, p.gf, p.gt, clusters, if (enable_dodge or p.cross.private) ink else obstacles, p.cross.private)
-        else
-            try p.elbow().dupe(arena);
-        if (p.cross.private and privateCost(poly, p.*, placements, clusters, ink) != 0) try dirty.append(arena, o);
-        try scene.commitPoly(arena, &dyn_heads, &dyn_runs, poly, p.cross.arrow_from != .none, p.cross.arrow_to != .none);
-        if (p.cross.private and poly.len >= 2) try dyn_heads.appendSlice(arena, &scene.portStubs(poly));
+        const coords = try scene.resolveJogs(arena, reqs.items, entry, clusters, ink);
+        for (members.items, req_of) |mi, ri| pends[mi].jog = coords[ri];
+    }
+}
 
-        out[o] = .{
+fn leaderJog(earlier: []const Pending, p: Pending) ?i32 {
+    for (earlier) |q| if (q.sides.exit == p.sides.exit and q.start.eql(p.start)) return q.jog;
+    if (p.rail_end == .end) for (earlier) |q| if (q.rail_end == .end and q.sides.entry == p.sides.entry and q.end.eql(p.end)) return q.jog;
+    return null;
+}
+
+fn buildPaths(arena: std.mem.Allocator, src: []const Pending, s: Scene, ink: Obstacles, dodge: bool) error{OutOfMemory}![]sketch.EdgePath {
+    const pends = try arena.dupe(Pending, src);
+    const out = try arena.alloc(sketch.EdgePath, pends.len);
+    var dyn = try scene.Ink.from(arena, ink);
+    for (pends, out, 0..) |*p, *o, pi| {
+        const seen = dyn.seen();
+        const reroute = scene.rerouted(p.*, s.placements);
+        if (dodge) {
+            if (leaderJog(pends[0..pi], p.*)) |j| {
+                p.jog = j;
+            } else if (p.jog != null and !reroute) {
+                p.jog = try dodgeJog(arena, pends, pi, s, seen);
+            }
+        }
+        var buf: [4]Pt = undefined;
+        const poly = if (reroute) try scene.Corridor.of(s, p.*, if (dodge or p.cross.private) seen else ink).points(arena, p.start, p.end) else try arena.dupe(Pt, p.elbow(&buf));
+        try dyn.line(arena, poly, p.cross.arrow_from, p.cross.arrow_to);
+        if (p.cross.private and poly.len >= 2) try dyn.heads.appendSlice(arena, &scene.portStubs(poly));
+        o.* = .{
             .id = p.cross.id,
             .from = p.gf,
             .to = p.gt,
             .polyline = poly,
-            .port_from = .{ .node = p.gf, .side = p.sides.exit, .offset = p.off_from },
-            .port_to = .{ .node = p.gt, .side = p.sides.entry, .offset = p.off_to },
+            .port_from = .{ .node = p.gf, .side = p.sides.exit, .offset = scene.portOffset(p.from_rect, p.sides.exit, p.start.along(p.sides.exit)) },
+            .port_to = .{ .node = p.gt, .side = p.sides.entry, .offset = scene.portOffset(p.to_rect, p.sides.entry, p.end.along(p.sides.entry)) },
             .arrow_from = p.cross.arrow_from,
             .arrow_to = p.cross.arrow_to,
             .label = p.cross.label,
@@ -322,141 +317,91 @@ fn buildOrdered(
             .origin = p.cross.id,
         };
     }
-    return .{ .paths = out, .dirty = try dirty.toOwnedSlice(arena) };
+    return out;
 }
 
-fn laterStubs(arena: std.mem.Allocator, dyn: clearance.Obstacles, later: []const Pending) error{OutOfMemory}!clearance.Obstacles {
-    var runs: std.ArrayListUnmanaged([2]Pt) = .empty;
-    var heads: std.ArrayListUnmanaged(Pt) = .empty;
-    try runs.appendSlice(arena, dyn.runs);
-    try heads.appendSlice(arena, dyn.heads);
-    for (later) |q| {
-        if (!q.cross.private or !q.vertical()) continue;
-        const down: sketch.Dir4 = if (q.sides.exit == .south) .south else .north;
-        try runs.append(arena, .{ q.start, q.start.step(down) });
-        try runs.append(arena, .{ q.end.stepBy(down, -3), q.end });
-        try heads.appendSlice(arena, &scene.stubs(q.start, down, q.end, down.reverse()));
-    }
-    return .{ .heads = heads.items, .runs = runs.items };
-}
-
-fn privateCost(poly: []const Pt, p: Pending, placements: []const sketch.NodePlacement, clusters: []const sketch.ClusterFrame, dyn: clearance.Obstacles) u64 {
-    return scene.boxScore(poly, p.gf, p.gt, placements, clusters) + scene.wallCrossings(poly, clusters) + scene.polyScore(poly, dyn) +
-        scene.crowdedCrossings(poly, dyn, clusters);
-}
-
-fn dodgeJog(
-    arena: std.mem.Allocator,
-    p: Pending,
-    pi: usize,
+const Scorer = struct {
+    s: Scene,
     pends: []const Pending,
-    placements: []const sketch.NodePlacement,
-    clusters: []const sketch.ClusterFrame,
-    dyn: clearance.Obstacles,
-) error{OutOfMemory}!?i32 {
-    const j = p.jog orelse return null;
-    const vertical = p.vertical();
-    const bound_lo, const bound_hi = p.bounds();
-    const jc = types.clampBetween(bound_lo, bound_hi, j);
+    members: []const usize,
+    aug: Obstacles,
+    whole: bool,
 
-    var heads: std.ArrayListUnmanaged(Pt) = .empty;
-    var runs: std.ArrayListUnmanaged([2]Pt) = .empty;
-    try heads.appendSlice(arena, dyn.heads);
-    try runs.appendSlice(arena, dyn.runs);
-    for (pends[pi + 1 ..]) |q| {
-        if (requests.sharesPort(q, p)) continue;
-        try scene.tentInk(arena, &heads, &runs, q);
+    pub fn score(g: Scorer, c: i32) u64 {
+        var sum: u64 = 0;
+        for (g.members) |mi| {
+            var m = g.pends[mi];
+            sum += scene.jogScore(g.s, m, c, g.aug);
+            if (!g.whole) continue;
+            m.jog = c;
+            var buf: [4]Pt = undefined;
+            sum += scene.polyScore(m.elbow(&buf), g.aug) + scene.boxScore(g.s, m, m.elbow(&buf));
+        }
+        return sum;
     }
-    const aug = clearance.Obstacles{ .heads = heads.items, .runs = runs.items };
+};
 
-    const cur = scene.jogScore(p.start, p.end, jc, vertical, placements, p.gf, p.gt, clusters, aug);
+fn dodgeJog(arena: std.mem.Allocator, pends: []const Pending, pi: usize, s: Scene, dyn: Obstacles) error{OutOfMemory}!?i32 {
+    const p = pends[pi];
+    const j = p.jog orelse return null;
+    const lo, const hi = p.bounds();
+    const jc = types.clampBetween(lo, hi, j);
+    var ink = try scene.Ink.from(arena, dyn);
+    for (pends[pi + 1 ..]) |q| {
+        if (!q.start.eql(p.start) and !q.end.eql(p.end)) try scene.tentInk(arena, &ink, q);
+    }
+    const scorer: Scorer = .{ .s = s, .pends = pends, .members = &.{pi}, .aug = ink.seen(), .whole = false };
+    const cur = scorer.score(jc);
     if (cur == 0) return j;
-    const sign = clearance.outwardSign(p.sides.entry);
-    var best: ?i32 = null;
-    var best_score = cur;
-    var outward: clearance.Outward = .{ .from = jc, .sign = sign, .reach = bound_hi - bound_lo };
-    while (outward.next()) |c| {
-        if (c <= bound_lo or c >= bound_hi) continue;
-        const s = scene.jogScore(p.start, p.end, c, vertical, placements, p.gf, p.gt, clusters, aug);
-        if (s == 0) return c;
-        if (s < best_score) {
-            best_score = s;
-            best = c;
+    var outward: scene.Outward = .{ .from = jc, .sign = scene.outwardSign(p.sides.entry), .reach = hi - lo };
+    return outward.best(lo, hi, cur, scorer) orelse j;
+}
+
+fn overrideJogs(arena: std.mem.Allocator, pends: []Pending, s: Scene, ink: Obstacles) error{OutOfMemory}!void {
+    const crossings = try arena.alloc(types.Crossing, pends.len);
+    for (pends, crossings) |p, *c| c.* = p.cross;
+    for ([2]rail_star.Endpoint{ .source, .target }) |end| {
+        for (try bridge_fans.groups(arena, crossings, end)) |members| {
+            if (!try bridge_fans.licensed(arena, crossings, members, end)) continue;
+            const c = try railJog(arena, pends, members, s, ink, if (end == .source) .start else .end) orelse continue;
+            for (members) |mi| pends[mi].jog = c;
         }
     }
-    return best orelse j;
 }
 
-pub const sceneObstacles = scene.sceneObstacles;
-
-
-fn slideOffHeads(
-    port: *Pt,
-    side: sketch.Dir4,
-    node: sketch.NodeId,
-    rect: sketch.Rect,
-    obstacles: clearance.Obstacles,
-    pends: []const Pending,
-    self: usize,
-) bool {
-    if (obstacles.heads.len == 0) return false;
-    const c0 = port.*.along(side);
-    if (!(rect.face(side, c0).step(side)).in(obstacles.heads)) return false;
-    const rng = corridors.faceRange(rect, side);
-    var outward: clearance.Outward = .{ .from = c0, .reach = rng.hi - rng.lo };
-    while (outward.next()) |c| {
-        if (c < rng.lo or c > rng.hi) continue;
-        if (obstacles.covers(rect.face(side, c).step(side))) continue;
-        if (faceTaken(pends, self, node, side, c)) continue;
-        corridors.slide(port, side, c);
-        return true;
+fn railJog(arena: std.mem.Allocator, pends: []const Pending, members: []const usize, s: Scene, base: Obstacles, re: types.RailEnd) error{OutOfMemory}!?i32 {
+    const p0 = pends[members[0]];
+    var lo: i32 = std.math.minInt(i32);
+    var hi: i32 = std.math.maxInt(i32);
+    for (members) |mi| {
+        const m = pends[mi];
+        if (m.jog == null or m.side(re) != p0.side(re) or !m.port(re).eql(p0.port(re))) return null;
+        if (scene.rerouted(m, s.placements) or railedAtOtherEnd(pends, mi, re)) return null;
+        lo = @max(lo, m.bounds()[0]);
+        hi = @min(hi, m.bounds()[1]);
     }
-    return false;
-}
-
-fn heldBefore(pends: []const Pending, self: usize, node: sketch.NodeId, side: sketch.Dir4, c: i32) bool {
+    if (hi - lo < 2) return null;
+    const jc = types.clampBetween(lo, hi, p0.jog.?);
+    var ink = try scene.Ink.from(arena, base);
     for (pends, 0..) |q, qi| {
-        if (qi == self or (qi > self and q.cross.private)) continue;
-        if (faceTaken(pends[qi .. qi + 1], std.math.maxInt(usize), node, side, c)) return true;
+        if (std.mem.indexOfScalar(usize, members, qi) == null and !q.port(re).eql(p0.port(re))) try scene.tentInk(arena, &ink, q);
     }
-    return false;
+    const scorer: Scorer = .{ .s = s, .pends = pends, .members = members, .aug = ink.seen(), .whole = true };
+    const cur = scorer.score(jc);
+    if (cur == 0) return null;
+    var outward: scene.Outward = .{ .from = jc, .reach = hi - lo };
+    return outward.best(lo, hi, cur, scorer);
 }
 
-fn faceTaken(pends: []const Pending, self: usize, node: sketch.NodeId, side: sketch.Dir4, c: i32) bool {
+fn railedAtOtherEnd(pends: []const Pending, i: usize, end: types.RailEnd) bool {
+    const p = pends[i];
+    if (p.rail_end == end) return false;
     for (pends, 0..) |q, qi| {
-        if (qi == self) continue;
-        if (q.gf == node and q.sides.exit == side and q.start.along(side) == c) return true;
-        if (q.gt == node and q.sides.entry == side and q.end.along(side) == c) return true;
+        if (qi != i and q.rail_end == p.rail_end and q.jog != null and q.port(p.rail_end).eql(p.port(p.rail_end))) return true;
     }
     return false;
 }
-
-fn boxOf(clusters: []const sketch.ClusterFrame, p: sketch.NodePlacement) ?sketch.Rect {
-    return corridors.rectOf(clusters, p.cluster_id orelse return null);
-}
-
-fn relSides(f: sketch.Rect, t: sketch.Rect, dir: sketch.Direction) Sides {
-    const x_overlap = f.x < t.right() and t.x < f.right();
-    const y_overlap = f.y < t.bottom() and t.y < f.bottom();
-    const fc = f.center();
-    const tc = t.center();
-    const dx = tc.x - fc.x;
-    const dy = tc.y - fc.y;
-    const flow_vertical = (dir == .TD or dir == .BT);
-
-    const vertical = if (!y_overlap and !x_overlap)
-        flow_vertical
-    else
-        !y_overlap;
-
-    if (vertical) {
-        return if (dy >= 0) .{ .exit = .south, .entry = .north } else .{ .exit = .north, .entry = .south };
-    }
-    return if (dx >= 0) .{ .exit = .east, .entry = .west } else .{ .exit = .west, .entry = .east };
-}
-
-const Pt = sketch.Point;
 
 test {
-    _ = @import("bridges_test.zig");
+    _ = .{ @import("bridges_test.zig"), @import("molecules_test.zig") };
 }

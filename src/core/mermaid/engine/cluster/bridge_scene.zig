@@ -1,470 +1,443 @@
 const std = @import("std");
 const sketch = @import("../sketch.zig");
 const sketch_clearance = @import("../sketch_clearance.zig");
-const clearance = @import("bridge_clearance.zig");
-const corridors = @import("corridors.zig");
+const lanes = @import("../base/lanes.zig");
 const types = @import("bridge_types.zig");
-const prim = @import("prim");
 
 const Pt = sketch.Point;
 const Dir4 = sketch.Dir4;
+const Rect = sketch.Rect;
 const geom = sketch.geom;
-const between = geom.between;
+const Scene = types.Scene;
+const Pending = types.Pending;
+const xy = types.xy;
+const span = types.span;
 
-pub fn sceneObstacles(
-    arena: std.mem.Allocator,
-    rails: []const sketch.Rail,
-    edge_paths: []const sketch.EdgePath,
-) error{OutOfMemory}!clearance.Obstacles {
-    var heads: std.ArrayListUnmanaged(Pt) = .empty;
-    var runs: std.ArrayListUnmanaged([2]Pt) = .empty;
-    for (edge_paths) |e| try appendHeads(arena, &heads, e.polyline, e.arrow_from != .none, e.arrow_to != .none);
+pub const JogReq = struct { span_lo: i32, span_hi: i32, pref: i32 };
+
+pub const Outward = struct {
+    from: i32,
+    sign: i32 = 1,
+    reach: i32,
+    d: i32 = 1,
+    second: bool = false,
+
+    pub fn next(self: *Outward) ?i32 {
+        if (self.d > self.reach) return null;
+        const step = self.sign * self.d;
+        if (self.second) {
+            self.second = false;
+            self.d += 1;
+            return self.from - step;
+        }
+        self.second = true;
+        return self.from + step;
+    }
+
+    pub fn best(self: *Outward, lo: i32, hi: i32, start: u64, ctx: anytype) ?i32 {
+        var pick: ?i32 = null;
+        var least = start;
+        while (self.next()) |c| {
+            if (c <= lo or c >= hi) continue;
+            const s = ctx.score(c);
+            if (s >= least) continue;
+            least = s;
+            pick = c;
+            if (s == 0) break;
+        }
+        return pick;
+    }
+};
+
+pub fn outwardSign(entry: Dir4) i32 {
+    return if (entry == .north or entry == .west) -1 else 1;
+}
+
+pub fn onFrameBorder(row: bool, coord: i32, lo: i32, hi: i32, clusters: []const sketch.ClusterFrame) bool {
+    for (clusters) |c| {
+        if (c.synthetic or c.rect.w == 0 or c.rect.h == 0) continue;
+        const along = span(c.rect, row);
+        const across = span(c.rect, !row);
+        if ((coord == across[0] or coord == across[1] - 1) and lo < along[1] and hi >= along[0]) return true;
+    }
+    return false;
+}
+
+pub const Obstacles = struct {
+    heads: []const Pt = &.{},
+    runs: []const [2]Pt = &.{},
+
+    pub fn blocks(o: Obstacles, row: bool, coord: i32, lo: i32, hi: i32) bool {
+        for (o.heads) |h| {
+            const at = xy(h, row);
+            if (at[1] == coord and at[0] >= lo and at[0] <= hi) return true;
+        }
+        for (o.runs) |s| {
+            const a = xy(s[0], row);
+            const b = xy(s[1], row);
+            if ((s[0].y == s[1].y) == row and a[1] == coord and @min(a[0], b[0]) <= hi and @max(a[0], b[0]) >= lo) return true;
+        }
+        return false;
+    }
+
+    pub fn covers(o: Obstacles, p: Pt) bool {
+        if (p.in(o.heads)) return true;
+        for (o.runs) |s| if (p.inSpan(s[0], s[1])) return true;
+        return false;
+    }
+};
+
+pub const Ink = struct {
+    heads: std.ArrayListUnmanaged(Pt) = .empty,
+    runs: std.ArrayListUnmanaged([2]Pt) = .empty,
+
+    pub fn from(arena: std.mem.Allocator, base: Obstacles) error{OutOfMemory}!Ink {
+        var ink: Ink = .{};
+        try ink.heads.appendSlice(arena, base.heads);
+        try ink.runs.appendSlice(arena, base.runs);
+        return ink;
+    }
+
+    pub fn seen(ink: Ink) Obstacles {
+        return .{ .heads = ink.heads.items, .runs = ink.runs.items };
+    }
+
+    pub fn legs(ink: *Ink, arena: std.mem.Allocator, poly: []const Pt) error{OutOfMemory}!void {
+        var it = sketch.geom.runs(poly);
+        while (it.next()) |leg| try ink.runs.append(arena, leg);
+    }
+
+    pub fn tips(ink: *Ink, arena: std.mem.Allocator, poly: []const Pt, arrow_from: sketch.ArrowKind, arrow_to: sketch.ArrowKind) error{OutOfMemory}!void {
+        const n = poly.len;
+        if (n < 2) return;
+        if (arrow_to != .none) if (Dir4.of(poly[n - 1], poly[n - 2])) |d| try ink.heads.append(arena, poly[n - 1].step(d));
+        if (arrow_from != .none) if (Dir4.of(poly[0], poly[1])) |d| try ink.heads.append(arena, poly[0].step(d));
+    }
+
+    pub fn line(ink: *Ink, arena: std.mem.Allocator, poly: []const Pt, arrow_from: sketch.ArrowKind, arrow_to: sketch.ArrowKind) error{OutOfMemory}!void {
+        try ink.legs(arena, poly);
+        try ink.tips(arena, poly, arrow_from, arrow_to);
+    }
+};
+
+pub fn clearOfBorders(entry: Dir4, coord: i32, lo: i32, hi: i32, clusters: []const sketch.ClusterFrame, obstacles: Obstacles) i32 {
+    const row = entry.vertical();
+    var c = coord;
+    var guard: u32 = 0;
+    while (guard < 4096 and (onFrameBorder(row, c, lo, hi, clusters) or obstacles.blocks(row, c, lo, hi))) : (guard += 1) c += outwardSign(entry);
+    return c;
+}
+
+const ByPref = struct {
+    reqs: []const JogReq,
+    sign: i32,
+
+    fn lt(ctx: ByPref, a: usize, b: usize) bool {
+        return ctx.sign * ctx.reqs[a].pref < ctx.sign * ctx.reqs[b].pref;
+    }
+};
+
+pub fn resolveJogs(arena: std.mem.Allocator, reqs: []const JogReq, entry: Dir4, clusters: []const sketch.ClusterFrame, obstacles: Obstacles) error{OutOfMemory}![]i32 {
+    const out = try arena.alloc(i32, reqs.len);
+    const sign = outwardSign(entry);
+    const part = try arena.alloc(bool, reqs.len);
+    @memset(part, false);
+    for (reqs, 0..) |ra, i| for (reqs[i + 1 ..], i + 1..) |rb, j| if (ra.span_lo <= rb.span_hi and rb.span_lo <= ra.span_hi) {
+        part[i] = true;
+        part[j] = true;
+    };
+    var order: std.ArrayListUnmanaged(usize) = .empty;
+    for (reqs, part, 0..) |r, p, i| {
+        if (p) try order.append(arena, i) else out[i] = clearOfBorders(entry, r.pref, r.span_lo, r.span_hi, clusters, obstacles);
+    }
+    if (order.items.len == 0) return out;
+    std.mem.sort(usize, order.items, ByPref{ .reqs = reqs, .sign = sign }, ByPref.lt);
+
+    const demands = try arena.alloc(lanes.LaneClaim, order.items.len);
+    for (order.items, demands) |ri, *d| d.* = .{ .lo = @intCast(@max(0, reqs[ri].span_lo)), .hi = @intCast(@max(0, reqs[ri].span_hi)), .base = sign * reqs[ri].pref };
+    const asg = try lanes.assign(arena, demands, 1);
+
+    const lane_lo = try arena.alloc(i32, asg.lane_pos.len);
+    const lane_hi = try arena.alloc(i32, asg.lane_pos.len);
+    @memset(lane_lo, std.math.maxInt(i32));
+    @memset(lane_hi, std.math.minInt(i32));
+    for (order.items, asg.lane_of) |ri, li| {
+        lane_lo[li] = @min(lane_lo[li], reqs[ri].span_lo);
+        lane_hi[li] = @max(lane_hi[li], reqs[ri].span_hi);
+    }
+    var prev: i32 = std.math.minInt(i32);
+    for (asg.lane_pos, lane_lo, lane_hi) |*pos, lo, hi| {
+        const v = if (prev != std.math.minInt(i32) and pos.* <= prev) prev + 1 else pos.*;
+        pos.* = sign * clearOfBorders(entry, sign * v, lo, hi, clusters, obstacles);
+        prev = pos.*;
+    }
+    for (order.items, asg.lane_of) |ri, li| out[ri] = sign * asg.lane_pos[li];
+    return out;
+}
+
+pub fn drawnFrame(clusters: []const sketch.ClusterFrame, p: sketch.NodePlacement) ?sketch.ClusterId {
+    var cid = p.cluster_id;
+    var guard: u32 = 0;
+    while (cid) |id| : (guard += 1) {
+        if (guard > 64) break;
+        const f = frameById(clusters, id) orelse break;
+        if (!f.synthetic) return id;
+        cid = f.parent_id;
+    }
+    return null;
+}
+
+pub fn slide(p: *sketch.Point, side: Dir4, coord: i32) void {
+    if (side.vertical()) p.x = coord else p.y = coord;
+}
+
+pub fn sideOffset(r: Rect, side: Dir4) u32 {
+    return @divTrunc(if (side.vertical()) r.w else r.h, 2);
+}
+
+pub fn centre(r: Rect, side: Dir4) i32 {
+    return span(r, side.vertical())[0] + @as(i32, @intCast(sideOffset(r, side)));
+}
+
+fn frameById(clusters: []const sketch.ClusterFrame, id: sketch.ClusterId) ?sketch.ClusterFrame {
+    for (clusters) |c| if (c.id == id) return c;
+    return null;
+}
+
+pub fn rectOf(clusters: []const sketch.ClusterFrame, id: sketch.ClusterId) ?Rect {
+    return (frameById(clusters, id) orelse return null).rect;
+}
+
+pub const FaceReq = struct {
+    frame: sketch.ClusterId,
+    side: Dir4,
+    want: i32,
+    lo: i32,
+    hi: i32,
+    group: u64,
+    run_lo: i32 = 0,
+    run_hi: i32 = -1,
+    skip_a: sketch.NodeId = std.math.maxInt(sketch.NodeId),
+    skip_b: sketch.NodeId = std.math.maxInt(sketch.NodeId),
+};
+
+pub const Span = struct { lo: i32, hi: i32 };
+
+const DESCENT_REACH: i32 = 512;
+
+pub fn descentColumn(want: i32, lo: i32, hi: i32, s: Scene, from_id: sketch.NodeId, to_id: sketch.NodeId, ink: Obstacles) i32 {
+    const first = sketch_clearance.clearLine(false, want, lo, hi, s.placements, from_id, to_id, .{ .margin = true });
+    if (!frameBlocked(first, lo, hi, s, from_id, to_id) and !ink.blocks(false, first, lo, hi)) return first;
+    var column: Outward = .{ .from = first, .sign = if (want < first) -1 else 1, .reach = DESCENT_REACH };
+    while (column.next()) |c| {
+        if (c < 0 or frameBlocked(c, lo, hi, s, from_id, to_id) or ink.blocks(false, c, lo, hi)) continue;
+        if (!sketch_clearance.lineTouchesAny(false, c, lo, hi, s.placements, from_id, to_id)) return c;
+    }
+    return first;
+}
+
+fn frameBlocked(col: i32, lo: i32, hi: i32, s: Scene, from_id: sketch.NodeId, to_id: sketch.NodeId) bool {
+    if (onFrameBorder(false, col, lo, hi, s.clusters)) return true;
+    for (s.clusters) |c| {
+        if (c.synthetic or c.rect.w == 0 or c.rect.h == 0) continue;
+        if (col <= c.rect.x or col >= c.rect.right() - 1 or lo >= c.rect.bottom() or hi < c.rect.y) continue;
+        if (!frameHolds(c.rect, s.placements, from_id) and !frameHolds(c.rect, s.placements, to_id)) return true;
+    }
+    return false;
+}
+
+pub fn holds(frame: Rect, r: Rect) bool {
+    return r.x >= frame.x and r.y >= frame.y and r.right() <= frame.right() and r.bottom() <= frame.bottom();
+}
+
+fn frameHolds(frame: Rect, placements: []const sketch.NodePlacement, id: sketch.NodeId) bool {
+    return holds(frame, (sketch.placementById(placements, id) orelse return false).rect);
+}
+
+pub fn approachRun(frame: Rect, rect: Rect, side: Dir4) Span {
+    const a: i32, const b: i32 = switch (side) {
+        .north => .{ frame.y, rect.y },
+        .south => .{ rect.bottom() - 1, frame.bottom() - 1 },
+        .west => .{ frame.x, rect.x },
+        .east => .{ rect.right() - 1, frame.right() - 1 },
+    };
+    return .{ .lo = @min(a, b), .hi = @max(a, b) };
+}
+
+pub fn onCorner(frame: Rect, side: Dir4, coord: i32) bool {
+    const along = span(frame, side.vertical());
+    return frame.w != 0 and frame.h != 0 and (coord == along[0] or coord == along[1] - 1);
+}
+
+pub fn faceRange(rect: Rect, side: Dir4) Span {
+    const along = span(rect, side.vertical());
+    return .{ .lo = along[0] + 1, .hi = along[1] - 2 };
+}
+
+pub fn groupKey(node: sketch.NodeId, side: Dir4) u64 {
+    return (@as(u64, node) << 2) | @intFromEnum(side);
+}
+
+pub fn portOffset(rect: Rect, side: Dir4, coord: i32) u32 {
+    return @intCast(@max(0, coord - span(rect, side.vertical())[0]));
+}
+
+const Taken = struct { frame: sketch.ClusterId, side: Dir4, group: u64, coord: i32 };
+
+pub fn resolveFaces(arena: std.mem.Allocator, reqs: []const FaceReq, s: Scene) error{OutOfMemory}![]i32 {
+    const out = try arena.alloc(i32, reqs.len);
+    var taken: std.ArrayListUnmanaged(Taken) = .empty;
+    next: for (reqs, out) |r, *o| {
+        o.* = r.want;
+        const rect = rectOf(s.clusters, r.frame) orelse continue;
+        for (taken.items) |t| if (t.frame == r.frame and t.side == r.side and t.group == r.group) {
+            o.* = t.coord;
+            continue :next;
+        };
+        if (!legal(rect, r, r.want, taken.items)) o.* = search(rect, r, taken.items, s.placements) orelse r.want;
+        try taken.append(arena, .{ .frame = r.frame, .side = r.side, .group = r.group, .coord = o.* });
+    }
+    return out;
+}
+
+fn search(rect: Rect, r: FaceReq, taken: []const Taken, placements: []const sketch.NodePlacement) ?i32 {
+    if (r.hi < r.lo) return null;
+    var column: Outward = .{ .from = r.want, .reach = @max(r.want - r.lo, r.hi - r.want) };
+    while (column.next()) |c| {
+        if (c < r.lo or c > r.hi or !legal(rect, r, c, taken)) continue;
+        if (r.run_hi < r.run_lo or !sketch_clearance.lineTouchesAny(!r.side.vertical(), c, r.run_lo, r.run_hi, placements, r.skip_a, r.skip_b)) return c;
+    }
+    return null;
+}
+
+fn legal(rect: Rect, r: FaceReq, coord: i32, taken: []const Taken) bool {
+    if (onCorner(rect, r.side, coord)) return false;
+    for (taken) |t| if (t.frame == r.frame and t.side == r.side and t.coord == coord) return false;
+    return true;
+}
+
+pub fn sceneObstacles(arena: std.mem.Allocator, rails: []const sketch.Rail, edge_paths: []const sketch.EdgePath) error{OutOfMemory}!Obstacles {
+    var ink: Ink = .{};
+    for (edge_paths) |e| try ink.tips(arena, e.polyline, e.arrow_from, e.arrow_to);
     for (rails) |r| {
-        try runs.append(arena, r.crossbar);
-        try appendRuns(arena, &runs, r.stem);
+        var runs = r.runs();
+        while (runs.next()) |run| try ink.runs.append(arena, run);
         var stem = geom.runs(r.stem);
         while (r.pivot_arrow != .none) {
             const leg = stem.next() orelse break;
             const d = Dir4.of(leg[0], leg[1]) orelse continue;
-            try heads.append(arena, r.stem[0].step(d));
+            try ink.heads.append(arena, r.stem[0].step(d));
             break;
         }
         for (r.taps) |tap| {
-            try runs.append(arena, .{ tap.at, tap.landing });
-            if (tap.arrow == .none) continue;
             const d = Dir4.of(tap.at, tap.landing) orelse continue;
-            if (tap.at.step(d).eql(tap.landing)) continue;
-            try heads.append(arena, tap.landing.step(d.reverse()));
+            if (tap.arrow != .none and !tap.at.step(d).eql(tap.landing)) try ink.heads.append(arena, tap.landing.step(d.reverse()));
         }
     }
-    return .{ .heads = try heads.toOwnedSlice(arena), .runs = try runs.toOwnedSlice(arena) };
+    return ink.seen();
 }
 
-pub fn appendRuns(arena: std.mem.Allocator, runs: *std.ArrayListUnmanaged([2]Pt), poly: []const Pt) error{OutOfMemory}!void {
-    var legs = geom.runs(poly);
-    while (legs.next()) |leg| try runs.append(arena, leg);
+pub fn tentInk(arena: std.mem.Allocator, ink: *Ink, p: Pending) error{OutOfMemory}!void {
+    if (p.jog == null and p.start.along(p.sides.exit) != p.end.along(p.sides.exit)) return;
+    var buf: [4]Pt = undefined;
+    try ink.line(arena, p.elbow(&buf), p.cross.arrow_from, p.cross.arrow_to);
 }
 
-fn appendHeads(
-    arena: std.mem.Allocator,
-    heads: *std.ArrayListUnmanaged(Pt),
-    poly: []const Pt,
-    arrow_from: bool,
-    arrow_to: bool,
-) error{OutOfMemory}!void {
-    const n = poly.len;
-    if (n < 2) return;
-    if (arrow_to) {
-        if (Dir4.of(poly[n - 1], poly[n - 2])) |d| try heads.append(arena, poly[n - 1].step(d));
-    }
-    if (arrow_from) {
-        if (Dir4.of(poly[0], poly[1])) |d| try heads.append(arena, poly[0].step(d));
-    }
-}
-
-pub fn commitPoly(
-    arena: std.mem.Allocator,
-    heads: *std.ArrayListUnmanaged(Pt),
-    runs: *std.ArrayListUnmanaged([2]Pt),
-    poly: []const Pt,
-    arrow_from: bool,
-    arrow_to: bool,
-) error{OutOfMemory}!void {
-    try appendRuns(arena, runs, poly);
-    try appendHeads(arena, heads, poly, arrow_from, arrow_to);
-}
-
-pub fn tentInk(
-    arena: std.mem.Allocator,
-    heads: *std.ArrayListUnmanaged(Pt),
-    runs: *std.ArrayListUnmanaged([2]Pt),
-    p: types.Pending,
-) error{OutOfMemory}!void {
-    if (p.jog == null and (if (p.vertical()) p.start.x != p.end.x else p.start.y != p.end.y)) return;
-    const e = p.elbow();
-    try commitPoly(arena, heads, runs, e.slice(), p.cross.arrow_from != .none, p.cross.arrow_to != .none);
-}
-
-pub fn jogScore(
-    start: Pt,
-    end: Pt,
-    c: i32,
-    vertical: bool,
-    placements: []const sketch.NodePlacement,
-    gf: sketch.NodeId,
-    gt: sketch.NodeId,
-    clusters: []const sketch.ClusterFrame,
-    aug: clearance.Obstacles,
-) u32 {
-    const lo = if (vertical) @min(start.x, end.x) else @min(start.y, end.y);
-    const hi = if (vertical) @max(start.x, end.x) else @max(start.y, end.y);
-    if (clearance.onFrameBorder(vertical, c, lo, hi, clusters)) return 1000;
-    for (placements) |p| {
-        if (p.id == gf or p.id == gt) continue;
-        const r = p.rect;
-        const in_band = if (vertical) c >= r.y and c < r.bottom() else c >= r.x and c < r.right();
-        const overlaps = if (vertical) lo < r.right() and hi >= r.x else lo < r.bottom() and hi >= r.y;
-        if (in_band and overlaps) return 1000;
-    }
-    var score: u32 = 0;
-    if (aug.blocks(vertical, c, lo, hi)) score += 1;
-    if (vertical) {
-        if (aug.blocks(false, start.x, @min(start.y, c), @max(start.y, c))) score += 1;
-        if (aug.blocks(false, end.x, @min(c, end.y), @max(c, end.y))) score += 1;
-    } else {
-        if (aug.blocks(true, start.y, @min(start.x, c), @max(start.x, c))) score += 1;
-        if (aug.blocks(true, end.y, @min(end.x, c), @max(end.x, c))) score += 1;
-    }
-    const corners = if (vertical)
-        [2]Pt{ .{ .x = start.x, .y = c }, .{ .x = end.x, .y = c } }
-    else
-        [2]Pt{ .{ .x = c, .y = start.y }, .{ .x = c, .y = end.y } };
-    for (corners) |corner| {
-        if (aug.covers(corner)) score += 1;
-    }
-    for (aug.heads) |h| {
-        if (vertical) {
-            if (h.x == start.x and between(h.y, start.y, c)) score += 1;
-            if (h.x == end.x and between(h.y, c, end.y)) score += 1;
-        } else {
-            if (h.y == start.y and between(h.x, start.x, c)) score += 1;
-            if (h.y == end.y and between(h.x, c, end.x)) score += 1;
-        }
+pub fn jogScore(s: Scene, p: Pending, c: i32, aug: Obstacles) u32 {
+    const row = p.vertical();
+    const a = xy(p.start, row);
+    const b = xy(p.end, row);
+    const lo = @min(a[0], b[0]);
+    const hi = @max(a[0], b[0]);
+    if (onFrameBorder(row, c, lo, hi, s.clusters)) return 1000;
+    if (sketch_clearance.lineTouchesAny(row, c, lo, hi, s.placements, p.gf, p.gt)) return 1000;
+    var score: u32 = @intFromBool(aug.blocks(row, c, lo, hi));
+    for ([2][2]i32{ a, b }) |end| {
+        score += @intFromBool(aug.blocks(!row, end[0], @min(end[1], c), @max(end[1], c)));
+        score += @intFromBool(aug.covers(.on(row, end[0], c)));
+        for (aug.heads) |h| score += @intFromBool(xy(h, row)[0] == end[0] and geom.between(xy(h, row)[1], end[1], c));
     }
     return score;
 }
 
-pub fn boxScore(
-    poly: []const Pt,
-    gf: sketch.NodeId,
-    gt: sketch.NodeId,
-    placements: []const sketch.NodePlacement,
-    clusters: []const sketch.ClusterFrame,
-) u64 {
+pub fn boxScore(s: Scene, p: Pending, poly: []const Pt) u64 {
     var score: u64 = 0;
-    if (poly.len < 2) return 0;
-    var i: usize = 0;
-    while (i + 1 < poly.len) : (i += 1) {
-        const a = poly[i];
-        const b = poly[i + 1];
-        const horizontal = a.y == b.y;
-        const lo = if (horizontal) @min(a.x, b.x) else @min(a.y, b.y);
-        const hi = if (horizontal) @max(a.x, b.x) else @max(a.y, b.y);
-        const c = if (horizontal) a.y else a.x;
-        for (placements) |p| {
-            if (p.id == gf or p.id == gt) continue;
-            const r = p.rect;
-            const in_band = if (horizontal) c >= r.y and c < r.bottom() else c >= r.x and c < r.right();
-            const o = if (horizontal)
-                @min(hi, r.right() - 1) - @max(lo, r.x)
-            else
-                @min(hi, r.bottom() - 1) - @max(lo, r.y);
-            if (in_band and o >= 0) score += 2 * @as(u64, @intCast(o + 1));
+    var legs = geom.runs(poly);
+    while (legs.next()) |leg| {
+        const row = leg[0].y == leg[1].y;
+        const a = xy(leg[0], row);
+        const b = xy(leg[1], row);
+        const lo = @min(a[0], b[0]);
+        const hi = @max(a[0], b[0]);
+        for (s.placements) |np| {
+            if (np.id == p.gf or np.id == p.gt) continue;
+            const run = span(np.rect, row);
+            const band = span(np.rect, !row);
+            const o = @min(hi, run[1] - 1) - @max(lo, run[0]);
+            if (a[1] >= band[0] and a[1] < band[1] and o >= 0) score += 2 * @as(u64, @intCast(o + 1));
         }
-        if (clearance.onFrameBorder(horizontal, c, lo, hi, clusters)) score += 2 * @as(u64, @intCast(hi - lo + 1));
+        if (onFrameBorder(row, a[1], lo, hi, s.clusters)) score += 2 * @as(u64, @intCast(hi - lo + 1));
     }
     return score;
 }
 
-pub fn wallCrossings(poly: []const Pt, clusters: []const sketch.ClusterFrame) u64 {
-    var n: u64 = 0;
-    for (poly[0..poly.len -| 1], poly[@min(1, poly.len)..]) |a, b| {
-        if (a.y != b.y) continue;
-        for (clusters) |c| {
-            if (c.synthetic or c.rect.w == 0 or c.rect.h == 0) continue;
-            if (a.y < c.rect.y or a.y >= c.rect.bottom()) continue;
-            for ([2]i32{ c.rect.x, c.rect.right() - 1 }) |x| {
-                if (x > @min(a.x, b.x) and x < @max(a.x, b.x)) n += 1;
-            }
+pub fn polyScore(poly: []const Pt, ink: Obstacles) u64 {
+    if (poly.len < 2) return 0;
+    var score: u64 = 0;
+    var legs = geom.runs(poly);
+    while (legs.next()) |leg| {
+        const row = leg[0].y == leg[1].y;
+        const a = xy(leg[0], row);
+        const b = xy(leg[1], row);
+        for (ink.runs) |r| {
+            const ra = xy(r[0], row);
+            const rb = xy(r[1], row);
+            if ((r[0].y == r[1].y) != row or a[1] != ra[1]) continue;
+            const o = @min(@max(a[0], b[0]), @max(ra[0], rb[0])) - @max(@min(a[0], b[0]), @min(ra[0], rb[0]));
+            if (o >= 0) score += @intCast(o + 1);
         }
+        for (ink.heads) |h| score += @intFromBool(h.inSpan(leg[0], leg[1]));
     }
-    return n;
-}
-
-pub const TitlePierces = struct { name: u64 = 0, blank: u64 = 0 };
-
-pub fn titlePierces(poly: []const Pt, clusters: []const sketch.ClusterFrame) TitlePierces {
-    var n: TitlePierces = .{};
-    for (poly[0..poly.len -| 1], poly[@min(1, poly.len)..]) |a, b| {
-        if (a.x != b.x) continue;
-        for (clusters) |c| {
-            if (c.synthetic or c.rect.w < 6 or c.rect.h < 2) continue;
-            const y = c.rect.y;
-            if (y <= @min(a.y, b.y) or y >= @max(a.y, b.y)) continue;
-            const lead = c.rect.x + 2;
-            const width: i32 = @intCast(@min(prim.displayWidth(c.label), c.rect.w - 5));
-            if (a.x == lead or a.x == lead + width + 1) n.blank += 1;
-            if (a.x > lead and a.x <= lead + width) n.name += 1;
-        }
-    }
-    return n;
+    for (poly[1 .. poly.len - 1]) |corner| score += @intFromBool(ink.covers(corner));
+    return score;
 }
 
 pub fn portStubs(poly: []const Pt) [4]Pt {
     const n = poly.len;
-    return stubs(poly[0], Dir4.of(poly[0], poly[1]), poly[n - 1], Dir4.of(poly[n - 1], poly[n - 2]));
+    var out: [4]Pt = .{ poly[0], poly[0], poly[n - 1], poly[n - 1] };
+    if (Dir4.of(poly[0], poly[1])) |d| out[0..2].* = .{ poly[0].step(d), poly[0].stepBy(d, 2) };
+    if (Dir4.of(poly[n - 1], poly[n - 2])) |d| out[2..4].* = .{ poly[n - 1].step(d), poly[n - 1].stepBy(d, 2) };
+    return out;
 }
 
-pub fn stubs(start: Pt, out_start: ?Dir4, end: Pt, out_end: ?Dir4) [4]Pt {
-    const s: [2]Pt = if (out_start) |d| .{ start.step(d), start.stepBy(d, 2) } else .{ start, start };
-    const e: [2]Pt = if (out_end) |d| .{ end.step(d), end.stepBy(d, 2) } else .{ end, end };
-    return s ++ e;
-}
+pub const Corridor = struct {
+    src_row: i32,
+    tgt_row: i32,
+    column: i32,
 
-pub fn crowdedCrossings(poly: []const Pt, ink: clearance.Obstacles, clusters: []const sketch.ClusterFrame) u64 {
-    if (poly.len < 2) return 0;
-    var n: u64 = 0;
-    var index: usize = 0;
-    var total: usize = 1;
-    total += @intCast(sketch.length(poly));
-    var prev = false;
-    for (poly[0 .. poly.len - 1], poly[1..]) |a, b| {
-        const d = Dir4.of(a, b) orelse continue;
-        var cell = a;
-        while (true) {
-            const next = cell.step(d);
-            index += 1;
-            if (next.eql(b)) {
-                prev = false;
-                break;
-            }
-            const by_ink = crossesInk(next, d.vertical(), ink);
-            const crossed = by_ink or crossesFrame(next, d.vertical(), clusters);
-            if ((crossed and prev) or (by_ink and (index <= 2 or total - 1 - index <= 2))) n += 1;
-            prev = crossed;
-            cell = next;
+    pub fn of(s: Scene, p: Pending, ink: Obstacles) Corridor {
+        const down = p.sides.exit == .south;
+        const src = if (down) p.start.y + 1 else p.start.y - 1;
+        const want = clearOfBorders(if (down) .north else .south, if (down) @min(p.to_box.y - 1, p.end.y - 2) else @max(p.to_box.bottom(), p.end.y + 2), @min(p.start.x, p.end.x), @max(p.start.x, p.end.x), s.clusters, ink);
+        const tgt = if (down) types.clampBetween(p.start.y, p.end.y, want) else types.clampBetween(p.end.y, p.start.y, want);
+        return .{ .src_row = src, .tgt_row = tgt, .column = descentColumn(p.end.x, @min(src, tgt), @max(src, tgt), s, p.gf, p.gt, if (p.cross.private) ink else .{}) };
+    }
+
+    pub fn points(c: Corridor, arena: std.mem.Allocator, start: Pt, end: Pt) error{OutOfMemory}![]Pt {
+        var out: std.ArrayListUnmanaged(Pt) = .empty;
+        for ([_]Pt{ start, .{ .x = start.x, .y = c.src_row }, .{ .x = c.column, .y = c.src_row }, .{ .x = c.column, .y = c.tgt_row }, .{ .x = end.x, .y = c.tgt_row }, end }) |p| {
+            if (out.items.len == 0 or !p.eql(out.items[out.items.len - 1])) try out.append(arena, p);
         }
-    }
-    return n;
-}
-
-fn crossesInk(p: Pt, vertical: bool, ink: clearance.Obstacles) bool {
-    for (ink.runs) |r| {
-        const rv = r[0].x == r[1].x;
-        if (rv == vertical) continue;
-        if (p.inSpan(r[0], r[1])) return true;
-    }
-    return false;
-}
-
-fn crossesFrame(p: Pt, vertical: bool, clusters: []const sketch.ClusterFrame) bool {
-    for (clusters) |c| {
-        if (c.synthetic or c.rect.w == 0 or c.rect.h == 0) continue;
-        if (vertical) {
-            if ((p.y == c.rect.y or p.y == c.rect.bottom() - 1) and p.x > c.rect.x and p.x < c.rect.right() - 1) return true;
-        } else if ((p.x == c.rect.x or p.x == c.rect.right() - 1) and p.y > c.rect.y and p.y < c.rect.bottom() - 1) return true;
-    }
-    return false;
-}
-
-pub fn polyScore(poly: []const Pt, dyn: clearance.Obstacles) u64 {
-    var score: u64 = 0;
-    if (poly.len < 2) return 0;
-    var i: usize = 0;
-    while (i + 1 < poly.len) : (i += 1) {
-        const a = poly[i];
-        const b = poly[i + 1];
-        const horizontal = a.y == b.y;
-        for (dyn.runs) |r| {
-            const rh = r[0].y == r[1].y;
-            if (horizontal and rh and a.y == r[0].y) {
-                const o = @min(@max(a.x, b.x), @max(r[0].x, r[1].x)) - @max(@min(a.x, b.x), @min(r[0].x, r[1].x));
-                if (o >= 0) score += @as(u64, @intCast(o + 1));
-            } else if (!horizontal and !rh and a.x == r[0].x) {
-                const o = @min(@max(a.y, b.y), @max(r[0].y, r[1].y)) - @max(@min(a.y, b.y), @min(r[0].y, r[1].y));
-                if (o >= 0) score += @as(u64, @intCast(o + 1));
-            }
-        }
-        for (dyn.heads) |h| {
-            if (h.inSpan(a, b)) score += 1;
-        }
-    }
-    for (poly[1 .. poly.len - 1]) |corner| {
-        if (dyn.covers(corner)) score += 1;
-    }
-    return score;
-}
-
-const Corridor = struct {
-    src_jog_y: i32,
-    tgt_jog_y: i32,
-    run_col: i32,
-
-    fn points(c: Corridor, start: Pt, end: Pt, buf: *[6]Pt) []const Pt {
-        const pts = [_]Pt{
-            .{ .x = start.x, .y = c.src_jog_y },
-            .{ .x = c.run_col, .y = c.src_jog_y },
-            .{ .x = c.run_col, .y = c.tgt_jog_y },
-            .{ .x = end.x, .y = c.tgt_jog_y },
-            end,
-        };
-        buf[0] = start;
-        var n: usize = 1;
-        for (pts) |p| {
-            if (p.eql(buf[n - 1])) continue;
-            buf[n] = p;
-            n += 1;
-        }
-        return buf[0..n];
+        return out.items;
     }
 };
 
-fn corridor(
-    start: sketch.Point,
-    end: sketch.Point,
-    to_box: sketch.Rect,
-    exit: sketch.Dir4,
-    placements: []const sketch.NodePlacement,
-    from_id: sketch.NodeId,
-    to_id: sketch.NodeId,
-    clusters: []const sketch.ClusterFrame,
-    obstacles: clearance.Obstacles,
-    private: bool,
-    search: bool,
-) Corridor {
-    const descending = (exit == .south);
-    const src_jog_y = if (descending) start.y + 1 else start.y - 1;
-    const entry: sketch.Dir4 = if (descending) .north else .south;
-    const tgt_want = clearance.clearOfBorders(
-        entry,
-        if (descending) @min(to_box.y - 1, end.y - 2) else @max(to_box.bottom(), end.y + 2),
-        @min(start.x, end.x),
-        @max(start.x, end.x),
-        clusters,
-        obstacles,
-    );
-    const tgt_jog_y = if (descending)
-        types.clampBetween(start.y, end.y, tgt_want)
-    else
-        types.clampBetween(end.y, start.y, tgt_want);
-    if (!private or !search) return at(end, src_jog_y, tgt_jog_y, placements, from_id, to_id, clusters, if (private) obstacles else .{});
-    return privateCorridor(start, end, src_jog_y, tgt_jog_y, if (descending) 1 else -1, placements, from_id, to_id, clusters, obstacles);
-}
-
-fn privateCorridor(
-    start: Pt,
-    end: Pt,
-    src_jog_y: i32,
-    tgt_jog_y: i32,
-    step: i32,
-    placements: []const sketch.NodePlacement,
-    from_id: sketch.NodeId,
-    to_id: sketch.NodeId,
-    clusters: []const sketch.ClusterFrame,
-    ink: clearance.Obstacles,
-) Corridor {
-    var best: ?Corridor = null;
-    var best_key: [6]u64 = undefined;
-    var k: i32 = 0;
-    while (k <= SOURCE_REACH) : (k += 1) {
-        const src = src_jog_y + step * k;
-        if (k > 0 and legBlocked(start, src, placements, from_id, to_id)) break;
-        const reach: i32 = @intCast(@abs(end.y - src));
-        var tried: i32 = 0;
-        var d: i32 = 0;
-        while (d <= reach and tried < ROW_TRIES) : (d += 1) for ([2]i32{ tgt_jog_y + d, tgt_jog_y - d }, 0..) |r, i| {
-            if (d == 0 and i == 1) continue;
-            if ((r - src) * step < 0 or (end.y - r) * step < 3) continue;
-            if (legBlocked(end, r, placements, from_id, to_id)) continue;
-            tried += 1;
-            const first = at(end, src, r, placements, from_id, to_id, clusters, ink);
-            var e: i32 = 0;
-            while (e <= COLUMN_REACH) : (e += 1) for ([2]i32{ first.run_col + e, first.run_col - e }, 0..) |col, j| {
-                if ((e == 0 and j == 1) or col < 0) continue;
-                if (!corridors.columnClear(col, @min(src, r), @max(src, r), placements, from_id, to_id, clusters)) continue;
-                const c: Corridor = .{ .src_jog_y = src, .tgt_jog_y = r, .run_col = col };
-                var buf: [6]Pt = undefined;
-                const poly = c.points(start, end, &buf);
-                if (boxScore(poly, from_id, to_id, placements, clusters) != 0) continue;
-                const title = titlePierces(poly, clusters);
-                const key = [6]u64{ polyScore(poly, ink), crowdedCrossings(poly, ink, clusters), wallCrossings(poly, clusters), title.name, wallHugs(poly, clusters), title.blank };
-                if (std.mem.allEqual(u64, &key, 0)) return c;
-                if (best == null or std.mem.order(u64, &key, &best_key) == .lt) {
-                    best = c;
-                    best_key = key;
-                }
-            };
-        };
-    }
-    return best orelse at(end, src_jog_y, tgt_jog_y, placements, from_id, to_id, clusters, ink);
-}
-
-pub fn wallHugs(poly: []const Pt, clusters: []const sketch.ClusterFrame) u64 {
-    var n: u64 = 0;
-    for (poly[0..poly.len -| 1], poly[@min(1, poly.len)..]) |a, b| {
-        const vertical = a.x == b.x;
-        for (clusters) |c| {
-            if (c.synthetic or c.rect.w < 3 or c.rect.h < 3) continue;
-            const line = if (vertical) a.x else a.y;
-            const first = if (vertical) c.rect.x + 1 else c.rect.y + 1;
-            const last = if (vertical) c.rect.right() - 2 else c.rect.bottom() - 2;
-            if (line != first and line != last) continue;
-            const lo = @max(if (vertical) c.rect.y + 1 else c.rect.x + 1, if (vertical) @min(a.y, b.y) else @min(a.x, b.x));
-            const hi = @min(if (vertical) c.rect.bottom() - 2 else c.rect.right() - 2, if (vertical) @max(a.y, b.y) else @max(a.x, b.x));
-            if (hi > lo) n += @intCast(hi - lo);
-        }
-    }
-    return n;
-}
-
-const SOURCE_REACH: i32 = 3;
-const COLUMN_REACH: i32 = 32;
-const ROW_TRIES: i32 = 8;
-
-fn at(end: Pt, src_jog_y: i32, tgt_jog_y: i32, placements: []const sketch.NodePlacement, from_id: sketch.NodeId, to_id: sketch.NodeId, clusters: []const sketch.ClusterFrame, ink: clearance.Obstacles) Corridor {
-    const lo = @min(src_jog_y, tgt_jog_y);
-    const hi = @max(src_jog_y, tgt_jog_y);
-    return .{ .src_jog_y = src_jog_y, .tgt_jog_y = tgt_jog_y, .run_col = corridors.descentColumn(end.x, lo, hi, placements, from_id, to_id, clusters, ink) };
-}
-
-fn legBlocked(end: sketch.Point, jog_y: i32, placements: []const sketch.NodePlacement, from_id: sketch.NodeId, to_id: sketch.NodeId) bool {
-    return sketch_clearance.columnTouchesAny(end.x, @min(jog_y, end.y), @max(jog_y, end.y), placements, from_id, to_id);
-}
-
-pub fn corridorColumn(p: types.Pending, placements: []const sketch.NodePlacement, clusters: []const sketch.ClusterFrame, obstacles: clearance.Obstacles) i32 {
-    return corridor(p.start, p.end, p.to_box, p.sides.exit, placements, p.gf, p.gt, clusters, obstacles, p.cross.private, false).run_col;
-}
-
-pub fn verticalCorridor(
-    arena: std.mem.Allocator,
-    start: sketch.Point,
-    end: sketch.Point,
-    to_box: sketch.Rect,
-    exit: sketch.Dir4,
-    placements: []const sketch.NodePlacement,
-    from_id: sketch.NodeId,
-    to_id: sketch.NodeId,
-    clusters: []const sketch.ClusterFrame,
-    obstacles: clearance.Obstacles,
-    private: bool,
-) error{OutOfMemory}![]sketch.Point {
-    const c = corridor(start, end, to_box, exit, placements, from_id, to_id, clusters, obstacles, private, true);
-    var buf: [6]Pt = undefined;
-    return arena.dupe(Pt, c.points(start, end, &buf));
-}
-
-pub fn polyIntrudes(
-    poly: []const sketch.Point,
-    placements: []const sketch.NodePlacement,
-    from_id: sketch.NodeId,
-    to_id: sketch.NodeId,
-) bool {
-    if (poly.len < 2) return false;
-    var i: usize = 0;
-    while (i + 1 < poly.len) : (i += 1) {
-        const a = poly[i];
-        const b = poly[i + 1];
-        if (a.x == b.x) {
-            const y0 = @min(a.y, b.y);
-            const y1 = @max(a.y, b.y);
-            if (sketch_clearance.columnTouchesAny(a.x, y0, y1, placements, from_id, to_id)) return true;
-        }
+pub fn rerouted(p: Pending, placements: []const sketch.NodePlacement) bool {
+    if (!p.vertical()) return false;
+    var buf: [4]Pt = undefined;
+    var legs = geom.runs(p.elbow(&buf));
+    while (legs.next()) |leg| {
+        if (leg[0].x == leg[1].x and sketch_clearance.columnTouchesAny(leg[0].x, @min(leg[0].y, leg[1].y), @max(leg[0].y, leg[1].y), placements, p.gf, p.gt)) return true;
     }
     return false;
-}
-
-pub fn rerouted(p: types.Pending, placements: []const sketch.NodePlacement) bool {
-    if (!p.vertical()) return false;
-    const e = p.elbow();
-    return polyIntrudes(e.slice(), placements, p.gf, p.gt);
 }

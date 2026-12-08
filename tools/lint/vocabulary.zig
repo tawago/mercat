@@ -187,7 +187,7 @@ pub const table = [_]Row{
     },
     .{
         .token = "bridge_trunks",
-        .why = "the licensed shared-source module is cluster/bridge_rails.zig (P8): the rendered shared stretch is a rail everywhere",
+        .why = "the licensed shared-source code lives in cluster/bridges.zig (P8): the rendered shared stretch is a rail everywhere",
     },
     .{
         .token = "BndSResult",

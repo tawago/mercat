@@ -3,6 +3,7 @@ const sketch = @import("../sketch.zig");
 const sg = @import("../sem_graph.zig");
 
 const Pt = sketch.Point;
+const Dir4 = sketch.Dir4;
 
 pub const Crossing = struct {
     id: sketch.EdgeId,
@@ -17,9 +18,16 @@ pub const Crossing = struct {
     end_w: [2]u32 = .{ 0, 0 },
 };
 
+pub const Scene = struct {
+    placements: []const sketch.NodePlacement,
+    clusters: []const sketch.ClusterFrame,
+    rails: []const sketch.Rail = &.{},
+    edge_paths: []const sketch.EdgePath = &.{},
+};
+
 pub const RailEnd = enum { start, end };
 
-pub const Sides = struct { exit: sketch.Dir4, entry: sketch.Dir4 };
+pub const Sides = struct { exit: Dir4, entry: Dir4 };
 
 pub fn clampBetween(lo: i32, hi: i32, want: i32) i32 {
     if (hi - lo < 2) return lo + 1;
@@ -28,23 +36,13 @@ pub fn clampBetween(lo: i32, hi: i32, want: i32) i32 {
     return want;
 }
 
-pub const Elbow = struct {
-    points: [4]Pt = undefined,
-    len: usize = 0,
+pub fn xy(p: Pt, horizontal: bool) [2]i32 {
+    return if (horizontal) .{ p.x, p.y } else .{ p.y, p.x };
+}
 
-    pub fn slice(self: *const Elbow) []const Pt {
-        return self.points[0..self.len];
-    }
-
-    pub fn dupe(self: Elbow, arena: std.mem.Allocator) error{OutOfMemory}![]Pt {
-        return arena.dupe(Pt, self.points[0..self.len]);
-    }
-
-    fn push(self: *Elbow, p: Pt) void {
-        self.points[self.len] = p;
-        self.len += 1;
-    }
-};
+pub fn span(r: sketch.Rect, horizontal: bool) [2]i32 {
+    return if (horizontal) .{ r.x, r.right() } else .{ r.y, r.bottom() };
+}
 
 pub const Pending = struct {
     cross: Crossing,
@@ -56,8 +54,6 @@ pub const Pending = struct {
     sides: Sides,
     start: Pt,
     end: Pt,
-    off_from: u32,
-    off_to: u32,
     from_frame: ?sketch.ClusterId,
     to_frame: ?sketch.ClusterId,
     pref: ?i32,
@@ -66,6 +62,14 @@ pub const Pending = struct {
 
     pub fn vertical(p: Pending) bool {
         return p.sides.exit.vertical();
+    }
+
+    pub fn port(p: Pending, end: RailEnd) Pt {
+        return if (end == .start) p.start else p.end;
+    }
+
+    pub fn side(p: Pending, end: RailEnd) Dir4 {
+        return if (end == .start) p.sides.exit else p.sides.entry;
     }
 
     pub fn bounds(p: Pending) [2]i32 {
@@ -78,9 +82,8 @@ pub const Pending = struct {
     }
 
     pub fn clampedJog(p: Pending) ?i32 {
-        const j = p.jog orelse return null;
         const b = p.bounds();
-        return clampBetween(b[0], b[1], j);
+        return clampBetween(b[0], b[1], p.jog orelse return null);
     }
 
     pub fn resetJog(p: *Pending) void {
@@ -98,23 +101,13 @@ pub const Pending = struct {
         return b.to_frame == null and a.gt == b.gt;
     }
 
-    pub fn elbow(p: Pending) Elbow {
-        var out: Elbow = .{};
-        out.push(p.start);
-        if (p.clampedJog()) |jc| {
-            if (p.vertical()) {
-                out.push(.{ .x = p.start.x, .y = jc });
-                out.push(.{ .x = p.end.x, .y = jc });
-            } else {
-                out.push(.{ .x = jc, .y = p.start.y });
-                out.push(.{ .x = jc, .y = p.end.y });
-            }
-        }
-        out.push(p.end);
-        return out;
+    pub fn elbow(p: Pending, buf: *[4]Pt) []const Pt {
+        const jc = p.clampedJog() orelse {
+            buf[0..2].* = .{ p.start, p.end };
+            return buf[0..2];
+        };
+        const v = p.vertical();
+        buf.* = .{ p.start, .on(v, p.start.along(p.sides.exit), jc), .on(v, p.end.along(p.sides.exit), jc), p.end };
+        return buf;
     }
 };
-
-test {
-    _ = @import("bridge_types_test.zig");
-}
