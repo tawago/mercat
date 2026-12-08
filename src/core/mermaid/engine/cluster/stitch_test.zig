@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
 const ledger = @import("../base/ledger.zig");
 const bundle_mod = @import("../base/bundle.zig");
@@ -19,9 +20,7 @@ test "superSize wraps the child bbox in frame padding, shrinks x inset under pre
 }
 
 test "a moved Sketch moves a port-share set's cells and keeps every member's name" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const stem = [_]bundle_mod.BundleCell{ .{ .x = 5, .y = 3 }, .{ .x = 5, .y = 8 } };
     const port_only = [_]bundle_mod.BundleCell{.{ .x = 5, .y = 3 }};
@@ -67,9 +66,7 @@ test "a moved Sketch moves a port-share set's cells and keeps every member's nam
 }
 
 test "merge renumbers bundles per piece and keeps every edge's name" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const m0 = [_]ledger.EdgeId{ 0, 1 };
     const m1 = [_]ledger.EdgeId{ 12, 13 };
@@ -100,9 +97,7 @@ test "merge renumbers bundles per piece and keeps every edge's name" {
 }
 
 test "the outer part's joins about a pre-stitching edge do not reach the line that bears its name" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const outer_members = [_]ledger.EdgeId{ 4, 7 };
     const outer: ledger.RealizedBundles = .{

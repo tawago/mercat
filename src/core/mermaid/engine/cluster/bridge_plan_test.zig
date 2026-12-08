@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
 const ledger = @import("../base/ledger.zig");
 const bridges = @import("bridges.zig");
@@ -9,9 +10,7 @@ fn fanInPath(id: sketch.EdgeId, from: sketch.NodeId, poly: []const sketch.Point)
 }
 
 test "a licensed cross-border fan-in with no routed geometry records not selected; a mixed one records the refusal" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const crossings = [_]bridges.Crossing{
         .{ .id = 4, .from = 1, .to = 9, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
@@ -43,9 +42,7 @@ test "a licensed cross-border fan-in with no routed geometry records not selecte
 }
 
 test "a licensed cross-border fan-in whose members join on one rail from the target port records a selected bundle; re-contact past the rail stays not selected" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const crossings = [_]bridges.Crossing{
         .{ .id = 4, .from = 1, .to = 9, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
@@ -78,9 +75,7 @@ test "a licensed cross-border fan-in whose members join on one rail from the tar
 }
 
 test "a crossing the router skipped takes no membership row" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const crossings = [_]bridges.Crossing{
         .{ .id = 0, .from = 1, .to = 9, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },

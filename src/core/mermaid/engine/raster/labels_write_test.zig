@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const lattice = @import("../lattice.zig");
 const lw = @import("labels_write.zig");
 const prim = @import("prim");
@@ -26,9 +27,7 @@ fn expectReset(c: lattice.Cell) !void {
 }
 
 test "prepare: one cell per grapheme head; cell_count follows prim.displayWidth except a tab claims one cell" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}";
     const Row = struct { text: []const u8, cells: usize, cell_count: u32, width: ?u32 = null };
@@ -81,9 +80,7 @@ test "prepare: one cell per grapheme head; cell_count follows prim.displayWidth 
 }
 
 test "the glyph table owns its bytes" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     var scratch = [_]u8{ 'e', 0xCC, 0x81 };
     var table = lw.GlyphTable.init(a);

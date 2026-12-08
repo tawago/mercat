@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const testing = std.testing;
 const sg = @import("../sem_graph.zig");
 const pb = @import("../base/ledger.zig");
@@ -26,9 +27,7 @@ fn rowOf(ledger: gap_rows.Ledger, lo: i32) i32 {
 }
 
 test "spans separated by one blank cell share a row; abutting spans do not" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const bases = [_]u32{2};
 
     const apart = [_]Claim{ claim(0, 7, 13, .fan_in), claim(0, 15, 36, .fan_in) };
@@ -43,9 +42,7 @@ test "spans separated by one blank cell share a row; abutting spans do not" {
 }
 
 test "pack row precedence: arrivals sit nearer the target, stems wait for foreign taps, cycles fall back to left-endpoint order" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const bases = [_]u32{2};
     const At = struct { lo: i32, row: i32 };
     const Row = struct { claims: []const Claim, rows: []const At = &.{}, rows_used: ?u32 = null, extra: ?u32 = null };
@@ -86,9 +83,7 @@ test "pack row precedence: arrivals sit nearer the target, stems wait for foreig
 }
 
 test "a run with no decorated end keeps the base row only when no claim or post shares a column with it" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const bases = [_]u32{2};
     var alone = [_]Claim{claim(0, 0, 10, .run)};
     alone[0].base_ok = true;
@@ -108,9 +103,7 @@ test "a run with no decorated end keeps the base row only when no claim or post 
 }
 
 test "rows the base spacing already holds cost nothing" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const bases = [_]u32{4};
     const claims = [_]Claim{ claim(0, 0, 10, .run), claim(0, 5, 15, .run), claim(0, 8, 20, .run) };
     const l = try pack(a, &claims, &.{}, &bases);
@@ -119,9 +112,7 @@ test "rows the base spacing already holds cost nothing" {
 }
 
 test "fans of one class sharing a column fuse into one claim; other classes stay apart" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const bases = [_]u32{2};
     var fused = [_]Claim{ claim(0, 0, 20, .fan_in), claim(0, 0, 20, .fan_in) };
     fused[0].fuse = 0;
@@ -537,9 +528,7 @@ test "a bridge into a drawn stand-in claims the arrival row, into a packing stan
 }
 
 test "a sub-gap grows by the rows its packed claims need beyond the grid's" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const bases = [_]u32{ 2, 3 };
     var subs = [_]pack_mod.SubGap{.{ .gap = 1, .layer = 0, .top = 6, .far = 3, .base = 3 }};
     const claims = [_]Claim{ claim(1, 0, 10, .run), claim(1, 5, 20, .corridor_entry) };

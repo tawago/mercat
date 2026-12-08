@@ -1,11 +1,10 @@
 const std = @import("std");
+const kit = @import("../kit_test.zig");
 const parse = @import("parse.zig");
 const graph = @import("graph.zig");
 
 test "a class with any feature shows both feature compartments, an empty one blank" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const d = try parse.parse(a,
         \\classDiagram
         \\    class Full {
@@ -42,9 +41,7 @@ test "a class with any feature shows both feature compartments, an empty one bla
 }
 
 test "relation edges run from the structural end and keep each end's decoration" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const d = try parse.parse(a,
         \\classDiagram
         \\    direction LR
@@ -74,9 +71,7 @@ test "relation edges run from the structural end and keep each end's decoration"
 }
 
 test "a note is a rounded box joined to its class by a dashed undecorated anchor" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const d = try parse.parse(a,
         \\classDiagram
         \\    note "Totals in cents"
@@ -114,9 +109,7 @@ test "a note is a rounded box joined to its class by a dashed undecorated anchor
 }
 
 test "each namespace holding a class or note is a cluster titled by its name; an empty one is not drawn" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const d = try parse.parse(a,
         \\classDiagram
         \\    namespace Empty {
@@ -149,9 +142,7 @@ test "each namespace holding a class or note is a cluster titled by its name; an
 }
 
 test "each relation states its earlier-layer class: the one structural end, else the class written first" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const d = try parse.parse(a,
         \\classDiagram
         \\    Child --|> Parent
@@ -170,9 +161,7 @@ test "each relation states its earlier-layer class: the one structural end, else
 }
 
 test "the Graph carries the skipped source lines" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const d = try parse.parse(a, "classDiagram\nclass A extra words\nclass B\n<<interface>> A B");
     const g = try graph.build(a, &d);
     try std.testing.expectEqual(@as(u32, 2), g.skipped_lines);
@@ -180,9 +169,7 @@ test "the Graph carries the skipped source lines" {
 }
 
 test "a note takes its place in the naming order where it is written, though the node list holds every class first" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const d = try parse.parse(a,
         \\classDiagram
         \\    note "first"

@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
 const sg = @import("../sem_graph.zig");
 const bundle_mod = @import("../base/bundle.zig");
@@ -20,17 +21,6 @@ fn scene(
     placements: []const sketch.NodePlacement,
 ) Final {
     return .{ .sr = sr, .outer = outer, .paths = paths, .bridges = bridges, .rails = rails, .placements = placements };
-}
-
-fn graphOf(edges: []const sg.Edge) sg.SemGraph {
-    return .{
-        .direction = .TD,
-        .nodes = &.{},
-        .edges = edges,
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
 }
 
 fn standIn(id: sg.EdgeId, from: sg.NodeId, to: sg.NodeId, members: []const sg.EdgeId) sg.Edge {
@@ -58,17 +48,17 @@ fn twoTargetSplit(a: std.mem.Allocator, crossings: []const split_mod.Crossing, o
         };
     };
     const pieces = try a.dupe(split_mod.Piece, &.{
-        .{ .graph = graphOf(outer_edges), .cluster_id = null, .index = .{ .names = &S.outer_ids } },
-        .{ .graph = graphOf(&.{}), .cluster_id = 10, .index = .{ .names = &S.left_ids } },
-        .{ .graph = graphOf(&.{}), .cluster_id = 20, .index = .{ .names = &S.right_ids } },
+        .{ .graph = kit.mkGraph(.TD, &.{}, outer_edges), .cluster_id = null, .index = .{ .names = &S.outer_ids } },
+        .{ .graph = kit.mkGraph(.TD, &.{}, &.{}), .cluster_id = 10, .index = .{ .names = &S.left_ids } },
+        .{ .graph = kit.mkGraph(.TD, &.{}, &.{}), .cluster_id = 20, .index = .{ .names = &S.right_ids } },
     });
     return .{ .pieces = pieces, .supers = &S.supers, .crossings = crossings, .arrivals = &.{}, .departures = &.{} };
 }
 
 fn oneClusterSplit(a: std.mem.Allocator, outer_ids: []const sg.NodeId, super: sg.NodeId, child_ids: []const sg.NodeId, crossings: []const split_mod.Crossing, outer_edges: []const sg.Edge) error{OutOfMemory}!split_mod.SplitResult {
     const pieces = try a.dupe(split_mod.Piece, &.{
-        .{ .graph = graphOf(outer_edges), .cluster_id = null, .index = .{ .names = outer_ids } },
-        .{ .graph = graphOf(&.{}), .cluster_id = 10, .index = .{ .names = child_ids } },
+        .{ .graph = kit.mkGraph(.TD, &.{}, outer_edges), .cluster_id = null, .index = .{ .names = outer_ids } },
+        .{ .graph = kit.mkGraph(.TD, &.{}, &.{}), .cluster_id = 10, .index = .{ .names = child_ids } },
     });
     const supers = try a.dupe(split_mod.SuperNode, &.{.{ .outer_node = super, .cluster_id = 10, .child_piece = 1 }});
     return .{ .pieces = pieces, .supers = supers, .crossings = crossings, .arrivals = &.{}, .departures = &.{} };
@@ -83,18 +73,7 @@ fn outerPath(id: sketch.EdgeId, from: sketch.NodeId, to: sketch.NodeId) sketch.E
 }
 
 fn path(id: sketch.EdgeId, from: sketch.NodeId, to: sketch.NodeId, first: sketch.Point, last: sketch.Point) sketch.EdgePath {
-    return .{
-        .id = id,
-        .from = from,
-        .to = to,
-        .polyline = &.{},
-        .port_from = .{ .node = from, .side = .south, .offset = @intCast(first.x) },
-        .port_to = .{ .node = to, .side = .north, .offset = @intCast(last.x) },
-        .arrow_from = .none,
-        .arrow_to = .filled,
-        .label = null,
-        .kind = .solid,
-    };
+    return kit.makeEdge(id, &.{}, .{ .from = from, .to = to, .sides = .{ .south, .north }, .offsets = .{ @intCast(first.x), @intCast(last.x) } });
 }
 
 fn routedPath(id: sketch.EdgeId, from: sketch.NodeId, to: sketch.NodeId, points: []const sketch.Point) sketch.EdgePath {
@@ -131,9 +110,7 @@ fn pending(edge: sketch.EdgeId, from: ?sketch.NodeId, to: ?sketch.NodeId) rail_s
 }
 
 test "many routed crossings behind one placement do not make a structural fan" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const crossings = [_]split_mod.Crossing{ crossing(0, 0, 1), crossing(1, 0, 1) };
     const sr = try twoTargetSplit(a, &crossings, &.{standIn(0, 0, 3, &.{ 0, 1 })});
@@ -151,9 +128,7 @@ test "many routed crossings behind one placement do not make a structural fan" {
 }
 
 test "a pre-stitching edge's ink is the lines of the edges it stands for, not of every crossing on its pair" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const crossings = [_]split_mod.Crossing{ crossing(0, 0, 1), crossing(1, 0, 1) };
     const sr = try twoTargetSplit(a, &crossings, &.{ standIn(0, 0, 3, &.{0}), standIn(1, 0, 3, &.{1}) });
@@ -173,9 +148,7 @@ test "a pre-stitching edge's ink is the lines of the edges it stands for, not of
 }
 
 test "bridge members contribute no structural authority; the licence tier owns their fusion verdict" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const crossings = [_]split_mod.Crossing{ crossing(0, 0, 1), crossing(1, 0, 2) };
     const sr = try twoTargetSplit(a, &crossings, &.{ standIn(0, 0, 3, &.{0}), standIn(1, 0, 4, &.{1}) });
@@ -199,9 +172,7 @@ test "bridge members contribute no structural authority; the licence tier owns t
 }
 
 test "super-splitting contributors rebuild no sets; per-pivot claims still expand" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const crossings = [_]split_mod.Crossing{ crossing(0, 0, 4), crossing(1, 1, 4), crossing(2, 0, 5), crossing(3, 1, 5) };
     const sr = try oneClusterSplit(a, &.{ 6, 4, 5 }, 6, &.{ 0, 1 }, &crossings, &.{ standIn(0, 6, 4, &.{ 0, 1 }), standIn(2, 6, 5, &.{ 2, 3 }) });
@@ -233,9 +204,7 @@ test "super-splitting contributors rebuild no sets; per-pivot claims still expan
 }
 
 test "claims about several pivots come out in the order the pivots are placed, not by name" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const crossings = [_]split_mod.Crossing{ crossing(0, 0, 4), crossing(1, 1, 4), crossing(2, 0, 5), crossing(3, 1, 5) };
     const sr = try oneClusterSplit(a, &.{ 6, 4, 5 }, 6, &.{ 0, 1 }, &crossings, &.{ standIn(0, 6, 4, &.{ 0, 1 }), standIn(2, 6, 5, &.{ 2, 3 }) });
@@ -263,9 +232,7 @@ test "claims about several pivots come out in the order the pivots are placed, n
 }
 
 test "a mixed survivor-and-bridge set rebuilds nothing once the bridge member is licence-tier" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const crossings = [_]split_mod.Crossing{crossing(0, 0, 1)};
     const sr = try oneClusterSplit(a, &.{ 0, 2, 3 }, 3, &.{1}, &crossings, &.{standIn(0, 0, 3, &.{0})});
@@ -282,9 +249,7 @@ test "a mixed survivor-and-bridge set rebuilds nothing once the bridge member is
 }
 
 test "missing routed bridge leaves the proven claim member unresolved" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const crossings = [_]split_mod.Crossing{ crossing(0, 0, 1), crossing(1, 0, 2) };
     const sr = try twoTargetSplit(a, &crossings, &.{ standIn(0, 0, 3, &.{0}), standIn(1, 0, 4, &.{1}) });
@@ -314,9 +279,7 @@ test "missing routed bridge leaves the proven claim member unresolved" {
 }
 
 test "bridge-native claim uses exact final endpoint and site" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const crossings = [_]split_mod.Crossing{ crossing(0, 0, 1), crossing(1, 0, 1) };
     const sr = try twoTargetSplit(a, &crossings, &.{standIn(0, 0, 3, &.{ 0, 1 })});
@@ -339,9 +302,7 @@ test "bridge-native claim uses exact final endpoint and site" {
 }
 
 test "bridge-native claims reject empty paths and immediate divergence" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const crossings = [_]split_mod.Crossing{ crossing(0, 0, 1), crossing(1, 0, 1) };
     const sr = try twoTargetSplit(a, &crossings, &.{standIn(0, 0, 3, &.{ 0, 1 })});
@@ -360,9 +321,7 @@ test "bridge-native claims reject empty paths and immediate divergence" {
 }
 
 test "bridge-native fan-in requires a genuine shared suffix" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const crossings = [_]split_mod.Crossing{ crossing(0, 0, 1), crossing(1, 0, 1) };
     const sr = try twoTargetSplit(a, &crossings, &.{standIn(0, 0, 3, &.{ 0, 1 })});

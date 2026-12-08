@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
 const sketch_clearance = @import("../sketch_clearance.zig");
 const corridors = @import("corridors.zig");
@@ -6,9 +7,7 @@ const corridors = @import("corridors.zig");
 const testing = std.testing;
 
 test "two edges into one port are one corridor and keep one column" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const frames = [_]sketch.ClusterFrame{
         .{ .id = 1, .rect = .{ .x = 0, .y = 0, .w = 12, .h = 8 }, .parent_id = null, .label = "S", .depth = 0 },
     };
@@ -22,9 +21,7 @@ test "two edges into one port are one corridor and keep one column" {
 }
 
 test "two corridors demanding one border column: the later one shifts sideways" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const frames = [_]sketch.ClusterFrame{
         .{ .id = 1, .rect = .{ .x = 0, .y = 0, .w = 12, .h = 8 }, .parent_id = null, .label = "S", .depth = 0 },
     };
@@ -40,9 +37,7 @@ test "two corridors demanding one border column: the later one shifts sideways" 
 }
 
 test "a corridor demanding a frame corner is moved off it" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const frames = [_]sketch.ClusterFrame{
         .{ .id = 1, .rect = .{ .x = 0, .y = 0, .w = 12, .h = 8 }, .parent_id = null, .label = "S", .depth = 0 },
     };
@@ -58,9 +53,7 @@ test "a corridor demanding a frame corner is moved off it" {
 }
 
 test "a corridor with no legal column in its own face keeps its column" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const frames = [_]sketch.ClusterFrame{
         .{ .id = 1, .rect = .{ .x = 0, .y = 0, .w = 12, .h = 8 }, .parent_id = null, .label = "S", .depth = 0 },
     };
@@ -75,14 +68,8 @@ test "a corridor with no legal column in its own face keeps its column" {
     try testing.expectEqual(@as(i32, 6), got[1]);
 }
 
-fn place(id: sketch.NodeId, rect: sketch.Rect, cluster: ?sketch.ClusterId) sketch.NodePlacement {
-    return .{ .id = id, .rect = rect, .shape = .rect, .lines = &.{}, .cluster_id = cluster };
-}
-
 test "a slide that would drive the approach run through a node box is refused" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const frames = [_]sketch.ClusterFrame{
         .{ .id = 1, .rect = .{ .x = 0, .y = 10, .w = 14, .h = 12 }, .parent_id = null, .label = "S", .depth = 0 },
     };
@@ -90,7 +77,7 @@ test "a slide that would drive the approach run through a node box is refused" {
     const t2: sketch.Rect = .{ .x = 4, .y = 17, .w = 6, .h = 3 };
     const src: sketch.Rect = .{ .x = 4, .y = 0, .w = 6, .h = 3 };
     const placements = [_]sketch.NodePlacement{
-        place(0, src, null), place(1, t1, 1), place(2, t2, 1),
+        kit.mkPlacementIn(0, src, null), kit.mkPlacementIn(1, t1, 1), kit.mkPlacementIn(2, t2, 1),
     };
     const pairs = [_]corridors.Pair{
         .{
@@ -107,7 +94,7 @@ test "a slide that would drive the approach run through a node box is refused" {
     try testing.expectEqual(@as(i32, 7), got[1].to_coord);
     try testing.expectEqual(@as(u32, 3), got[1].to_off);
 
-    const open = [_]sketch.NodePlacement{ place(0, src, null), place(2, t2, 1) };
+    const open = [_]sketch.NodePlacement{ kit.mkPlacementIn(0, src, null), kit.mkPlacementIn(2, t2, 1) };
     const got2 = try corridors.discipline(a, &pairs, &frames, &open);
     try testing.expectEqual(@as(i32, 7), got2[0].to_coord);
     try testing.expectEqual(@as(u32, 3), got2[0].to_off);
@@ -118,9 +105,7 @@ test "a slide that would drive the approach run through a node box is refused" {
 }
 
 test "the node-clearance run is read along the face's own axis" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const frames = [_]sketch.ClusterFrame{
         .{ .id = 1, .rect = .{ .x = 10, .y = 0, .w = 14, .h = 14 }, .parent_id = null, .label = "S", .depth = 0 },
     };
@@ -137,20 +122,18 @@ test "the node-clearance run is read along the face's own axis" {
             .to = .{ .node = 2, .rect = n2, .side = .west, .frame = 1 },
         },
     };
-    const open = [_]sketch.NodePlacement{ place(0, src, null), place(2, n2, 1) };
+    const open = [_]sketch.NodePlacement{ kit.mkPlacementIn(0, src, null), kit.mkPlacementIn(2, n2, 1) };
     const got = try corridors.discipline(a, &pairs, &frames, &open);
     try testing.expect(got[0].to_coord != got[1].to_coord);
 
-    const blocked = [_]sketch.NodePlacement{ place(0, src, null), place(1, n1, 1), place(2, n2, 1) };
+    const blocked = [_]sketch.NodePlacement{ kit.mkPlacementIn(0, src, null), kit.mkPlacementIn(1, n1, 1), kit.mkPlacementIn(2, n2, 1) };
     const got2 = try corridors.discipline(a, &pairs, &frames, &blocked);
     try testing.expectEqual(got2[0].to_coord, got2[1].to_coord);
     try testing.expectEqual(@as(u32, @intCast(got2[0].to_coord - n1.y)), got2[0].to_off);
 }
 
 test "both endpoints inside one drawn frame cross no border and never slide" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const frames = [_]sketch.ClusterFrame{
         .{ .id = 1, .rect = .{ .x = 0, .y = 0, .w = 14, .h = 12 }, .parent_id = null, .label = "S", .depth = 0 },
     };

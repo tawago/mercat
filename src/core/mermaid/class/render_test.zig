@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../kit_test.zig");
 const render = @import("render.zig");
 const parse = @import("parse.zig");
 const graph = @import("graph.zig");
@@ -7,40 +8,14 @@ const candidates = @import("../engine/candidates.zig");
 const validate = @import("../engine/layout/validate.zig");
 const sem_graph = @import("../engine/sem_graph.zig");
 
-fn end(a: sem_graph.ArrowEnd) check.End {
-    return switch (a) {
-        .none => .none,
-        .filled => .filled,
-        .open => .open,
-        .circle => .circle,
-        .cross => .cross,
-        .diamond_filled => .diamond_filled,
-        .diamond_hollow => .diamond_hollow,
-    };
-}
-
 fn expectDrawn(source: []const u8, width: u32, want: []const u8) !void {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const d = try parse.parse(a, source);
-    const g = try graph.build(a, &d);
+    const a = kit.arena();
+    const g = try kit.classGraph(source);
     const result = try render.render(a, source, .{ .max_width = width });
     try std.testing.expect(!result.is_fallback);
     try std.testing.expectEqualStrings(want, std.mem.trimEnd(u8, result.output, "\n"));
 
-    const labels = try a.alloc([]const u8, g.nodes.len);
-    for (g.nodes, labels) |n, *l| l.* = n.label;
-    const edges = try a.alloc(check.Relation, g.edges.len);
-    for (g.edges, edges) |e, *r| r.* = .{
-        .a = .{ .label = labels[e.from] },
-        .end_a = end(e.arrow_from),
-        .b = .{ .label = labels[e.to] },
-        .end_b = end(e.arrow_to),
-        .stroke = if (e.kind == .dotted) .dotted else .solid,
-    };
-    const j = try check.judge(a, .{ .labels = labels, .edges = edges }, result.output);
-    try std.testing.expectEqual(check.Verdict.faithful, j.verdict);
+    try std.testing.expectEqual(check.Verdict.faithful, (try kit.judge(check, g, result.output)).verdict);
 
     const list = try candidates.list(a, g, width);
     const chosen = list[try candidates.choose(a, g, list, .bridge)];
@@ -326,21 +301,16 @@ test "a feature wider than the width is clipped and reported, never broken" {
 }
 
 fn expectClipped(source: []const u8, width: u32) !void {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const result = try render.render(arena.allocator(), source, .{ .max_width = width });
+    const result = try render.render(kit.arena(), source, .{ .max_width = width });
     try std.testing.expect(result.clipped);
 }
 
 test "two decorated ends keep a run cell between them in every rung" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     for ([_][]const u8{ "A <|--|> B", "A *--* B", "A <--> B", "A o--|> B" }) |rel| {
         for ([_][]const u8{ "", "    direction LR\n" }) |dir| {
             const source = try std.fmt.allocPrint(a, "classDiagram\n{s}    {s}\n", .{ dir, rel });
-            const d = try parse.parse(a, source);
-            const g = try graph.build(a, &d);
+            const g = try kit.classGraph(source);
             for (try candidates.list(a, g, 80)) |c| {
                 try std.testing.expect(candidates.routes(c));
                 const drawn = try candidates.draw(a, c, .bridge);
@@ -363,22 +333,11 @@ fn countEnds(text: []const u8) !usize {
 }
 
 fn expectRunBetweenEnds(text: []const u8) !void {
-    var rows: std.ArrayList([]const u21) = .empty;
-    defer {
-        for (rows.items) |r| std.testing.allocator.free(r);
-        rows.deinit(std.testing.allocator);
-    }
-    var lines = std.mem.splitScalar(u8, text, '\n');
-    while (lines.next()) |line| {
-        var cps: std.ArrayList(u21) = .empty;
-        var it = (try std.unicode.Utf8View.init(line)).iterator();
-        while (it.nextCodepoint()) |cp| try cps.append(std.testing.allocator, cp);
-        try rows.append(std.testing.allocator, try cps.toOwnedSlice(std.testing.allocator));
-    }
-    for (rows.items, 0..) |row, y| for (row, 0..) |cp, x| {
+    const rows = (try kit.Grid.of(text)).rows;
+    for (rows, 0..) |row, y| for (row, 0..) |cp, x| {
         if (!isEnd(cp)) continue;
         if (x + 1 < row.len) try std.testing.expect(!isEnd(row[x + 1]));
-        if (y + 1 < rows.items.len and x < rows.items[y + 1].len) try std.testing.expect(!isEnd(rows.items[y + 1][x]));
+        if (y + 1 < rows.len and x < rows[y + 1].len) try std.testing.expect(!isEnd(rows[y + 1][x]));
     };
 }
 
@@ -431,11 +390,8 @@ test "an empty class diagram is not drawn" {
 }
 
 fn expectChosen(source: []const u8, width: u32, direction: sem_graph.Direction) !void {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const d = try parse.parse(a, source);
-    const g = try graph.build(a, &d);
+    const a = kit.arena();
+    const g = try kit.classGraph(source);
     const list = try candidates.list(a, g, width);
     const chosen = list[try candidates.choose(a, g, list, .bridge)];
     try std.testing.expectEqual(direction, chosen.sketch.direction);
@@ -571,9 +527,7 @@ test "the direction switches, then the padding drops, before any name is clipped
 }
 
 test "a self loop the width would cut is still drawn and the clip is reported" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const result = try render.render(arena.allocator(),
+    const result = try render.render(kit.arena(),
         \\classDiagram
         \\    class Node {
         \\        +String aVeryLongAttributeNameThatIsWideEnough

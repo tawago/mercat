@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
 const bridges = @import("bridges.zig");
 
@@ -65,9 +66,7 @@ fn throughBoxes(a: std.mem.Allocator, path: sketch.EdgePath, placements: []const
 }
 
 test "a private crossing goes round a box that stands in its straight line" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const placements = [_]sketch.NodePlacement{
         box(0, 6, 0, 7, 3, null),
         box(1, 4, 7, 10, 3, 0),
@@ -93,9 +92,7 @@ test "a private crossing goes round a box that stands in its straight line" {
 }
 
 test "private crossings into a face too short for them all take ports of their own, in the order of their far boxes" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const placements = [_]sketch.NodePlacement{
         box(0, 0, 0, 4, 3, null),
         box(1, 5, 0, 4, 3, null),
@@ -122,9 +119,7 @@ test "private crossings into a face too short for them all take ports of their o
 }
 
 test "level private crossings out of a box with one free cell on that face take ports of their own" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const placements = [_]sketch.NodePlacement{
         box(0, 4, 4, 5, 3, 0),
         box(1, 22, 2, 5, 3, 1),
@@ -139,9 +134,7 @@ test "level private crossings out of a box with one free cell on that face take 
 }
 
 test "a private crossing passes a frame clear of its title and of its corners" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const placements = [_]sketch.NodePlacement{
         box(0, 3, 0, 5, 3, null),
         box(1, 3, 8, 5, 3, 0),
@@ -165,9 +158,7 @@ test "a private crossing passes a frame clear of its title and of its corners" {
 }
 
 test "a private crossing with an end label keeps a straight run for it past its head" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const placements = [_]sketch.NodePlacement{
         box(0, 0, 0, 5, 3, null),
         box(1, 10, 6, 7, 3, null),

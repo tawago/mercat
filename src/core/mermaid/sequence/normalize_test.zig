@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../kit_test.zig");
 const parse = @import("parse.zig");
 const normalize = @import("normalize.zig");
 const seq = @import("seq.zig");
@@ -8,9 +9,7 @@ const testing = std.testing;
 fn withSequence(source: []const u8, check: fn (*const seq.Sequence) anyerror!void) !void {
     var diagram = try parse.parse(testing.allocator, source);
     defer diagram.deinit();
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const s = try normalize.normalize(arena.allocator(), &diagram);
+    const s = try normalize.normalize(kit.arena(), &diagram);
     try check(&s);
 }
 

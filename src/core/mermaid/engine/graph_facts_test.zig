@@ -1,8 +1,8 @@
 const std = @import("std");
+const kit = @import("../kit_test.zig");
 const entry = @import("render.zig");
 const select = @import("select.zig");
 const ladder = @import("budget.zig");
-const parse = @import("../flowchart/parse.zig").parse;
 const sem_graph = @import("sem_graph.zig");
 const permits = @import("ledger/permits.zig");
 const sugiyama = @import("layout/sugiyama.zig");
@@ -15,10 +15,7 @@ fn drawn(a: std.mem.Allocator, g: sem_graph.SemGraph, w: u32) ![]const u8 {
 }
 
 test "a flowchart Graph states every fact at the value its stages read before facts were stated" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const g = try parse(a, "graph TD\nA-->B\nA---C\nB-.->C\nsubgraph S\nC\nend\n");
+    const g = try kit.graph("graph TD\nA-->B\nA---C\nB-.->C\nsubgraph S\nC\nend\n");
     try testing.expect(g.sharing_by_place);
     try testing.expect(!g.plain_base);
     try testing.expect(!g.plain_member_base);
@@ -33,10 +30,8 @@ test "a flowchart Graph states every fact at the value its stages read before fa
 }
 
 test "back edges from one node share a track only where sharing by place is allowed, and only within one sharing group" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    var g = try parse(a, "graph TD\nA-->B\nB-->C\nC-->A\nC-->B\n");
+    const a = kit.arena();
+    var g = try kit.graph("graph TD\nA-->B\nB-->C\nC-->A\nC-->B\n");
     var lg = try sugiyama.assignLayers(a, g);
     defer lg.deinit(a);
     var led: ?sem_graph.EdgeId = null;
@@ -54,10 +49,8 @@ test "back edges from one node share a track only where sharing by place is allo
 }
 
 test "rails of one complete pair set fuse unless the fusion licence is closed to their sharing group" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    var g = try parse(a, "graph TD\nA-->C\nA-->D\nB-->C\nB-->D\n");
+    const a = kit.arena();
+    var g = try kit.graph("graph TD\nA-->C\nA-->D\nB-->C\nB-->D\n");
     const plan = (try select.resolvePermits(a, g)).plan;
     const open = try ladder.runForced(a, g, &plan, 120, .natural);
     try testing.expect(open.sketch.sharing.realized.fused.len != 0);
@@ -70,40 +63,32 @@ test "rails of one complete pair set fuse unless the fusion licence is closed to
 }
 
 test "two related divergent nodes share a rail unless the Graph keeps them apart" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    var g = try parse(a, "graph TD\nA-->B\nA-->C\nB-->C\n");
+    const a = kit.arena();
+    var g = try kit.graph("graph TD\nA-->B\nA-->C\nB-->C\n");
     try testing.expectEqualSlices(sem_graph.EdgeId, &.{ 0, 1 }, try permits.prepareRailMembers(a, g, .out, 0, &.{ 0, 1 }));
     g.related_divergent_apart = true;
     try testing.expectEqual(@as(usize, 0), (try permits.prepareRailMembers(a, g, .out, 0, &.{ 0, 1 })).len);
 }
 
 test "members of one realized bundle turn onto their rail on one line only where the Graph says so" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    var g = try parse(a, "graph LR\nA-->B\nA-->C\nA-->D\n");
+    const a = kit.arena();
+    var g = try kit.graph("graph LR\nA-->B\nA-->C\nA-->D\n");
     const before = try drawn(a, g, 120);
     g.one_rail_line = true;
     try testing.expect(!std.mem.eql(u8, before, try drawn(a, g, 120)));
 }
 
 test "strays lose their sharing group only where the Graph's degradation unshares them" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    var g = try parse(a, "graph TD\nA-->C\nA-->D\nB-->C\nB-->D\n");
+    const a = kit.arena();
+    var g = try kit.graph("graph TD\nA-->C\nA-->D\nB-->C\nB-->D\n");
     const before = try drawn(a, g, 120);
     g.degradation.unshare_strays = true;
     try testing.expect(!std.mem.eql(u8, before, try drawn(a, g, 120)));
 }
 
 test "cluster boundaries stay drawn unless the Graph's degradation omits them" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    var g = try parse(a, "graph TD\nsubgraph S\nA\nB\nC\nend\nsubgraph T\nD\nE\nend\nA-->A\nC-->F\nD---F\nD---G\n");
+    const a = kit.arena();
+    var g = try kit.graph("graph TD\nsubgraph S\nA\nB\nC\nend\nsubgraph T\nD\nE\nend\nA-->A\nC-->F\nD---F\nD---G\n");
     g.sharing_by_place = false;
     g.degradation = .{ .walk = .in_order, .unshare_strays = true };
     const edges = try a.dupe(sem_graph.Edge, g.edges);

@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const prim = @import("prim");
 const sg = @import("../sem_graph.zig");
 const sugiyama = @import("sugiyama.zig");
@@ -29,14 +30,7 @@ test "sizeNodes pre-swaps an LR multi-line label so post-applyDirection dims mat
     const nodes = [_]sg.Node{
         .{ .id = 1, .raw_id = "A", .label = "AB\nCDEF", .shape = .rect, .classes = &.{}, .cluster = null },
     };
-    const graph: sg.SemGraph = .{
-        .direction = .LR,
-        .nodes = &nodes,
-        .edges = &.{},
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
+    const graph= kit.mkGraph(.LR, &nodes, &.{});
     var lg = try sugiyama.assignLayers(a, graph);
     defer lg.deinit(a);
 
@@ -51,22 +45,13 @@ test "sizeNodes pre-swaps an LR multi-line label so post-applyDirection dims mat
 }
 
 test "forcedWraps names each node whose label wrapped beyond its authored line breaks" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const nodes = [_]sg.Node{
         .{ .id = 1, .raw_id = "A", .label = "AAAA BBBB CCCC", .shape = .rect, .classes = &.{}, .cluster = null },
         .{ .id = 2, .raw_id = "B", .label = "AB" ++ [_]u8{prim.LINE_BREAK} ++ "CD", .shape = .rect, .classes = &.{}, .cluster = null },
         .{ .id = 3, .raw_id = "C", .label = "OK", .shape = .rect, .classes = &.{}, .cluster = null },
     };
-    const graph: sg.SemGraph = .{
-        .direction = .TD,
-        .nodes = &nodes,
-        .edges = &.{},
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
+    const graph= kit.mkGraph(.TD, &nodes, &.{});
     var lg = try sugiyama.assignLayers(a, graph);
     defer lg.deinit(a);
 
@@ -105,51 +90,43 @@ const full_class: sg.Node = .{
 };
 
 test "a box with compartments is as tall as its lines plus one row per separator plus its outline" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const out = try sizeOne(arena.allocator(), full_class, null, 1);
+    const out = try sizeOne(kit.arena(), full_class, null, 1);
     try testing.expectEqual(@as(usize, 5), out.lines.len);
     try testing.expectEqual(@as(u32, 5 + 2 + 2), out.geom.h);
     try testing.expectEqual(@as(u32, 25 + 2 + 2), out.geom.w);
     try testing.expectEqual(@as(u32, 2), sizing.headLines(full_class, out.lines));
-    const rules = try sizing.ruleOffsets(arena.allocator(), full_class, out.lines, out.geom.h, false);
+    const rules = try sizing.ruleOffsets(kit.arena(), full_class, out.lines, out.geom.h, false);
     try testing.expectEqualSlices(u32, &.{ 3, 6 }, rules);
 }
 
 test "under a width cap the head wraps at spaces and feature lines never wrap" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const out = try sizeOne(arena.allocator(), full_class, 8, 1);
+    const out = try sizeOne(kit.arena(), full_class, 8, 1);
     try testing.expectEqual(@as(usize, 6), out.lines.len);
     try testing.expectEqualStrings("Bank", out.lines[1]);
     try testing.expectEqualStrings("Account", out.lines[2]);
     try testing.expectEqualStrings("+deposit(amount Int) Bool", out.lines[5]);
     try testing.expectEqual(@as(u32, 3), sizing.headLines(full_class, out.lines));
-    const rules = try sizing.ruleOffsets(arena.allocator(), full_class, out.lines, out.geom.h, false);
+    const rules = try sizing.ruleOffsets(kit.arena(), full_class, out.lines, out.geom.h, false);
     try testing.expectEqualSlices(u32, &.{ 4, 7 }, rules);
     try testing.expectEqual(@as(u32, 6 + 2 + 2), out.geom.h);
 }
 
 test "a class name with no space keeps its full width under a narrower cap" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
     var node = full_class;
     node.label = "TransactionLedger\n+id: Int";
     node.compartment_starts = &.{1};
-    const out = try sizeOne(arena.allocator(), node, 6, 1);
+    const out = try sizeOne(kit.arena(), node, 6, 1);
     try testing.expectEqual(@as(usize, 2), out.lines.len);
     try testing.expectEqualStrings("TransactionLedger", out.lines[0]);
     try testing.expectEqual(@as(u32, 17 + 4), out.geom.w);
 }
 
 test "a box without compartments that breaks at spaces keeps a word with no space whole" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
     var node = full_class;
     node.label = "«VeryLongStereotype»\nTransactionLedger Entry";
     node.compartment_starts = &.{};
     node.head_breaks = .at_spaces;
-    const out = try sizeOne(arena.allocator(), node, 10, 1);
+    const out = try sizeOne(kit.arena(), node, 10, 1);
     try testing.expectEqual(@as(usize, 3), out.lines.len);
     try testing.expectEqualStrings("«VeryLongStereotype»", out.lines[0]);
     try testing.expectEqualStrings("TransactionLedger", out.lines[1]);
@@ -158,21 +135,17 @@ test "a box without compartments that breaks at spaces keeps a word with no spac
 }
 
 test "a class with operations only has one separator under its head" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
     var node = full_class;
     node.label = "Shape\n+area() Int";
     node.compartment_starts = &.{1};
-    const out = try sizeOne(arena.allocator(), node, null, 1);
+    const out = try sizeOne(kit.arena(), node, null, 1);
     try testing.expectEqual(@as(u32, 5), out.geom.h);
-    const rules = try sizing.ruleOffsets(arena.allocator(), node, out.lines, out.geom.h, false);
+    const rules = try sizing.ruleOffsets(kit.arena(), node, out.lines, out.geom.h, false);
     try testing.expectEqualSlices(u32, &.{2}, rules);
 }
 
 test "rules are stored flipped for a bottom-up layout so the mirror restores them" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const nodes = [_]sg.Node{full_class};
     const graph = classGraph(&nodes, .TD);
     var lg = try sugiyama.assignLayers(a, graph);
@@ -188,11 +161,9 @@ test "rules are stored flipped for a bottom-up layout so the mirror restores the
 }
 
 test "a plain node keeps all lines centred and no rules" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
     var node = full_class;
     node.compartment_starts = &.{};
-    const out = try sizeOne(arena.allocator(), node, null, 1);
+    const out = try sizeOne(kit.arena(), node, null, 1);
     try testing.expectEqual(@as(u32, 5 + 2), out.geom.h);
     try testing.expectEqual(@as(u32, 0), sizing.headLines(node, out.lines));
 }
@@ -206,9 +177,7 @@ fn eastClaim(opposite: []const u8, edge: u32) @import("ports.zig").DerivedAttach
 }
 
 test "east and west port demand on a ruled box adds one row per rule" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const box: sg.Node = .{ .id = 0, .raw_id = "A", .label = "A\n+x", .shape = .rect, .classes = &.{}, .cluster = null, .compartment_starts = &.{1} };
     const nodes = [_]sg.Node{box};
     const claims = [_]@import("ports.zig").DerivedAttachment{ eastClaim("b", 0), eastClaim("c", 1) };
@@ -226,9 +195,7 @@ test "east and west port demand on a ruled box adds one row per rule" {
 }
 
 test "with no sharing by place the ends of edges that leave the frame take ports too, and more for an end label" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const nodes = [_]sg.Node{.{ .id = 0, .raw_id = "A", .label = "A", .shape = .rect, .classes = &.{}, .cluster = null }};
     const ends = [_]sizing.CrossingEnd{ .{ .node = 0, .side = .west, .edge = 0, .end = .target }, .{ .node = 0, .side = .west, .edge = 0, .end = .target }, .{ .node = 0, .side = .west, .extra = 1, .edge = 0, .end = .target }, .{ .node = 0, .side = .north, .extra = 4, .edge = 0, .end = .target } };
     for ([_]sg.Direction{ .TD, .LR }) |dir| {

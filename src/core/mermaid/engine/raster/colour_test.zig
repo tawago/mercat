@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const testing = std.testing;
 const prim = @import("prim");
 const sketch = @import("../sketch.zig");
@@ -23,19 +24,7 @@ fn wears(lat: lattice.Lattice, x: u32, y: u32) ?Rgb {
 }
 
 fn edge(id: u32, poly: []const sketch.Point, arrow_to: sketch.ArrowKind) sketch.EdgePath {
-    return .{
-        .id = id,
-        .from = 0,
-        .to = 0,
-        .polyline = poly,
-        .port_from = .{ .node = 0, .side = .south, .offset = 0 },
-        .port_to = .{ .node = 0, .side = .north, .offset = 0 },
-        .arrow_from = .none,
-        .arrow_to = arrow_to,
-        .label = null,
-        .kind = .solid,
-        .origin = id,
-    };
+    return kit.makeEdge(id, poly, .{ .to = 0, .sides = .{ .south, .north }, .arrow_to = arrow_to, .origin = id });
 }
 
 const Scene = struct {
@@ -70,10 +59,8 @@ fn scene(outlines: [2]?Rgb) Scene {
 }
 
 test "a node wears its outline on its border, its port, its inner wall and its label" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
     var sc = scene(.{ red, green });
-    const lat = (try raster.rasterize(arena.allocator(), sc.sketchOf(&.{ blue, orange, null }), .bridge)).lattice;
+    const lat = (try raster.rasterize(kit.arena(), sc.sketchOf(&.{ blue, orange, null }), .bridge)).lattice;
 
     try testing.expectEqual(@as(?Rgb, red), wears(lat, 0, 0));
     try testing.expect(cellAt(lat, 3, 2).neighbours.s);
@@ -85,10 +72,8 @@ test "a node wears its outline on its border, its port, its inner wall and its l
 }
 
 test "an edge wears its colour from departure to arrival, head and port gap included" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
     var sc = scene(.{ red, green });
-    const lat = (try raster.rasterize(arena.allocator(), sc.sketchOf(&.{ blue, orange, null }), .bridge)).lattice;
+    const lat = (try raster.rasterize(kit.arena(), sc.sketchOf(&.{ blue, orange, null }), .bridge)).lattice;
 
     try testing.expectEqual(@as(?Rgb, blue), wears(lat, 3, 3));
     try testing.expectEqual(@as(?Rgb, blue), wears(lat, 3, 5));
@@ -101,24 +86,20 @@ test "an edge wears its colour from departure to arrival, head and port gap incl
 }
 
 test "a crossing keeps a colour only when both edges wear it" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
     var sc = scene(.{ null, null });
-    const mixed = (try raster.rasterize(arena.allocator(), sc.sketchOf(&.{ null, orange, null }), .bridge)).lattice;
+    const mixed = (try raster.rasterize(kit.arena(), sc.sketchOf(&.{ null, orange, null }), .bridge)).lattice;
     try testing.expectEqual(@as(?Rgb, null), wears(mixed, 13, 6));
-    const differ = (try raster.rasterize(arena.allocator(), sc.sketchOf(&.{ null, orange, blue }), .bridge)).lattice;
+    const differ = (try raster.rasterize(kit.arena(), sc.sketchOf(&.{ null, orange, blue }), .bridge)).lattice;
     try testing.expectEqual(@as(?Rgb, null), wears(differ, 13, 6));
-    const same = (try raster.rasterize(arena.allocator(), sc.sketchOf(&.{ null, orange, orange }), .bridge)).lattice;
+    const same = (try raster.rasterize(kit.arena(), sc.sketchOf(&.{ null, orange, orange }), .bridge)).lattice;
     try testing.expectEqual(@as(?Rgb, orange), wears(same, 13, 6));
 }
 
 test "colour changes no occupant, neighbour, stroke or shape" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
     var plain_scene = scene(.{ null, null });
-    const plain = (try raster.rasterize(arena.allocator(), plain_scene.sketchOf(&.{}), .bridge)).lattice;
+    const plain = (try raster.rasterize(kit.arena(), plain_scene.sketchOf(&.{}), .bridge)).lattice;
     var sc = scene(.{ red, green });
-    const coloured = (try raster.rasterize(arena.allocator(), sc.sketchOf(&.{ blue, orange, red }), .bridge)).lattice;
+    const coloured = (try raster.rasterize(kit.arena(), sc.sketchOf(&.{ blue, orange, red }), .bridge)).lattice;
     for (plain.cells, coloured.cells) |p, c| {
         try testing.expectEqual(@as(u8, 0), p.colour);
         var stripped = c;
@@ -128,9 +109,7 @@ test "colour changes no occupant, neighbour, stroke or shape" {
 }
 
 test "a rail's shared cells wear its taps' colour only when they agree; arms and droppers keep their own" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     var nodes: [4]sketch.NodePlacement = undefined;
     var taps: [3]sketch.Tap = undefined;
     var stem: [2]sketch.Point = undefined;
@@ -179,9 +158,7 @@ test "a label keeps a node interior's colour and clears any other" {
 }
 
 test "the palette holds each colour once and caps at 255" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     var many: [300]?Rgb = undefined;
     for (&many, 0..) |*c, i| c.* = .{ .r = @intCast(i % 256), .g = @intCast(i / 256), .b = 0 };
     many[1] = many[0];

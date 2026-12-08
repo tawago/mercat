@@ -1,9 +1,9 @@
 const std = @import("std");
+const kit = @import("../kit_test.zig");
 const sketch_mod = @import("sketch.zig");
 const candidates = @import("candidates.zig");
 const raster = @import("raster.zig");
 const select = @import("select.zig");
-const parse = @import("../flowchart/parse.zig").parse;
 
 fn unshare(a: std.mem.Allocator, g: *@import("sem_graph.zig").SemGraph) !void {
     g.sharing_by_place = false;
@@ -21,7 +21,7 @@ fn unshare(a: std.mem.Allocator, g: *@import("sem_graph.zig").SemGraph) !void {
 }
 
 fn expectUnshared(a: std.mem.Allocator, source: []const u8, max_width: u32) !void {
-    var g = try parse(a, source);
+    var g = try kit.graph(source);
     try std.testing.expect(g.sharing_by_place);
     try unshare(a, &g);
     const list = try candidates.list(a, g, max_width);
@@ -55,9 +55,7 @@ fn expectCandidateUnshared(a: std.mem.Allocator, s: sketch_mod.Sketch) !void {
 }
 
 test "an unshared graph draws no rail, bundle or shared port in any candidate" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const sources = [_][]const u8{
         "flowchart TD\n  P --> A\n  P --> B\n  P --> C\n  P --> D\n",
         "flowchart TD\n  A --> Q\n  B --> Q\n  C --> Q\n",
@@ -75,36 +73,30 @@ test "an unshared graph draws no rail, bundle or shared port in any candidate" {
 }
 
 test "the same fan drawn licensed shares ink" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const g = try parse(a, "flowchart TD\n  P --> A\n  P --> B\n  P --> C\n  P --> D\n");
+    const a = kit.arena();
+    const g = try kit.graph("flowchart TD\n  P --> A\n  P --> B\n  P --> C\n  P --> D\n");
     var railed = false;
     for (try candidates.list(a, g, 120)) |c| railed = railed or c.sketch.rails.len != 0;
     try std.testing.expect(railed);
 }
 
 test "an unshared graph has no motif-packed candidates" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    var g = try parse(a, "flowchart TD\n  R --> A1\n  R --> B1\n  A1 --> A2\n  B1 --> B2\n  A2 --> J\n  B2 --> J\n");
+    const a = kit.arena();
+    var g = try kit.graph("flowchart TD\n  R --> A1\n  R --> B1\n  A1 --> A2\n  B1 --> B2\n  A2 --> J\n  B2 --> J\n");
     try unshare(a, &g);
     const plan = (try select.resolvePermits(a, g)).plan;
     try std.testing.expectEqual(@as(usize, 0), (try select.packedCandidates(a, g, &plan, 80)).len);
 }
 
 test "an unshared clustered graph licenses no shared port and draws its crossings from ports of their own" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const sources = [_][]const u8{
         "flowchart TD\n  subgraph S\n    A --> B\n  end\n  A --> C\n  A -.-> D\n",
         "flowchart LR\n  subgraph S\n    A --> B\n  end\n  A --> C\n  A -.-> D\n",
         "flowchart TD\n  subgraph S\n    A --> B\n  end\n  subgraph T\n    C --> D\n  end\n  A --> C\n  B --> C\n",
     };
     for (sources) |src| for ([_]u32{ 120, 40 }) |width| {
-        var g = try parse(a, src);
+        var g = try kit.graph(src);
         try unshare(a, &g);
         const list = try candidates.list(a, g, width);
         for (list) |c| for (c.sketch.sharing.bundles) |b| try std.testing.expect(b.origin != .port_share);

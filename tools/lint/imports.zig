@@ -120,6 +120,7 @@ pub fn checkImport(rel_path: []const u8, target: []const u8) ?[]const u8 {
 
     if (std.mem.eql(u8, target, "std")) return null;
     if (std.mem.eql(u8, target, "prim")) return null;
+    if (std.mem.endsWith(u8, target, "/kit_test.zig")) return null;
 
     const in_base_dir = std.mem.startsWith(u8, rel_path, "base" ++ &[_]u8{sep});
 

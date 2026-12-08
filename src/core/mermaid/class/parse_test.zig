@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../kit_test.zig");
 const parse = @import("parse.zig");
 const model = @import("model.zig");
 
@@ -8,9 +9,7 @@ fn expectLines(want: []const []const u8, got: []const []const u8) !void {
 }
 
 test "a class body holds stereotypes, attributes and operations in declared order" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const d = try parse.parse(arena.allocator(),
+    const d = try parse.parse(kit.arena(),
         \\classDiagram
         \\    %% a comment
         \\    class Account {
@@ -37,9 +36,7 @@ test "a class body holds stereotypes, attributes and operations in declared orde
 }
 
 test "class names: label, backticks, generics, implicit creation in first-mention order" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const d = try parse.parse(arena.allocator(),
+    const d = try parse.parse(kit.arena(),
         \\classDiagram
         \\    class Checking["Checking account"]
         \\    class `Legacy Account!`
@@ -63,9 +60,7 @@ test "class names: label, backticks, generics, implicit creation in first-mentio
 }
 
 test "relations: glued operators, multiplicities, labels and style suffixes" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const d = try parse.parse(arena.allocator(),
+    const d = try parse.parse(kit.arena(),
         \\classDiagram
         \\    A<|--B
         \\    Customer "1" --> "*" Order : places
@@ -98,9 +93,7 @@ test "relations: glued operators, multiplicities, labels and style suffixes" {
 }
 
 test "enumeration literals are attributes and a stereotype line names its class" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const d = try parse.parse(arena.allocator(),
+    const d = try parse.parse(kit.arena(),
         \\classDiagram
         \\    class Status {
         \\        <<enumeration>>
@@ -115,9 +108,7 @@ test "enumeration literals are attributes and a stereotype line names its class"
 }
 
 test "direction, notes, namespaces, styling and unknown lines are recorded" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const d = try parse.parse(arena.allocator(),
+    const d = try parse.parse(kit.arena(),
         \\classDiagram
         \\    direction RL
         \\    namespace Persistence {
@@ -153,9 +144,7 @@ test "direction, notes, namespaces, styling and unknown lines are recorded" {
 }
 
 test "generic tildes: nested pairs open and close, a leading visibility tilde stays" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     try std.testing.expectEqualStrings("+map<U>(fn) Box<U>", try parse.generics(a, "+map~U~(fn) Box~U~", true));
     try std.testing.expectEqualStrings("~int id", try parse.generics(a, "~int id", true));
     try std.testing.expectEqualStrings("~List<int> ids", try parse.generics(a, "~List~int~ ids", true));
@@ -166,9 +155,7 @@ test "generic tildes: nested pairs open and close, a leading visibility tilde st
 const Counts = struct { classes: usize, relations: usize, skipped: u32, styling: u32 = 0, unclosed: ?[]const u8 = null, unclosed_descr: bool = false };
 
 fn expectCounts(source: []const u8, want: Counts) !void {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const d = try parse.parse(arena.allocator(), source);
+    const d = try parse.parse(kit.arena(), source);
     errdefer std.debug.print("source:\n{s}\n", .{source});
     try std.testing.expectEqual(want.classes, d.classes.items.len);
     try std.testing.expectEqual(want.relations, d.relations.items.len);
@@ -201,9 +188,7 @@ test "statement shapes: nothing read is dropped without a count" {
 }
 
 test "a one-line namespace keeps its classes and closes" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const d = try parse.parse(arena.allocator(),
+    const d = try parse.parse(kit.arena(),
         \\classDiagram
         \\    namespace N { class Z }
         \\    namespace M { class W { +x } }
@@ -218,9 +203,7 @@ test "a one-line namespace keeps its classes and closes" {
 }
 
 test "namespaces nest, reopen by name, and hold the notes written inside them" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const d = try parse.parse(arena.allocator(),
+    const d = try parse.parse(kit.arena(),
         \\classDiagram
         \\    namespace Outer {
         \\        class A
@@ -246,9 +229,7 @@ test "namespaces nest, reopen by name, and hold the notes written inside them" {
 }
 
 test "a stereotype is only a whole feature; text after one stays a feature" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const d = try parse.parse(arena.allocator(),
+    const d = try parse.parse(kit.arena(),
         \\classDiagram
         \\    A : <<x>> trailing
         \\    A : <<y>>
@@ -263,9 +244,7 @@ test "a stereotype is only a whole feature; text after one stays a feature" {
 }
 
 test "a glued right end: a star is composition, an o followed by a name byte starts the name and is flagged" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const d = try parse.parse(arena.allocator(),
+    const d = try parse.parse(kit.arena(),
         \\classDiagram
         \\    A--*B
         \\    A--oC
@@ -282,9 +261,7 @@ test "a glued right end: a star is composition, an o followed by a name byte sta
 }
 
 test "an o-name after a spaced or labelled line is not flagged" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const d = try parse.parse(arena.allocator(),
+    const d = try parse.parse(kit.arena(),
         \\classDiagram
         \\    A -- order
         \\    A -- "1" oB
@@ -294,9 +271,7 @@ test "an o-name after a spaced or labelled line is not flagged" {
 }
 
 test "a direction or note line is read whole: a closing brace ends its namespace, anything else is reported" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const d = try parse.parse(arena.allocator(),
+    const d = try parse.parse(kit.arena(),
         \\classDiagram
         \\    class Kept
         \\    direction LR class Lost

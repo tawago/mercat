@@ -1,41 +1,19 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sg = @import("../sem_graph.zig");
 const pb = @import("../base/ledger.zig");
 const planner = @import("permits.zig");
 
 const nodes = [_]sg.Node{
-    node(0, "A"),
-    node(1, "B"),
-    node(2, "C"),
-    node(3, "D"),
-    node(4, "X"),
+    kit.mkNode(0, "A"),
+    kit.mkNode(1, "B"),
+    kit.mkNode(2, "C"),
+    kit.mkNode(3, "D"),
+    kit.mkNode(4, "X"),
 };
 
-fn node(id: sg.NodeId, raw_id: []const u8) sg.Node {
-    return .{ .id = id, .raw_id = raw_id, .label = raw_id, .shape = .rect, .classes = &.{}, .cluster = null };
-}
-
-fn edge(id: sg.EdgeId, from: sg.NodeId, to: sg.NodeId) sg.Edge {
-    return .{
-        .id = id,
-        .from = from,
-        .to = to,
-        .kind = .solid,
-        .arrow_from = .none,
-        .arrow_to = .filled,
-        .label = null,
-    };
-}
-
 fn graph(edges: []const sg.Edge) sg.SemGraph {
-    return .{
-        .direction = .TD,
-        .nodes = &nodes,
-        .edges = edges,
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
+    return kit.mkGraph(.TD, &nodes, edges);
 }
 
 fn expectClean(allocator: std.mem.Allocator, g: sg.SemGraph, plan: pb.BundlePermits) !void {
@@ -76,9 +54,7 @@ fn canonicalBytes(allocator: std.mem.Allocator, plan: pb.BundlePermits) ![]const
 }
 
 test "discovery groups fans by shared end, keeps parallel pairs, and leaves chains and self-loops independent" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const G = struct { dir: pb.BundleDirection, pivot: sg.NodeId, members: []const pb.EdgeId };
     const Row = struct {
@@ -90,16 +66,16 @@ test "discovery groups fans by shared end, keeps parallel pairs, and leaves chai
     };
     const rows = [_]Row{
         .{ .edges = &.{}, .memberships = 0 },
-        .{ .edges = &.{edge(7, 0, 1)}, .memberships = 1, .independent = &.{7} },
-        .{ .edges = &.{ edge(8, 0, 2), edge(4, 0, 1) }, .groups = &.{.{ .dir = .out, .pivot = 0, .members = &.{ 4, 8 } }} },
-        .{ .edges = &.{ edge(9, 2, 4), edge(3, 1, 4) }, .groups = &.{.{ .dir = .in, .pivot = 4, .members = &.{ 3, 9 } }} },
-        .{ .edges = &.{ edge(11, 0, 4), edge(12, 0, 1), edge(13, 2, 4) }, .groups = null, .dual = 11 },
-        .{ .edges = &.{ edge(0, 0, 1), edge(1, 1, 2), edge(2, 2, 3) }, .memberships = 3 },
-        .{ .edges = &.{ edge(2, 0, 1), edge(7, 0, 1) }, .groups = &.{
+        .{ .edges = &.{kit.mkEdge(7, 0, 1)}, .memberships = 1, .independent = &.{7} },
+        .{ .edges = &.{ kit.mkEdge(8, 0, 2), kit.mkEdge(4, 0, 1) }, .groups = &.{.{ .dir = .out, .pivot = 0, .members = &.{ 4, 8 } }} },
+        .{ .edges = &.{ kit.mkEdge(9, 2, 4), kit.mkEdge(3, 1, 4) }, .groups = &.{.{ .dir = .in, .pivot = 4, .members = &.{ 3, 9 } }} },
+        .{ .edges = &.{ kit.mkEdge(11, 0, 4), kit.mkEdge(12, 0, 1), kit.mkEdge(13, 2, 4) }, .groups = null, .dual = 11 },
+        .{ .edges = &.{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 1, 2), kit.mkEdge(2, 2, 3) }, .memberships = 3 },
+        .{ .edges = &.{ kit.mkEdge(2, 0, 1), kit.mkEdge(7, 0, 1) }, .groups = &.{
             .{ .dir = .out, .pivot = 0, .members = &.{ 2, 7 } },
             .{ .dir = .in, .pivot = 1, .members = &.{ 2, 7 } },
         } },
-        .{ .edges = &.{ edge(0, 0, 4), edge(1, 4, 4) }, .memberships = 2, .independent = &.{ 0, 1 } },
+        .{ .edges = &.{ kit.mkEdge(0, 0, 4), kit.mkEdge(1, 4, 4) }, .memberships = 2, .independent = &.{ 0, 1 } },
     };
     for (rows) |row| {
         const g = graph(row.edges);
@@ -127,10 +103,8 @@ test "discovery groups fans by shared end, keeps parallel pairs, and leaves chai
 }
 
 test "V-D-EDGE-ID-05: edge-array permutation preserves canonical plan bytes" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const ordered = [_]sg.Edge{ edge(30, 0, 4), edge(10, 0, 1), edge(20, 2, 4), edge(40, 0, 3) };
+    const a = kit.arena();
+    const ordered = [_]sg.Edge{ kit.mkEdge(30, 0, 4), kit.mkEdge(10, 0, 1), kit.mkEdge(20, 2, 4), kit.mkEdge(40, 0, 3) };
     const shuffled = [_]sg.Edge{ ordered[2], ordered[0], ordered[3], ordered[1] };
 
     const left = try planner.build(a, graph(&ordered), .joined);
@@ -141,11 +115,9 @@ test "V-D-EDGE-ID-05: edge-array permutation preserves canonical plan bytes" {
 }
 
 test "V-D-EDGE-ID-02: clustered graph returns empty plan and the skip marker" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const members = [_]sg.NodeId{ 1, 2 };
-    const fan_edges = [_]sg.Edge{ edge(0, 0, 1), edge(1, 0, 2) };
+    const fan_edges = [_]sg.Edge{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 0, 2) };
     const cases = [_]struct { members: []const sg.NodeId, edges: []const sg.Edge }{
         .{ .members = &.{}, .edges = &.{} },
         .{ .members = &members, .edges = &fan_edges },
@@ -168,10 +140,8 @@ test "V-D-EDGE-ID-02: clustered graph returns empty plan and the skip marker" {
 }
 
 test "V-D-JOIN-SELECT-14: self-loop exclusion does not annihilate real fan-in co-members" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const edges = [_]sg.Edge{ edge(0, 0, 4), edge(1, 1, 4), edge(2, 4, 4) };
+    const a = kit.arena();
+    const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 4), kit.mkEdge(1, 1, 4), kit.mkEdge(2, 4, 4) };
 
     const result = try planner.build(a, graph(&edges), .joined);
     try std.testing.expectEqual(@as(usize, 1), result.plan.groups.len);
@@ -186,10 +156,8 @@ test "V-D-JOIN-SELECT-14: self-loop exclusion does not annihilate real fan-in co
 }
 
 test "validator rejects each structural invariant corruption" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const edges = [_]sg.Edge{ edge(0, 0, 1), edge(1, 0, 2), edge(2, 3, 2) };
+    const a = kit.arena();
+    const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 0, 2), kit.mkEdge(2, 3, 2) };
     const g = graph(&edges);
     const built = try planner.build(a, g, .joined);
 
@@ -233,12 +201,10 @@ test "validator rejects each structural invariant corruption" {
 }
 
 test "rail preparation salvages distinct leaves and rejects antiparallel or self-loop members" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const edges = [_]sg.Edge{
-        edge(10, 0, 1), edge(11, 0, 1), edge(12, 0, 2),
-        edge(13, 1, 0), edge(14, 0, 0),
+        kit.mkEdge(10, 0, 1), kit.mkEdge(11, 0, 1), kit.mkEdge(12, 0, 2),
+        kit.mkEdge(13, 1, 0), kit.mkEdge(14, 0, 0),
     };
     const prepared = try planner.prepareRailMembers(a, graph(&edges), .out, 0, &.{ 10, 11, 12, 13, 14 });
     try std.testing.expectEqualSlices(pb.EdgeId, &.{ 10, 12 }, prepared);
@@ -250,17 +216,15 @@ test "rail preparation salvages distinct leaves and rejects antiparallel or self
     const repeated = try planner.prepareRailMembers(a, graph(&edges), .out, 0, &.{ 10, 10, 12 });
     try std.testing.expectEqualSlices(pb.EdgeId, &.{ 10, 12 }, repeated);
 
-    var foreign_edges = [_]sg.Edge{ edge(20, 0, 1), edge(21, 2, 3) };
+    var foreign_edges = [_]sg.Edge{ kit.mkEdge(20, 0, 1), kit.mkEdge(21, 2, 3) };
     const mixed_pivot = try planner.prepareRailMembers(a, graph(&foreign_edges), .out, 0, &.{ 20, 21 });
     try std.testing.expectEqual(@as(usize, 0), mixed_pivot.len);
 }
 
 test "rail preparation takes the pivot decoration with the most leaves, then the kind" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    var edges = [_]sg.Edge{ edge(10, 0, 1), edge(11, 0, 2), edge(12, 0, 3), edge(13, 0, 4), edge(14, 0, 1) };
-    const local_nodes = [_]sg.Node{ node(0, "P"), node(1, "A"), node(2, "B"), node(3, "C"), node(4, "D") };
+    const a = kit.arena();
+    var edges = [_]sg.Edge{ kit.mkEdge(10, 0, 1), kit.mkEdge(11, 0, 2), kit.mkEdge(12, 0, 3), kit.mkEdge(13, 0, 4), kit.mkEdge(14, 0, 1) };
+    const local_nodes = [_]sg.Node{ kit.mkNode(0, "P"), kit.mkNode(1, "A"), kit.mkNode(2, "B"), kit.mkNode(3, "C"), kit.mkNode(4, "D") };
     var g = graph(&edges);
     g.nodes = &local_nodes;
 
@@ -295,10 +259,8 @@ test "rail preparation takes the pivot decoration with the most leaves, then the
 }
 
 test "rail preparation ignores an invisible plurality" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    var edges = [_]sg.Edge{ edge(10, 0, 1), edge(11, 0, 2), edge(12, 0, 3), edge(13, 0, 4), edge(14, 0, 1) };
+    const a = kit.arena();
+    var edges = [_]sg.Edge{ kit.mkEdge(10, 0, 1), kit.mkEdge(11, 0, 2), kit.mkEdge(12, 0, 3), kit.mkEdge(13, 0, 4), kit.mkEdge(14, 0, 1) };
     edges[2].kind = .invisible;
     edges[3].kind = .invisible;
     edges[4].kind = .invisible;
@@ -311,11 +273,9 @@ test "rail preparation ignores an invisible plurality" {
 }
 
 test "piece plan licenses a fan in piece-local ids; pre-stitching edges take no part" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
-    var edges = [_]sg.Edge{ edge(0, 0, 1), edge(1, 0, 2), edge(2, 0, 3), edge(3, 4, 0) };
+    var edges = [_]sg.Edge{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 0, 2), kit.mkEdge(2, 0, 3), kit.mkEdge(3, 4, 0) };
     edges[0].origin = 9;
     edges[1].origin = 5;
     edges[2].origin = 7;
@@ -335,11 +295,9 @@ test "piece plan licenses a fan in piece-local ids; pre-stitching edges take no 
 }
 
 test "rail preparation keeps one share key, and an edge without one never joins" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    var edges = [_]sg.Edge{ edge(10, 0, 1), edge(11, 0, 2), edge(12, 0, 3), edge(13, 0, 4) };
-    const local_nodes = [_]sg.Node{ node(0, "P"), node(1, "A"), node(2, "B"), node(3, "C"), node(4, "D") };
+    const a = kit.arena();
+    var edges = [_]sg.Edge{ kit.mkEdge(10, 0, 1), kit.mkEdge(11, 0, 2), kit.mkEdge(12, 0, 3), kit.mkEdge(13, 0, 4) };
+    const local_nodes = [_]sg.Node{ kit.mkNode(0, "P"), kit.mkNode(1, "A"), kit.mkNode(2, "B"), kit.mkNode(3, "C"), kit.mkNode(4, "D") };
     for (&edges, [_]?u8{ 1, 2, 2, null }) |*e, k| e.share_key = k;
     var g = graph(&edges);
     g.nodes = &local_nodes;

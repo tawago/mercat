@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sg = @import("../sem_graph.zig");
 
 pub const Vert = union(enum) {
@@ -96,9 +97,7 @@ fn vertOfCluster(verts: []const Vert, cid: sg.ClusterId) ?u32 {
 }
 
 test "vertex order: direct members then child clusters, both in graph order" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const nodes = [_]sg.Node{
         .{ .id = 0, .raw_id = "A", .label = "A", .shape = .rect, .classes = &.{}, .cluster = null },

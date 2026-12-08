@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../kit_test.zig");
 const prim = @import("prim");
 const sketch = @import("sketch.zig");
 const sem_graph = @import("sem_graph.zig");
@@ -66,9 +67,7 @@ fn singleClusterChainGraph(nodes_buf: []sem_graph.Node, edges_buf: []sem_graph.E
 }
 
 test "nested cluster: outer super-node pad tracks framePadX(scale) across two recursion levels" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     var nodes_buf: [5]sem_graph.Node = undefined;
     var edges_buf: [4]sem_graph.Edge = undefined;
@@ -133,9 +132,7 @@ fn clusterRect(s: sketch.Sketch, cluster_id: sem_graph.ClusterId) sketch.Rect {
 }
 
 test "an arrival inherited through every nesting level clears the innermost frame" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const pad: i32 = @intCast(prim.framePadY(0));
     for ([_]usize{ 1, 2, 3 }) |depth| {
@@ -153,9 +150,7 @@ test "an arrival inherited through every nesting level clears the innermost fram
 }
 
 test "nested cluster: an inner leaf keeps LR only where it fits after every level's frame overhead" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     var nodes_buf: [5]sem_graph.Node = undefined;
     var edges_buf: [4]sem_graph.Edge = undefined;
@@ -178,9 +173,7 @@ test "nested cluster: an inner leaf keeps LR only where it fits after every leve
 }
 
 test "declared baseline is always computed and never exceeded when a child flips" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     var nodes_buf: [5]sem_graph.Node = undefined;
     var edges_buf: [4]sem_graph.Edge = undefined;
@@ -206,9 +199,7 @@ test "declared baseline is always computed and never exceeded when a child flips
 }
 
 test "rotation that reduces but does not eliminate overflow is rejected (validator cross-check)" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     var nodes_buf: [5]sem_graph.Node = undefined;
     var edges_buf: [4]sem_graph.Edge = undefined;
@@ -231,9 +222,7 @@ test "rotation that reduces but does not eliminate overflow is rejected (validat
 }
 
 test "stitch re-clamps a surviving rail's crossbar past a dropped super-node tap" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const NS = sem_graph.NodeShape;
     const nodes = [_]sem_graph.Node{
@@ -358,9 +347,7 @@ pub fn clusterOf(s: sketch.Sketch, node: sketch.NodeId) !?sem_graph.ClusterId {
 }
 
 test "stitched clusters share one edge-id space, siblings and two levels deep" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     var nodes_buf: [8]sem_graph.Node = undefined;
     var edges_buf: [9]sem_graph.Edge = undefined;
@@ -404,9 +391,7 @@ test "stitched clusters share one edge-id space, siblings and two levels deep" {
 }
 
 test "a nested crossing keeps one name at every level" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const nodes = [_]sem_graph.Node{
         .{ .id = 0, .raw_id = "Top", .label = "Top", .shape = .rect, .classes = &.{}, .cluster = null },
@@ -453,9 +438,7 @@ test "a nested crossing keeps one name at every level" {
 }
 
 test "a nested clustered fan-in loses no RailClaim during either stitch" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const nodes = [_]sem_graph.Node{
         .{ .id = 0, .raw_id = "A", .label = "A", .shape = .rect, .classes = &.{}, .cluster = 200 },
@@ -544,9 +527,7 @@ fn fanIntoTwoSubgraphsGraph(
 }
 
 test "an outer fan into sibling subgraphs names its bridges, not the dropped placement edges" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     var nodes_buf: [5]sem_graph.Node = undefined;
     var edges_buf: [4]sem_graph.Edge = undefined;
@@ -607,9 +588,7 @@ fn topToFrameGap(s: sketch.Sketch) !u32 {
 }
 
 test "a labeled fan into sibling subgraphs reserves no on-run rows in the outer gap" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     var plain_nodes: [5]sem_graph.Node = undefined;
     var plain_edges: [4]sem_graph.Edge = undefined;
@@ -643,9 +622,7 @@ test "a labeled fan into sibling subgraphs reserves no on-run rows in the outer 
 }
 
 test "two bridges into one port are one selected bundle at the target end and declare a port-share bundle" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     var nodes_buf: [4]sem_graph.Node = undefined;
     var edges_buf: [3]sem_graph.Edge = undefined;
@@ -738,9 +715,7 @@ fn twoBridgesIntoOnePortGraph(
 }
 
 test "a child rail and cross-border bridge sharing A's final port are licensed" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const nodes = [_]sem_graph.Node{
         .{ .id = 0, .raw_id = "A", .label = "A", .shape = .rect, .classes = &.{}, .cluster = 100 },
@@ -802,9 +777,7 @@ fn innerClusterDirection(s: sketch.Sketch) ?sem_graph.Direction {
 }
 
 test "inner-flip scenario: inner LR-in-TD subgraph flips to TD at narrow width, stays LR at wide; outer stays TD" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const NS = sem_graph.NodeShape;
     const nodes = [_]sem_graph.Node{
@@ -843,9 +816,7 @@ test "inner-flip scenario: inner LR-in-TD subgraph flips to TD at narrow width, 
 }
 
 test "layoutChild never widens: rotation rejected when it does not reduce width" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const NS = sem_graph.NodeShape;
     const nodes = [_]sem_graph.Node{

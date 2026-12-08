@@ -1,15 +1,10 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
 const lattice = @import("../lattice.zig");
 const edges = @import("edges.zig");
 
 const testing = std.testing;
-
-fn blank(a: std.mem.Allocator, w: u32, h: u32) !lattice.Lattice {
-    const cells = try a.alloc(lattice.Cell, @as(usize, w) * @as(usize, h));
-    for (cells) |*c| c.* = lattice.Cell.empty;
-    return .{ .width = w, .height = h, .cells = cells };
-}
 
 fn putBorder(lat: *lattice.Lattice, x: u32, y: u32, role: lattice.BorderRole, mask: lattice.Neighbours) void {
     lat.at(x, y).* = .{
@@ -52,7 +47,7 @@ test "a head does not slide when abutting, behind an occupied gap, before a corn
         .{ .head_x = 3, .gap_x = 5 },
     };
     for (rows) |r| {
-        var lat = try blank(a, 9, 9);
+        var lat = try kit.makeLattice(a, 9, 9);
         defer a.free(lat.cells);
         if (r.corner) {
             putBorder(&lat, 6, 4, .corner_nw, .{ .e = true, .s = true });
@@ -67,37 +62,10 @@ test "a head does not slide when abutting, behind an occupied gap, before a corn
     }
 }
 
-fn makeSketch(es: []const sketch.EdgePath) sketch.Sketch {
-    return .{
-        .bbox = .{ .x = 0, .y = 0, .w = 9, .h = 9 },
-        .direction = .TD,
-        .nodes = &.{},
-        .clusters = &.{},
-        .edges = es,
-        .diagnostics = &.{},
-        .budget = .{ .max_width = 80, .rung = 0 },
-    };
-}
-
-fn gapEdge(pts: []const sketch.Point, arrow_to: sketch.ArrowKind) sketch.EdgePath {
-    return .{
-        .id = 1,
-        .from = 0,
-        .to = 1,
-        .polyline = pts,
-        .port_from = .{ .node = 0, .side = .east, .offset = 0 },
-        .port_to = .{ .node = 1, .side = .west, .offset = 0 },
-        .arrow_from = .none,
-        .arrow_to = arrow_to,
-        .label = null,
-        .kind = .solid,
-    };
-}
-
 test "a decorated gap arrival stamps its head against the wall, run ink behind it" {
     const a = testing.allocator;
     for (faces) |f| {
-        var lat = try blank(a, 9, 9);
+        var lat = try kit.makeLattice(a, 9, 9);
         defer a.free(lat.cells);
         const start: sketch.Point = .{ .x = 4, .y = 4 };
         const run_cell = walk(start.x, start.y, f.dir, 1);
@@ -105,8 +73,8 @@ test "a decorated gap arrival stamps its head against the wall, run ink behind i
         const wall = walk(start.x, start.y, f.dir, 3);
         putBorder(&lat, @intCast(wall.x), @intCast(wall.y), f.role, f.mask);
         const pts = [_]sketch.Point{ start, gap };
-        const es = [_]sketch.EdgePath{gapEdge(&pts, .filled)};
-        _ = edges.rasterizeEdges(&lat, makeSketch(&es), .bridge);
+        const es = [_]sketch.EdgePath{kit.makeEdge(1, &pts, .{ .arrow_to = .filled })};
+        _ = edges.rasterizeEdges(&lat, kit.makeSketch(&es), .bridge);
 
         const head = lat.atConst(@intCast(gap.x), @intCast(gap.y));
         try testing.expectEqual(lattice.Occupant.arrowhead, std.meta.activeTag(head.occupant));

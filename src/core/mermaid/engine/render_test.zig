@@ -1,16 +1,14 @@
 const std = @import("std");
+const kit = @import("../kit_test.zig");
 const ledger = @import("base/ledger.zig");
 const ladder = @import("budget.zig");
 const entry = @import("../flowchart/entry.zig");
 const select = @import("select.zig");
-const parse = @import("../flowchart/parse.zig").parse;
 const sem_graph = @import("sem_graph.zig");
 
 test "V-D-IR-07: a clustered graph's bundles ride piece plans; the root plan stays skipped" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a,
+    const a = kit.arena();
+    const graph = try kit.graph(
         \\flowchart TD
         \\subgraph S
         \\  A --> B
@@ -28,17 +26,15 @@ test "V-D-IR-07: a clustered graph's bundles ride piece plans; the root plan sta
     const bridge_row = laid_out.sketch.sharing.realized.memberships[1];
     try std.testing.expect(bridge_row.source == null and bridge_row.target == null);
 
-    const flat = try select.resolvePermits(a, try parse(a, "flowchart TD\nA --> B\nA --> C\n"));
+    const flat = try select.resolvePermits(a, try kit.graph("flowchart TD\nA --> B\nA --> C\n"));
     try std.testing.expectEqual(ledger.BundlePolicy.joined, flat.plan.policy);
     try std.testing.expect(!flat.report.bundle_permits_skipped_clustered);
     try std.testing.expectEqual(@as(usize, 1), flat.plan.groups.len);
 }
 
 test "cluster unification: a subgraph-internal fan-in realizes a rail and ships it" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a,
+    const a = kit.arena();
+    const graph = try kit.graph(
         \\flowchart TD
         \\subgraph S
         \\  A --> C
@@ -73,10 +69,8 @@ test "cluster unification: a subgraph-internal fan-in realizes a rail and ships 
 }
 
 test "cluster unification: two subgraph rails keep their own members through nonzero stitch bases" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a,
+    const a = kit.arena();
+    const graph = try kit.graph(
         \\flowchart TD
         \\subgraph S
         \\  A --> C
@@ -115,10 +109,8 @@ fn rawId(graph: sem_graph.SemGraph, id: sem_graph.NodeId) []const u8 {
 }
 
 test "declared identity: a clustered self-loop keeps its declared ends' names after joining" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a,
+    const a = kit.arena();
+    const graph = try kit.graph(
         \\flowchart TD
         \\A --> X
         \\subgraph S
@@ -150,10 +142,8 @@ test "declared identity: a clustered self-loop keeps its declared ends' names af
 }
 
 test "omission report: an omitted label is warned once, by its declared edge and ends" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a,
+    const a = kit.arena();
+    const graph = try kit.graph(
         \\flowchart TD
         \\  A -->|left-source-label| T
         \\  B -->|middle-source-label| T
@@ -172,7 +162,7 @@ test "omission report: an omitted label is warned once, by its declared edge and
 }
 
 fn chooseAt(a: std.mem.Allocator, source: []const u8, width: u32) !select.Chosen {
-    const graph = try parse(a, source);
+    const graph = try kit.graph(source);
     const permits = try select.resolvePermits(a, graph);
     const plan = try a.create(ledger.BundlePermits);
     plan.* = permits.plan;
@@ -180,9 +170,7 @@ fn chooseAt(a: std.mem.Allocator, source: []const u8, width: u32) !select.Chosen
 }
 
 test "label room: a TD labelled edge between adjacent layers stays TD and holds its label on its own run, above the head" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const source = "flowchart TD\n  A -->|carry| B\n";
     const chosen = try chooseAt(a, source, 60);
     try std.testing.expectEqual(sem_graph.Direction.TD, chosen.cand.sketch.direction);
@@ -201,9 +189,7 @@ test "label room: a TD labelled edge between adjacent layers stays TD and holds 
 }
 
 test "label room: an LR labelled edge between adjacent layers holds its label inline on its run" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const chosen = try chooseAt(a, "flowchart LR\n  A -->|carry| B\n", 60);
     try std.testing.expectEqual(sem_graph.Direction.LR, chosen.cand.sketch.direction);
     try std.testing.expectEqual(@as(u32, 0), chosen.report.label_plan.dropped());
@@ -212,9 +198,7 @@ test "label room: an LR labelled edge between adjacent layers holds its label in
 }
 
 test "label room: a labelled chain keeps every label in its declared direction" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const lr = "graph LR\n  A -->|solid| B -.->|dotted| C ==>|thick| D\n";
     const chosen = try chooseAt(a, lr, 90);
     try std.testing.expectEqual(sem_graph.Direction.LR, chosen.cand.sketch.direction);
@@ -230,9 +214,7 @@ test "label room: a labelled chain keeps every label in its declared direction" 
 }
 
 test "label room: a merged arrival claims no room on the shared trunk" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const source = "flowchart LR\n  A -->|ab| B\n  C -->|cd| B\n";
     const chosen = try chooseAt(a, source, 120);
     try std.testing.expectEqual(@as(u32, 0), chosen.report.label_plan.dropped());
@@ -251,57 +233,22 @@ const crossing_labels =
     \\
 ;
 
-const Grid = struct {
-    rows: []const []const u21,
-
-    fn of(a: std.mem.Allocator, out: []const u8) !Grid {
-        var rows: std.ArrayList([]const u21) = .empty;
-        var it = std.mem.splitScalar(u8, out, '\n');
-        while (it.next()) |line| {
-            var cells: std.ArrayList(u21) = .empty;
-            var cps = (try std.unicode.Utf8View.init(line)).iterator();
-            while (cps.nextCodepoint()) |cp| try cells.append(a, cp);
-            try rows.append(a, cells.items);
-        }
-        return .{ .rows = rows.items };
-    }
-
-    fn at(g: Grid, x: usize, y: usize) u21 {
-        if (y >= g.rows.len or x >= g.rows[y].len) return ' ';
-        return g.rows[y][x];
-    }
-
-    fn find(g: Grid, word: []const u8) ?struct { x: usize, y: usize } {
-        for (g.rows, 0..) |row, y| {
-            var x: usize = 0;
-            while (x + word.len <= row.len) : (x += 1) {
-                for (word, 0..) |ch, i| {
-                    if (row[x + i] != ch) break;
-                } else return .{ .x = x, .y = y };
-            }
-        }
-        return null;
-    }
-
-    fn framedRow(g: Grid, y: usize, lo: usize, hi: usize) bool {
-        var x = lo;
-        while (x > 0 and g.at(x - 1, y) == ' ') x -= 1;
-        var r = hi;
-        while (r < g.rows[y].len and g.at(r, y) == ' ') r += 1;
-        return x > 0 and g.at(x - 1, y) == '│' and g.at(r, y) == '│';
-    }
-};
+fn framedRow(g: kit.Grid, y: usize, lo: usize, hi: usize) bool {
+    var x = lo;
+    while (x > 0 and g.at(x - 1, y) == ' ') x -= 1;
+    var r = hi;
+    while (r < g.rows[y].len and g.at(r, y) == ' ') r += 1;
+    return x > 0 and g.at(x - 1, y) == '│' and g.at(r, y) == '│';
+}
 
 test "crossing label room: a TD label entering a subgraph sits on its own run inside the frame, above the head" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     for ([_]u32{ 60, 120 }) |w| {
         try std.testing.expectEqual(@as(u32, 0), (try chooseAt(a, crossing_labels, w)).report.label_plan.dropped());
-        const g = try Grid.of(a, (try entry.render(a, crossing_labels, .{ .max_width = w })).output);
+        const g = try kit.Grid.of((try entry.render(a, crossing_labels, .{ .max_width = w })).output);
         const p = g.find("verified") orelse return error.LabelNotDrawn;
         const run = p.x + (8 - 1) / 2;
-        try std.testing.expect(g.framedRow(p.y, p.x, p.x + 8));
+        try std.testing.expect(framedRow(g, p.y, p.x, p.x + 8));
         try std.testing.expectEqual(@as(u21, '│'), g.at(run, p.y - 1));
         try std.testing.expectEqual(@as(u21, '│'), g.at(run, p.y + 1));
         try std.testing.expectEqual(@as(u21, '▼'), g.at(run, p.y + 2));
@@ -310,14 +257,12 @@ test "crossing label room: a TD label entering a subgraph sits on its own run in
 }
 
 test "crossing label room: a TD label leaving a subgraph sits on its own run inside the frame, below the port" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     for ([_]u32{ 60, 120 }) |w| {
-        const g = try Grid.of(a, (try entry.render(a, crossing_labels, .{ .max_width = w })).output);
+        const g = try kit.Grid.of((try entry.render(a, crossing_labels, .{ .max_width = w })).output);
         const p = g.find("finished") orelse return error.LabelNotDrawn;
         const run = p.x + (8 - 1) / 2;
-        try std.testing.expect(g.framedRow(p.y, p.x, p.x + 8));
+        try std.testing.expect(framedRow(g, p.y, p.x, p.x + 8));
         try std.testing.expectEqual(@as(u21, '│'), g.at(run, p.y - 1));
         try std.testing.expectEqual(@as(u21, '┬'), g.at(run, p.y - 2));
         try std.testing.expectEqual(@as(u21, '│'), g.at(run, p.y + 1));
@@ -326,14 +271,12 @@ test "crossing label room: a TD label leaving a subgraph sits on its own run ins
 }
 
 test "crossing label room: an LR label entering a subgraph sits inline on its run inside the frame" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const lr = "flowchart LR" ++ crossing_labels["flowchart TD".len..];
     const chosen = try chooseAt(a, lr, 120);
     try std.testing.expectEqual(sem_graph.Direction.LR, chosen.cand.sketch.direction);
     try std.testing.expectEqual(@as(u32, 0), chosen.report.label_plan.dropped());
-    const g = try Grid.of(a, (try entry.render(a, lr, .{ .max_width = 120 })).output);
+    const g = try kit.Grid.of((try entry.render(a, lr, .{ .max_width = 120 })).output);
     const p = g.find("verified") orelse return error.LabelNotDrawn;
     try std.testing.expectEqual(@as(u21, '─'), g.at(p.x - 1, p.y));
     try std.testing.expectEqual(@as(u21, '▶'), g.at(p.x + 9, p.y));
@@ -344,7 +287,7 @@ test "crossing label room: an LR label entering a subgraph sits inline on its ru
     try std.testing.expectEqual(@as(u21, '│'), g.at(wall, p.y - 1));
 }
 
-fn straightToFrame(g: Grid, word: []const u8, across: bool) !void {
+fn straightToFrame(g: kit.Grid, word: []const u8, across: bool) !void {
     const p = g.find(word) orelse return error.LabelNotDrawn;
     const run = p.x + (word.len - 1) / 2;
     var ends: [2]u21 = undefined;
@@ -362,9 +305,7 @@ fn straightToFrame(g: Grid, word: []const u8, across: bool) !void {
 }
 
 test "crossing label room: the leg between the member's port and the frame has no corner" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const wide =
         \\flowchart TD
         \\  subgraph S[Work]
@@ -400,7 +341,7 @@ test "crossing label room: the leg between the member's port and the frame has n
         .{ .src = pair, .w = 60, .words = &.{ "verified", "finished" } },
     };
     for (cases) |c| {
-        const g = try Grid.of(a, (try entry.render(a, c.src, .{ .max_width = c.w })).output);
+        const g = try kit.Grid.of((try entry.render(a, c.src, .{ .max_width = c.w })).output);
         for (c.words) |word| try straightToFrame(g, word, c.across);
     }
 }
@@ -411,9 +352,7 @@ fn rowsOf(a: std.mem.Allocator, source: []const u8) !usize {
 }
 
 test "crossing label room: a crossing against the flow reserves no room inside the frame" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const leaving = [2][]const u8{
         "flowchart TD\n  subgraph S[Work]\n    B[Shape] --> C[Check]\n  end\n  A[Input] --> B\n  C -->|back again| A\n",
         "flowchart TD\n  subgraph S[Work]\n    B[Shape] --> C[Check]\n  end\n  A[Input] --> B\n  C --> A\n",
@@ -432,24 +371,20 @@ test "crossing label room: a crossing against the flow reserves no room inside t
 }
 
 test "crossing label room: a back edge into the subgraph leaves a labelled forward arrival its room" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     for ([_][]const u8{ "B", "C" }) |back_to| {
         const source = try std.fmt.allocPrint(a, "flowchart TD\n  subgraph S[Work]\n    B[Shape] --> C[Check]\n  end\n  A[Input] -->|verified| B\n  C --> D[Output]\n  D --> {s}\n", .{back_to});
-        const g = try Grid.of(a, (try entry.render(a, source, .{ .max_width = 90 })).output);
+        const g = try kit.Grid.of((try entry.render(a, source, .{ .max_width = 90 })).output);
         const p = g.find("verified") orelse return error.LabelNotDrawn;
         const run = p.x + (8 - 1) / 2;
-        try std.testing.expect(g.framedRow(p.y, p.x, p.x + 8));
+        try std.testing.expect(framedRow(g, p.y, p.x, p.x + 8));
         try std.testing.expectEqual(@as(u21, '│'), g.at(run, p.y + 1));
         try std.testing.expectEqual(@as(u21, '▼'), g.at(run, p.y + 2));
     }
 }
 
 test "a fan-out whose rail only a reversed member bars gets one port per stroke once a mixed-kind fan-in turns the plan on" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     for ([_]u32{ 60, 120 }) |width| {
         const chosen = try chooseAt(a, "flowchart LR\n  U --> R\n  R --> S1\n  R --> S2\n  R --> S3\n  S3 -.-> R\n  S1 --> R\n  R --> U\n", width);
         try std.testing.expectEqual(sem_graph.Direction.LR, chosen.cand.sketch.direction);
@@ -458,9 +393,7 @@ test "a fan-out whose rail only a reversed member bars gets one port per stroke 
 }
 
 test "back-edge tracks: two back edges from one layer split over and under, and the forward fan keeps one rail beside a reversed member" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const chosen = try chooseAt(a, "flowchart LR\n  U --> R\n  R --> S1\n  R --> S2\n  R --> S3\n  S3 -.-> R\n  S1 --> R\n  R --> U\n", 120);
     try std.testing.expectEqual(@as(u64, 0), @import("score_geom.zig").countCrossings(chosen.cand.sketch));
     try std.testing.expectEqual(@as(usize, 1), chosen.cand.sketch.sharing.realized.selected_bundles.len);
@@ -475,9 +408,7 @@ test "back-edge tracks: two back edges from one layer split over and under, and 
 }
 
 test "tight LR columns stop at the LR piece: a TB subgraph's side-by-side boxes keep their gap" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const out = (try entry.render(arena.allocator(),
+    const out = (try entry.render(kit.arena(),
         \\flowchart LR
         \\  X --> S
         \\  subgraph S
@@ -494,9 +425,7 @@ test "tight LR columns stop at the LR piece: a TB subgraph's side-by-side boxes 
 }
 
 test "back-edge tracks follow span, not the order the edges are written" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const head = "flowchart LR\n  A --> B --> C --> D --> E --> F\n";
     const one = (try entry.render(a, head ++ "  F --> E\n  F --> B\n  F --> D\n  F --> C\n", .{ .max_width = 120 })).output;
     const two = (try entry.render(a, head ++ "  F --> C\n  F --> D\n  F --> B\n  F --> E\n", .{ .max_width = 120 })).output;
@@ -510,9 +439,7 @@ fn runText(text: []const u8, run: prim.ColourRun) []const u8 {
 }
 
 test "colour directives change no painted byte and colour the marked node and edge in every layout path" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const red: prim.Rgb = .{ .r = 0xff, .g = 0, .b = 0 };
     const blue: prim.Rgb = .{ .r = 0, .g = 0, .b = 0xff };
     const Case = struct { plain: []const u8, coloured: []const u8 };
@@ -544,10 +471,8 @@ test "colour directives change no painted byte and colour the marked node and ed
 }
 
 test "motif-packed candidates keep the outlines and edge colours" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const g = try parse(a, "flowchart TD\nQz:::k --> B1 --> C1\nQz --> B2 --> C2\nclassDef k stroke:#f00\nlinkStyle 3 stroke:#00f\n");
+    const a = kit.arena();
+    const g = try kit.graph("flowchart TD\nQz:::k --> B1 --> C1\nQz --> B2 --> C2\nclassDef k stroke:#f00\nlinkStyle 3 stroke:#00f\n");
     const permits = try select.resolvePermits(a, g);
     const packed_cands = try select.packedCandidates(a, g, &permits.plan, 80);
     try std.testing.expect(packed_cands.len != 0);
@@ -562,9 +487,7 @@ test "motif-packed candidates keep the outlines and edge colours" {
 }
 
 test "a parsed graph rendered directly paints the same bytes and colour runs as its source" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const sources = [_][]const u8{
         "flowchart TD\nA --> B\nA --> C\nA --> D\n",
         "flowchart TD\nB --> D\nC --> D\nE --> D\n",
@@ -577,7 +500,7 @@ test "a parsed graph rendered directly paints the same bytes and colour runs as 
     for (sources) |src| {
         for ([_]u32{ 40, 120 }) |w| {
             const via_source = try entry.render(a, src, .{ .max_width = w });
-            const via_graph = try entry.renderGraph(a, try parse(a, src), .{ .max_width = w });
+            const via_graph = try entry.renderGraph(a, try kit.graph(src), .{ .max_width = w });
             try std.testing.expect(!via_graph.is_fallback);
             try std.testing.expectEqualStrings(via_source.output, via_graph.output);
             try std.testing.expectEqual(via_source.width, via_graph.width);
@@ -600,9 +523,7 @@ fn compartmentGraph(direction: sem_graph.Direction) sem_graph.SemGraph {
 }
 
 test "a graph with compartments draws its separators and keeps them under the head in both vertical directions" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const td = try entry.renderGraph(a, compartmentGraph(.TD), .{ .max_width = 80 });
     try std.testing.expectEqualStrings(
         \\┌─────────────┐

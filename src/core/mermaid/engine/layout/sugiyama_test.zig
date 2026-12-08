@@ -1,51 +1,22 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sg = @import("../sem_graph.zig");
 const sugiyama = @import("sugiyama.zig");
 
 const assignLayers = sugiyama.assignLayers;
 const testing = std.testing;
 
-fn mkNode(id: sg.NodeId, raw: []const u8) sg.Node {
-    return .{
-        .id = id,
-        .raw_id = raw,
-        .label = raw,
-        .shape = .rect,
-        .classes = &.{},
-        .cluster = null,
-    };
-}
-
-fn mkEdge(id: sg.EdgeId, from: sg.NodeId, to: sg.NodeId) sg.Edge {
-    return .{
-        .id = id,
-        .from = from,
-        .to = to,
-        .kind = .solid,
-        .arrow_from = .none,
-        .arrow_to = .filled,
-        .label = null,
-    };
-}
-
 test "diamond" {
     const nodes = [_]sg.Node{
-        mkNode(0, "A"), mkNode(1, "B"), mkNode(2, "C"), mkNode(3, "D"),
+        kit.mkNode(0, "A"), kit.mkNode(1, "B"), kit.mkNode(2, "C"), kit.mkNode(3, "D"),
     };
     const edges = [_]sg.Edge{
-        mkEdge(0, 0, 1),
-        mkEdge(1, 0, 2),
-        mkEdge(2, 1, 3),
-        mkEdge(3, 2, 3),
+        kit.mkEdge(0, 0, 1),
+        kit.mkEdge(1, 0, 2),
+        kit.mkEdge(2, 1, 3),
+        kit.mkEdge(3, 2, 3),
     };
-    const g = sg.SemGraph{
-        .direction = .TD,
-        .nodes = &nodes,
-        .edges = &edges,
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
+    const g = kit.mkGraph(.TD, &nodes, &edges);
     var lg = try assignLayers(testing.allocator, g);
     defer lg.deinit(testing.allocator);
 
@@ -57,16 +28,9 @@ test "diamond" {
 }
 
 test "cycle removed" {
-    const nodes = [_]sg.Node{ mkNode(0, "A"), mkNode(1, "B") };
-    const edges = [_]sg.Edge{ mkEdge(0, 0, 1), mkEdge(1, 1, 0) };
-    const g = sg.SemGraph{
-        .direction = .TD,
-        .nodes = &nodes,
-        .edges = &edges,
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
+    const nodes = [_]sg.Node{ kit.mkNode(0, "A"), kit.mkNode(1, "B") };
+    const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 1, 0) };
+    const g = kit.mkGraph(.TD, &nodes, &edges);
     var lg = try assignLayers(testing.allocator, g);
     defer lg.deinit(testing.allocator);
 
@@ -77,21 +41,14 @@ test "cycle removed" {
 
 test "a long edge inserts one virtual per skipped layer, so every layered edge spans one layer" {
     const nodes = [_]sg.Node{
-        mkNode(0, "A"), mkNode(1, "B"), mkNode(2, "C"), mkNode(3, "D"),
+        kit.mkNode(0, "A"), kit.mkNode(1, "B"), kit.mkNode(2, "C"), kit.mkNode(3, "D"),
     };
     const graphs = [_][4]sg.Edge{
-        .{ mkEdge(0, 0, 1), mkEdge(1, 0, 2), mkEdge(2, 2, 3), mkEdge(3, 0, 3) },
-        .{ mkEdge(0, 0, 1), mkEdge(1, 1, 2), mkEdge(2, 2, 3), mkEdge(3, 0, 3) },
+        .{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 0, 2), kit.mkEdge(2, 2, 3), kit.mkEdge(3, 0, 3) },
+        .{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 1, 2), kit.mkEdge(2, 2, 3), kit.mkEdge(3, 0, 3) },
     };
     for (graphs, [_]usize{ 1, 2 }) |edges, want_virtuals| {
-        const g = sg.SemGraph{
-            .direction = .TD,
-            .nodes = &nodes,
-            .edges = &edges,
-            .clusters = &.{},
-            .classes = &.{},
-            .arena = null,
-        };
+        const g = kit.mkGraph(.TD, &nodes, &edges);
         var lg = try assignLayers(testing.allocator, g);
         defer lg.deinit(testing.allocator);
 
@@ -119,19 +76,12 @@ test "a long edge inserts one virtual per skipped layer, so every layered edge s
 }
 
 test "a self-loop is excluded from the LayeredGraph" {
-    const nodes = [_]sg.Node{ mkNode(0, "A"), mkNode(1, "B") };
+    const nodes = [_]sg.Node{ kit.mkNode(0, "A"), kit.mkNode(1, "B") };
     const edges = [_]sg.Edge{
-        mkEdge(0, 0, 0),
-        mkEdge(1, 0, 1),
+        kit.mkEdge(0, 0, 0),
+        kit.mkEdge(1, 0, 1),
     };
-    const g = sg.SemGraph{
-        .direction = .TD,
-        .nodes = &nodes,
-        .edges = &edges,
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
+    const g = kit.mkGraph(.TD, &nodes, &edges);
     var lg = try assignLayers(testing.allocator, g);
     defer lg.deinit(testing.allocator);
 
@@ -146,17 +96,10 @@ test "iterative cycle-removal DFS handles a very deep chain without stack overfl
     defer testing.allocator.free(nodes);
     const edges = try testing.allocator.alloc(sg.Edge, n - 1);
     defer testing.allocator.free(edges);
-    for (nodes, 0..) |*node, i| node.* = mkNode(@intCast(i), "N");
-    for (edges, 0..) |*edge, i| edge.* = mkEdge(@intCast(i), @intCast(i), @intCast(i + 1));
+    for (nodes, 0..) |*node, i| node.* = kit.mkNode(@intCast(i), "N");
+    for (edges, 0..) |*edge, i| edge.* = kit.mkEdge(@intCast(i), @intCast(i), @intCast(i + 1));
 
-    const g = sg.SemGraph{
-        .direction = .TD,
-        .nodes = nodes,
-        .edges = edges,
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
+    const g = kit.mkGraph(.TD, nodes, edges);
     var lg = try assignLayers(testing.allocator, g);
     defer lg.deinit(testing.allocator);
 
@@ -168,21 +111,14 @@ test "iterative cycle-removal DFS handles a very deep chain without stack overfl
 }
 
 test "empty graph errors" {
-    const g = sg.SemGraph{
-        .direction = .TD,
-        .nodes = &.{},
-        .edges = &.{},
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
+    const g = kit.mkGraph(.TD, &.{}, &.{});
     try testing.expectError(error.EmptyGraph, assignLayers(testing.allocator, g));
 }
 
 test "the earlier-layer fact decides which end is laid out first; none means the source" {
-    const nodes = [_]sg.Node{ mkNode(0, "A"), mkNode(1, "B") };
+    const nodes = [_]sg.Node{ kit.mkNode(0, "A"), kit.mkNode(1, "B") };
     for ([_]?sg.NodeId{ null, 0, 1 }, [_]sg.NodeId{ 0, 0, 1 }) |earlier, first| {
-        var edges = [_]sg.Edge{mkEdge(0, 0, 1)};
+        var edges = [_]sg.Edge{kit.mkEdge(0, 0, 1)};
         edges[0].earlier = earlier;
         const g = sg.SemGraph{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &.{}, .classes = &.{}, .arena = null };
         var lg = try assignLayers(testing.allocator, g);
@@ -190,7 +126,7 @@ test "the earlier-layer fact decides which end is laid out first; none means the
         try testing.expectEqual(@as(usize, 0), lg.reversed_edges.len);
         try testing.expectEqual(sugiyama.LayerNode{ .real = first }, lg.nodes[lg.layers[0][0]]);
     }
-    var stray = [_]sg.Edge{mkEdge(0, 0, 1)};
+    var stray = [_]sg.Edge{kit.mkEdge(0, 0, 1)};
     stray[0].earlier = 2;
     const bad = sg.SemGraph{ .direction = .TD, .nodes = &nodes, .edges = &stray, .clusters = &.{}, .classes = &.{}, .arena = null };
     try testing.expectError(error.InconsistentEdge, assignLayers(testing.allocator, bad));

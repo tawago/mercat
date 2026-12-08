@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");
 const prim = @import("prim");
@@ -9,19 +10,7 @@ const coords = @import("../layout.zig");
 const testing = std.testing;
 
 fn mkEdge(id: sg.EdgeId, from: sg.NodeId, to: sg.NodeId, label: ?[]const u8, role: sketch.EdgeRole, poly: []const sketch.Point) sketch.EdgePath {
-    return .{
-        .id = id,
-        .from = from,
-        .to = to,
-        .polyline = poly,
-        .port_from = .{ .node = from, .side = .south, .offset = 0 },
-        .port_to = .{ .node = to, .side = .north, .offset = 0 },
-        .arrow_from = .none,
-        .arrow_to = .filled,
-        .label = label,
-        .kind = .solid,
-        .role = role,
-    };
+    return kit.makeEdge(id, poly, .{ .from = from, .to = to, .sides = .{ .south, .north }, .label = label, .role = role });
 }
 
 test "computeBbox: a self-loop detour point at the diagram's extreme corner extends the exclusive bbox by exactly +1" {
@@ -130,20 +119,11 @@ test "the back-edge rail label lever fires for authored TD but not for a rotated
         .{ .id = 2, .from = 2, .to = 3, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
         .{ .id = 3, .from = 3, .to = 0, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = "loop" },
     };
-    const g = sg.SemGraph{
-        .direction = .TD,
-        .nodes = &nodes,
-        .edges = &back_edges,
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
+    const g = kit.mkGraph(.TD, &nodes, &back_edges);
 
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
 
-    const s_authored = try coords.layout(arena.allocator(), g, .{ .spacing_scale = 1, .max_width = 12, .is_direction_rotated = false });
-    const s_rotated = try coords.layout(arena.allocator(), g, .{ .spacing_scale = 1, .max_width = 12, .is_direction_rotated = true });
+    const s_authored = try coords.layout(kit.arena(), g, .{ .spacing_scale = 1, .max_width = 12, .is_direction_rotated = false });
+    const s_rotated = try coords.layout(kit.arena(), g, .{ .spacing_scale = 1, .max_width = 12, .is_direction_rotated = true });
 
     var back_authored: ?sketch.EdgePath = null;
     for (s_authored.edges) |e| {

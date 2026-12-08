@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
 const lattice = @import("../lattice.zig");
 const onrun = @import("labels_onrun.zig");
@@ -29,12 +30,6 @@ fn onTap(lat: *lattice.Lattice, rail: sketch.Rail, tap: sketch.Tap, run: lw.Run)
     defer std.testing.allocator.free(hs);
     for (hs) |h| if (onrun.tryOnRun(lat, h, run, .{})) return true;
     return false;
-}
-
-fn makeLattice(alloc: std.mem.Allocator, w: u32, h: u32) !lattice.Lattice {
-    const cells = try alloc.alloc(lattice.Cell, @as(usize, w) * @as(usize, h));
-    for (cells) |*c| c.* = lattice.Cell.empty;
-    return .{ .width = w, .height = h, .cells = cells };
 }
 
 fn dropCell(lat: *lattice.Lattice, x: u32, y: u32, edge: u32, role: lattice.EdgeRole) void {
@@ -88,11 +83,9 @@ fn theRail(taps: []const sketch.Tap, stem: []const sketch.Point) sketch.Rail {
 const stem_pts = [_]sketch.Point{ .{ .x = 2, .y = 0 }, .{ .x = 2, .y = 1 } };
 
 test "happy path: the label interrupts its own dropper for one row, sandwiched by run flanks" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
-    var lat = try makeLattice(a, 12, 9);
+    var lat = try kit.makeLattice(a, 12, 9);
     paintTapDropper(&lat, 7);
     const taps = [_]sketch.Tap{theTap(7)};
 
@@ -118,9 +111,7 @@ test "on-run tap refusals: head-adjacent row, rail cell, another tap's drop, 1-c
         .{ .head_y = 3, .row = 2 },
     };
     for (rows) |r| {
-        var arena = std.heap.ArenaAllocator.init(testing.allocator);
-        defer arena.deinit();
-        var lat = try makeLattice(arena.allocator(), 12, 9);
+        var lat = try kit.makeLattice(kit.arena(), 12, 9);
         dropCell(&lat, 5, 1, 7, .fan_out_rail);
         var y: u32 = 2;
         while (y < r.head_y) : (y += 1) stampDrop(&lat, 5, y, 7, .fan_out_dropper, if (r.mutation == .other_tap) .joined else .alone);
@@ -135,9 +126,7 @@ test "on-run tap refusals: head-adjacent row, rail cell, another tap's drop, 1-c
 }
 
 test "a foreign run meeting the label end-on does not refuse the dropper" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    var lat = try makeLattice(arena.allocator(), 12, 9);
+    var lat = try kit.makeLattice(kit.arena(), 12, 9);
     paintTapDropper(&lat, 7);
     dropCell(&lat, 7, 3, 99, .forward);
     const taps = [_]sketch.Tap{theTap(7)};
@@ -174,10 +163,8 @@ fn plainRun(lat: *lattice.Lattice) void {
 }
 
 test "a foreign box two blanks from the label in its row refuses it, three blanks away does not" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
     for ([_]u32{ 9, 10 }) |bx| {
-        var lat = try makeLattice(arena.allocator(), 12, 8);
+        var lat = try kit.makeLattice(kit.arena(), 12, 8);
         plainRun(&lat);
         var y: u32 = 1;
         while (y <= 5) : (y += 1) boxCell(&lat, bx, y, 9);
@@ -187,9 +174,7 @@ test "a foreign box two blanks from the label in its row refuses it, three blank
 }
 
 test "a plain edge's private vertical run hosts its label" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    var lat = try makeLattice(arena.allocator(), 12, 8);
+    var lat = try kit.makeLattice(kit.arena(), 12, 8);
     plainRun(&lat);
 
     try testing.expect(onEdge(&lat, plainEdge(&plain_poly), asciiRun("ok")));
@@ -198,10 +183,8 @@ test "a plain edge's private vertical run hosts its label" {
 }
 
 test "a box the edge does not end at refuses a touching label; its own end box does not" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
     for ([_]u32{ 1, 9 }) |node| {
-        var lat = try makeLattice(arena.allocator(), 12, 8);
+        var lat = try kit.makeLattice(kit.arena(), 12, 8);
         plainRun(&lat);
         var y: u32 = 1;
         while (y <= 5) : (y += 1) boxCell(&lat, 7, y, node);
@@ -211,11 +194,9 @@ test "a box the edge does not end at refuses a touching label; its own end box d
 }
 
 test "on-run placement over a routed polyline dropper (fan-IN member)" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
-    var lat = try makeLattice(a, 14, 8);
+    var lat = try kit.makeLattice(a, 14, 8);
     dropCell(&lat, 5, 1, 3, .fan_in_dropper);
     dropCell(&lat, 5, 2, 3, .fan_in_dropper);
     dropCell(&lat, 5, 3, 3, .fan_in_dropper);

@@ -1,5 +1,5 @@
 const std = @import("std");
-const parse = @import("../../flowchart/parse.zig").parse;
+const kit = @import("../../kit_test.zig");
 const permits = @import("../ledger/permits.zig");
 const bundle_commit = @import("bundle_commit.zig");
 const pb = @import("../base/ledger.zig");
@@ -30,10 +30,8 @@ test "a labeled or decorated declaration cannot back a leaf pair" {
     };
     const discharged = [_]usize{ 1, 0, 0 };
     for (sources, discharged) |source, want| {
-        var arena2 = std.heap.ArenaAllocator.init(std.testing.allocator);
-        defer arena2.deinit();
-        const a = arena2.allocator();
-        const graph = try parse(a, source);
+        const a = kit.arena();
+        const graph = try kit.graph(source);
         const plan = (try permits.build(a, graph, .joined)).plan;
         const bundles = try bundle_commit.realize(a, graph, &plan, &.{}, &.{});
         try std.testing.expectEqual(want, bundles.discharged.len);
@@ -41,10 +39,8 @@ test "a labeled or decorated declaration cannot back a leaf pair" {
 }
 
 test "a reversed member does not hide a closure refusal behind a null disposition" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a, "flowchart TD\n  A --- Z\n  B --- Z\n  Z --- W\n  W --- Q\n  Q --- Z\n");
+    const a = kit.arena();
+    const graph = try kit.graph("flowchart TD\n  A --- Z\n  B --- Z\n  Z --- W\n  W --- Q\n  Q --- Z\n");
     const plan = (try permits.build(a, graph, .joined)).plan;
     const reversed = [_]u32{edgeIdOf(graph, "Q", "Z")};
     const bundles = try bundle_commit.realize(a, graph, &plan, &reversed, &.{});
@@ -58,10 +54,8 @@ test "a reversed member does not hide a closure refusal behind a null dispositio
 }
 
 test "a clique whose pair edges are other rails' members keeps a rail" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a, "flowchart TD\n  Z --- A\n  Z --- B\n  Z --- C\n  A --- B\n  A --- C\n  B --- C\n");
+    const a = kit.arena();
+    const graph = try kit.graph("flowchart TD\n  Z --- A\n  Z --- B\n  Z --- C\n  A --- B\n  A --- C\n  B --- C\n");
     const plan = (try permits.build(a, graph, .joined)).plan;
     const bundles = try bundle_commit.realize(a, graph, &plan, &.{}, &.{});
 
@@ -73,10 +67,8 @@ test "a clique whose pair edges are other rails' members keeps a rail" {
 }
 
 test "a single fan with its own fully declared clique keeps the whole rail" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a, "flowchart TD\n  A --- Z\n  B --- Z\n  C --- Z\n  A --- B\n  A --- C\n  B --- C\n");
+    const a = kit.arena();
+    const graph = try kit.graph("flowchart TD\n  A --- Z\n  B --- Z\n  C --- Z\n  A --- B\n  A --- C\n  B --- C\n");
     const plan = (try permits.build(a, graph, .joined)).plan;
     const bundles = try bundle_commit.realize(a, graph, &plan, &.{}, &.{});
 
@@ -99,10 +91,8 @@ test "a single fan with its own fully declared clique keeps the whole rail" {
 }
 
 test "two rails asserting one declared pair both refuse" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a, "flowchart TD\n  A --- Z\n  B --- Z\n  A --- W\n  B --- W\n  A --- B\n");
+    const a = kit.arena();
+    const graph = try kit.graph("flowchart TD\n  A --- Z\n  B --- Z\n  A --- W\n  B --- W\n  A --- B\n");
     const plan = (try permits.build(a, graph, .joined)).plan;
     const bundles = try bundle_commit.realize(a, graph, &plan, &.{}, &.{});
 
@@ -115,10 +105,8 @@ test "two rails asserting one declared pair both refuse" {
 }
 
 test "one rail's pair survives when no second rail asserts it" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a, "flowchart TD\n  A --- Z\n  B --- Z\n  A --- W\n  A --- B\n");
+    const a = kit.arena();
+    const graph = try kit.graph("flowchart TD\n  A --- Z\n  B --- Z\n  A --- W\n  A --- B\n");
     const plan = (try permits.build(a, graph, .joined)).plan;
     const bundles = try bundle_commit.realize(a, graph, &plan, &.{}, &.{});
 
@@ -127,10 +115,8 @@ test "one rail's pair survives when no second rail asserts it" {
     try std.testing.expectEqual(edgeIdOf(graph, "A", "B"), bundles.discharged[0]);
 }
 test "a salvaged rail whose pair another rail also asserts is refused with it" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a, "flowchart TD\n  A --- Z\n  B --- Z\n  C --- Z\n  A --- W\n  B --- W\n  A --- B\n");
+    const a = kit.arena();
+    const graph = try kit.graph("flowchart TD\n  A --- Z\n  B --- Z\n  C --- Z\n  A --- W\n  B --- W\n  A --- B\n");
     const plan = (try permits.build(a, graph, .joined)).plan;
     const bundles = try bundle_commit.realize(a, graph, &plan, &.{}, &.{});
 
@@ -139,10 +125,8 @@ test "a salvaged rail whose pair another rail also asserts is refused with it" {
 }
 
 test "a complete bipartite of selected arrivals licenses one fused union" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a, "flowchart TD\n  S1 --> M1\n  S1 --> M2\n  S1 --> M3\n" ++
+    const a = kit.arena();
+    const graph = try kit.graph("flowchart TD\n  S1 --> M1\n  S1 --> M2\n  S1 --> M3\n" ++
         "  S2 --> M1\n  S2 --> M2\n  S2 --> M3\n" ++
         "  S3 --> M1\n  S3 --> M2\n  S3 --> M3\n");
     const plan = (try permits.build(a, graph, .joined)).plan;
@@ -153,10 +137,8 @@ test "a complete bipartite of selected arrivals licenses one fused union" {
 }
 
 test "an incomplete bipartite of selected arrivals licenses no fused union" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a, "flowchart TD\n  S1 --> M1\n  S1 --> M2\n  S1 --> M3\n" ++
+    const a = kit.arena();
+    const graph = try kit.graph("flowchart TD\n  S1 --> M1\n  S1 --> M2\n  S1 --> M3\n" ++
         "  S2 --> M1\n  S2 --> M2\n  S2 --> M3\n" ++
         "  S3 --> M1\n  S3 --> M2\n");
     const plan = (try permits.build(a, graph, .joined)).plan;
@@ -177,10 +159,8 @@ test "a head at the source end or mixed stroke kinds never bundle a fused union"
         "flowchart TD\n  A --> C\n  B --> C\n  A -.-> D\n  B -.-> D\n",
     };
     for (sources) |source| {
-        var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-        defer arena.deinit();
-        const a = arena.allocator();
-        const graph = try parse(a, source);
+        const a = kit.arena();
+        const graph = try kit.graph(source);
         const plan = (try permits.build(a, graph, .joined)).plan;
         const bundles = try bundle_commit.realize(a, graph, &plan, &.{}, &.{});
         try std.testing.expectEqual(@as(usize, 0), bundles.fused.len);
@@ -188,10 +168,8 @@ test "a head at the source end or mixed stroke kinds never bundle a fused union"
 }
 
 test "two disjoint complete unions chained by a shared source each fuse alone" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a, "flowchart TD\n  A --> C\n  A --> D\n  B --> C\n  B --> D\n" ++
+    const a = kit.arena();
+    const graph = try kit.graph("flowchart TD\n  A --> C\n  A --> D\n  B --> C\n  B --> D\n" ++
         "  B --> F\n  B --> G\n  E --> F\n  E --> G\n");
     const plan = (try permits.build(a, graph, .joined)).plan;
     const bundles = try bundle_commit.realize(a, graph, &plan, &.{}, &.{});
@@ -201,10 +179,8 @@ test "two disjoint complete unions chained by a shared source each fuse alone" {
 }
 
 test "a near member selected at both ends keeps its arrival rail, a long member keeps both" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a, "flowchart TD\n  A --> B\n  A --> C\n  B --> C\n");
+    const a = kit.arena();
+    const graph = try kit.graph("flowchart TD\n  A --> B\n  A --> C\n  B --> C\n");
     const plan = (try permits.build(a, graph, .joined)).plan;
     const near = try bundle_commit.realize(a, graph, &plan, &.{}, &.{});
     try std.testing.expectEqual(@as(usize, 1), near.selected_bundles.len);
@@ -227,10 +203,8 @@ fn sourceOf(bundles: anytype, edge: u32) ?@TypeOf(bundles.memberships[0].source)
 }
 
 test "an out-rail forms without its reversed members" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a, "flowchart TD\n  Z --> A\n  Z --> B\n  Z --> C\n");
+    const a = kit.arena();
+    const graph = try kit.graph("flowchart TD\n  Z --> A\n  Z --> B\n  Z --> C\n");
     const plan = (try permits.build(a, graph, .joined)).plan;
     const reversed = [_]u32{edgeIdOf(graph, "Z", "C")};
     const bundles = try bundle_commit.realize(a, graph, &plan, &reversed, &.{});
@@ -241,10 +215,8 @@ test "an out-rail forms without its reversed members" {
 }
 
 test "an in-rail forms without its reversed members" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a, "flowchart TD\n  A --> Z\n  B --> Z\n  C --> Z\n");
+    const a = kit.arena();
+    const graph = try kit.graph("flowchart TD\n  A --> Z\n  B --> Z\n  C --> Z\n");
     const plan = (try permits.build(a, graph, .joined)).plan;
     const reversed = [_]u32{edgeIdOf(graph, "C", "Z")};
     const bundles = try bundle_commit.realize(a, graph, &plan, &reversed, &.{});
@@ -255,10 +227,8 @@ test "an in-rail forms without its reversed members" {
 }
 
 test "a stand-in edge backs no pair of a piece's rail" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a, "flowchart TD\n  A --- Z\n  B --- Z\n  A --- B\n");
+    const a = kit.arena();
+    const graph = try kit.graph("flowchart TD\n  A --- Z\n  B --- Z\n  A --- B\n");
     const pair = edgeIdOf(graph, "A", "B");
     const edges = try a.dupe(@TypeOf(graph.edges[0]), graph.edges);
     for (edges) |*e| {
@@ -279,10 +249,8 @@ test "a stand-in edge backs no pair of a piece's rail" {
 }
 
 test "the backers of a piece are its declared edges; a flat graph's are all its edges" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a, "flowchart TD\n  A --- Z\n  B --- Z\n  A --- B\n  B --- A\n  C --> C\n");
+    const a = kit.arena();
+    const graph = try kit.graph("flowchart TD\n  A --- Z\n  B --- Z\n  A --- B\n  B --- A\n  C --> C\n");
     const za = edgeIdOf(graph, "A", "Z");
     const pair = edgeIdOf(graph, "A", "B");
     const back = edgeIdOf(graph, "B", "A");
@@ -309,10 +277,8 @@ test "the backers of a piece are its declared edges; a flat graph's are all its 
 }
 
 test "a part cut from a graph whose plan is flat reads that plan by place, not by name" {
-    var arena2 = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena2.deinit();
-    const a = arena2.allocator();
-    const graph = try parse(a, "flowchart TD\n  E --- B\n  C --> A\n  E <--> B\n");
+    const a = kit.arena();
+    const graph = try kit.graph("flowchart TD\n  E --- B\n  C --> A\n  E <--> B\n");
     const plan = (try permits.build(a, graph, .joined)).plan;
     try std.testing.expect(plan.isFlat());
     try std.testing.expect(plan.groups.len != 0);

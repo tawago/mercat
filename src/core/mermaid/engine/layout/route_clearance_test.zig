@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const clearance = @import("route_clearance.zig");
 const detour = @import("route_detour.zig");
 const sk = @import("../sketch.zig");
@@ -6,15 +7,11 @@ const pb = @import("../base/ledger.zig");
 
 const EP = struct { edge: pb.EdgeId, source: sk.Port, target: sk.Port = .{ .node = 99, .side = .north, .offset = 0 }, source_decorated: bool = false, target_decorated: bool = false, unshared: bool = false };
 
-fn node(id: u32, x: i32, y: i32, w: u32, h: u32) sk.NodePlacement {
-    return .{ .id = id, .rect = .{ .x = x, .y = y, .w = w, .h = h }, .shape = .rect, .lines = &.{}, .cluster_id = null };
-}
-
 test "F-A: separated run rejects a foreign node border row and accepts the clear row below" {
     const placements = [_]sk.NodePlacement{
-        node(0, 0, 0, 5, 3),
-        node(1, 14, 0, 5, 3),
-        node(2, 6, 2, 7, 3),
+        kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }),
+        kit.mkPlacement(1, .{ .x = 14, .y = 0, .w = 5, .h = 3 }),
+        kit.mkPlacement(2, .{ .x = 6, .y = 2, .w = 7, .h = 3 }),
     };
     const border_hug = [_]sk.Point{ .{ .x = 4, .y = 1 }, .{ .x = 4, .y = 2 }, .{ .x = 14, .y = 2 }, .{ .x = 14, .y = 1 } };
     const clear = [_]sk.Point{ .{ .x = 4, .y = 2 }, .{ .x = 4, .y = 5 }, .{ .x = 14, .y = 5 }, .{ .x = 14, .y = 2 } };
@@ -23,15 +20,13 @@ test "F-A: separated run rejects a foreign node border row and accepts the clear
 }
 
 test "F-A: clearInvisiblePath skips a foreign border-collinear dogleg" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
     const placements = [_]sk.NodePlacement{
-        node(0, 0, 0, 5, 3),
-        node(1, 14, 0, 5, 3),
-        node(2, 6, 2, 7, 3),
+        kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }),
+        kit.mkPlacement(1, .{ .x = 14, .y = 0, .w = 5, .h = 3 }),
+        kit.mkPlacement(2, .{ .x = 6, .y = 2, .w = 7, .h = 3 }),
     };
     const poly = try detour.clearInvisiblePath(
-        arena.allocator(),
+        kit.arena(),
         0,
         placements[0],
         placements[1],
@@ -45,12 +40,10 @@ test "F-A: clearInvisiblePath skips a foreign border-collinear dogleg" {
 }
 
 test "a reserved departure blocks collinear occupancy and admits a perpendicular crossing, except for its own rail or a discharged edge" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const placements = [_]sk.NodePlacement{
-        node(0, 0, 0, 5, 3),
-        node(1, 0, 6, 5, 3),
+        kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }),
+        kit.mkPlacement(1, .{ .x = 0, .y = 6, .w = 5, .h = 3 }),
     };
     const edge_ports = [_]EP{
         .{ .edge = 0, .source = .{ .node = 0, .side = .south, .offset = 2 } },
@@ -74,12 +67,10 @@ test "a reserved departure blocks collinear occupancy and admits a perpendicular
 }
 
 test "a decorated terminal cell blocks even a perpendicular crossing at either end" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const placements = [_]sk.NodePlacement{
-        node(0, 0, 0, 5, 3),
-        node(1, 0, 10, 5, 3),
+        kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }),
+        kit.mkPlacement(1, .{ .x = 0, .y = 10, .w = 5, .h = 3 }),
     };
     const source: sk.Port = .{ .node = 0, .side = .south, .offset = 2 };
     const target: sk.Port = .{ .node = 1, .side = .north, .offset = 2 };
@@ -93,13 +84,11 @@ test "a decorated terminal cell blocks even a perpendicular crossing at either e
 }
 
 test "a detour's port run never crosses the route's own box" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const placements = [_]sk.NodePlacement{
-        node(0, 0, 0, 5, 5),
-        node(1, 0, 40, 5, 5),
-        node(2, -20, 5, 60, 30),
+        kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 5 }),
+        kit.mkPlacement(1, .{ .x = 0, .y = 40, .w = 5, .h = 5 }),
+        kit.mkPlacement(2, .{ .x = -20, .y = 5, .w = 60, .h = 30 }),
     };
     const poly = try detour.outsideDetour(
         a,
@@ -118,13 +107,11 @@ test "a detour's port run never crosses the route's own box" {
 }
 
 test "polylineClears refuses every clearance violation regardless of membership disposition" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const placements = [_]sk.NodePlacement{
-        node(0, 0, 0, 5, 3),
-        node(1, 0, 10, 5, 3),
-        node(2, 10, 4, 5, 3),
+        kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }),
+        kit.mkPlacement(1, .{ .x = 0, .y = 10, .w = 5, .h = 3 }),
+        kit.mkPlacement(2, .{ .x = 10, .y = 4, .w = 5, .h = 3 }),
     };
     const taps = [_]sk.Tap{.{ .edge = 7, .node = 1, .at = .{ .x = 2, .y = 6 }, .landing = .{ .x = 2, .y = 10 }, .arrow = .filled }};
     const stem = [_]sk.Point{ .{ .x = 8, .y = 6 }, .{ .x = 2, .y = 6 } };
@@ -164,12 +151,10 @@ test "polylineClears refuses every clearance violation regardless of membership 
 }
 
 test "a decorated terminal's lateral neighbours refuse a foreign arm toward the head, admit a parallel through-run and a bend turning away" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const placements = [_]sk.NodePlacement{
-        node(0, 0, 0, 5, 3),
-        node(1, 0, 10, 5, 3),
+        kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }),
+        kit.mkPlacement(1, .{ .x = 0, .y = 10, .w = 5, .h = 3 }),
     };
     const decorated = [_]EP{.{ .edge = 0, .source = .{ .node = 0, .side = .south, .offset = 2 }, .target = .{ .node = 1, .side = .north, .offset = 2 }, .target_decorated = true }};
     const toward = [_]sk.Point{ .{ .x = 8, .y = 9 }, .{ .x = 3, .y = 9 } };
@@ -185,8 +170,8 @@ test "a decorated terminal's lateral neighbours refuse a foreign arm toward the 
     const plain = [_]EP{.{ .edge = 0, .source = .{ .node = 0, .side = .south, .offset = 2 }, .target = .{ .node = 1, .side = .north, .offset = 2 } }};
     try std.testing.expect(!try clearance.conflictsReservedTerminals(a, 1, &toward, &placements, &plain, .{}));
     const side_placements = [_]sk.NodePlacement{
-        node(0, 0, 0, 5, 3),
-        node(1, 12, 0, 5, 3),
+        kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }),
+        kit.mkPlacement(1, .{ .x = 12, .y = 0, .w = 5, .h = 3 }),
     };
     const east_decorated = [_]EP{.{ .edge = 0, .source = .{ .node = 0, .side = .east, .offset = 1 }, .target = .{ .node = 1, .side = .west, .offset = 1 }, .target_decorated = true }};
     const side_toward = [_]sk.Point{ .{ .x = 11, .y = 6 }, .{ .x = 11, .y = 2 } };
@@ -200,13 +185,11 @@ test "a decorated terminal's lateral neighbours refuse a foreign arm toward the 
 }
 
 test "two edges the plan attached to one port do not reserve that port's cell against each other" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const placements = [_]sk.NodePlacement{
-        node(0, 0, 0, 5, 3),
-        node(1, 0, 10, 5, 3),
-        node(2, 10, 10, 5, 3),
+        kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }),
+        kit.mkPlacement(1, .{ .x = 0, .y = 10, .w = 5, .h = 3 }),
+        kit.mkPlacement(2, .{ .x = 10, .y = 10, .w = 5, .h = 3 }),
     };
     const shared: sk.Port = .{ .node = 0, .side = .south, .offset = 2 };
     const ports = [_]EP{
@@ -218,14 +201,12 @@ test "two edges the plan attached to one port do not reserve that port's cell ag
 }
 
 test "a rail honours a foreign decorated terminal's reservation and ignores its own members'" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const placements = [_]sk.NodePlacement{
-        node(0, 10, 0, 5, 3),
-        node(1, 0, 10, 5, 3),
-        node(2, 20, 10, 5, 3),
-        node(3, 10, 10, 5, 3),
+        kit.mkPlacement(0, .{ .x = 10, .y = 0, .w = 5, .h = 3 }),
+        kit.mkPlacement(1, .{ .x = 0, .y = 10, .w = 5, .h = 3 }),
+        kit.mkPlacement(2, .{ .x = 20, .y = 10, .w = 5, .h = 3 }),
+        kit.mkPlacement(3, .{ .x = 10, .y = 10, .w = 5, .h = 3 }),
     };
     const stem = [_]sk.Point{ .{ .x = 12, .y = 2 }, .{ .x = 12, .y = 7 } };
     const taps = [_]sk.Tap{
@@ -240,10 +221,10 @@ test "a rail honours a foreign decorated terminal's reservation and ignores its 
     };
     try std.testing.expect(!try clearance.railConflictsReservedTerminals(a, rail, &placements, &members, .{}));
     const tall = [_]sk.NodePlacement{
-        node(0, 10, 0, 5, 3),
-        node(1, 0, 10, 5, 3),
-        node(2, 20, 10, 5, 3),
-        node(3, 14, 8, 5, 3),
+        kit.mkPlacement(0, .{ .x = 10, .y = 0, .w = 5, .h = 3 }),
+        kit.mkPlacement(1, .{ .x = 0, .y = 10, .w = 5, .h = 3 }),
+        kit.mkPlacement(2, .{ .x = 20, .y = 10, .w = 5, .h = 3 }),
+        kit.mkPlacement(3, .{ .x = 14, .y = 8, .w = 5, .h = 3 }),
     };
     const foreign_plain = [_]EP{.{ .edge = 7, .source = .{ .node = 0, .side = .south, .offset = 0 }, .target = .{ .node = 3, .side = .north, .offset = 2 } }};
     try std.testing.expect(!try clearance.railConflictsReservedTerminals(a, rail, &tall, &foreign_plain, .{}));
@@ -254,12 +235,10 @@ test "a rail honours a foreign decorated terminal's reservation and ignores its 
 }
 
 test "an outside detour bends two cells out from a decorated end and one from a plain end" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const placements = [_]sk.NodePlacement{
-        node(0, 0, 0, 5, 5),
-        node(1, 0, 40, 5, 5),
+        kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 5 }),
+        kit.mkPlacement(1, .{ .x = 0, .y = 40, .w = 5, .h = 5 }),
     };
     const from: sk.Port = .{ .node = 0, .side = .south, .offset = 2 };
     const to: sk.Port = .{ .node = 1, .side = .north, .offset = 2 };
@@ -272,13 +251,11 @@ test "an outside detour bends two cells out from a decorated end and one from a 
 }
 
 test "a pushed detour run takes the next gap row and is null where the push meets a box" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const placements = [_]sk.NodePlacement{
-        node(0, 0, 0, 5, 5),
-        node(1, 0, 40, 5, 5),
-        node(2, -30, 8, 40, 3),
+        kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 5 }),
+        kit.mkPlacement(1, .{ .x = 0, .y = 40, .w = 5, .h = 5 }),
+        kit.mkPlacement(2, .{ .x = -30, .y = 8, .w = 40, .h = 3 }),
     };
     const from: sk.Port = .{ .node = 0, .side = .south, .offset = 2 };
     const to: sk.Port = .{ .node = 1, .side = .north, .offset = 2 };
@@ -293,12 +270,10 @@ test "a pushed detour run takes the next gap row and is null where the push meet
 }
 
 test "decorated terminal pseudo-boxes cover the head cell and its laterals for foreign edges only" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const placements = [_]sk.NodePlacement{
-        node(0, 0, 0, 5, 3),
-        node(1, 0, 10, 5, 3),
+        kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }),
+        kit.mkPlacement(1, .{ .x = 0, .y = 10, .w = 5, .h = 3 }),
     };
     const ports = [_]EP{
         .{ .edge = 0, .source = .{ .node = 0, .side = .south, .offset = 2 }, .target = .{ .node = 1, .side = .north, .offset = 2 }, .target_decorated = true },
@@ -312,9 +287,7 @@ test "decorated terminal pseudo-boxes cover the head cell and its laterals for f
 }
 
 test "members of one fused union do not block each other" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const laid = [_]sk.Point{ .{ .x = 5, .y = 1 }, .{ .x = 8, .y = 1 }, .{ .x = 8, .y = 8 } };
     const existing = [_]sk.EdgePath{.{ .id = 0, .from = 0, .to = 1, .polyline = &laid, .port_from = .{ .node = 0, .side = .east, .offset = 1 }, .port_to = .{ .node = 1, .side = .west, .offset = 1 }, .arrow_from = .none, .arrow_to = .filled, .label = null, .kind = .solid }};
     const candidate = [_]sk.Point{ .{ .x = 5, .y = 1 }, .{ .x = 8, .y = 1 }, .{ .x = 8, .y = 15 } };
@@ -325,9 +298,7 @@ test "members of one fused union do not block each other" {
 }
 
 test "a route may cross a rail's run but never lie along it" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const stem = [_]sk.Point{ .{ .x = 7, .y = 2 }, .{ .x = 7, .y = 6 } };
     const rails = [_]sk.Rail{.{ .pivot = 5, .stem = &stem, .crossbar = .{ .{ .x = 2, .y = 6 }, .{ .x = 12, .y = 6 } }, .taps = &.{}, .kind = .solid }};
     const across = [_]sk.Point{ .{ .x = 4, .y = 0 }, .{ .x = 4, .y = 10 } };
@@ -341,10 +312,8 @@ test "a route may cross a rail's run but never lie along it" {
 }
 
 test "in a graph that refuses shared ink, a decoration's base cell refuses any other run" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const placements = [_]sk.NodePlacement{ node(0, 0, 0, 9, 3), node(1, 0, 9, 9, 3) };
+    const a = kit.arena();
+    const placements = [_]sk.NodePlacement{ kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 9, .h = 3 }), kit.mkPlacement(1, .{ .x = 0, .y = 9, .w = 9, .h = 3 }) };
     const across_base = [_]sk.Point{ .{ .x = 6, .y = 2 }, .{ .x = 6, .y = 4 }, .{ .x = 1, .y = 4 }, .{ .x = 1, .y = 9 } };
     const below_base = [_]sk.Point{ .{ .x = 6, .y = 2 }, .{ .x = 6, .y = 5 }, .{ .x = 1, .y = 5 }, .{ .x = 1, .y = 9 } };
     for ([_]bool{ false, true }) |unshared| {
@@ -358,10 +327,8 @@ test "in a graph that refuses shared ink, a decoration's base cell refuses any o
 }
 
 test "in a graph that refuses shared ink, a run leaving its port may not travel down another box's border" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const placements = [_]sk.NodePlacement{ node(0, 0, 0, 5, 3), node(1, 2, 6, 5, 3), node(2, 0, 14, 5, 3) };
+    const a = kit.arena();
+    const placements = [_]sk.NodePlacement{ kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }), kit.mkPlacement(1, .{ .x = 2, .y = 6, .w = 5, .h = 3 }), kit.mkPlacement(2, .{ .x = 0, .y = 14, .w = 5, .h = 3 }) };
     const down_border = [_]sk.Point{ .{ .x = 2, .y = 2 }, .{ .x = 2, .y = 11 }, .{ .x = 3, .y = 11 }, .{ .x = 3, .y = 14 } };
     for ([_]bool{ false, true }) |unshared| {
         const ports = [_]EP{.{ .edge = 0, .source = .{ .node = 0, .side = .south, .offset = 2 }, .target = .{ .node = 2, .side = .north, .offset = 3 }, .unshared = unshared }};

@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../kit_test.zig");
 const ledger = @import("base/ledger.zig");
 const sem_graph = @import("sem_graph.zig");
 const sketch_mod = @import("sketch.zig");
@@ -7,7 +8,6 @@ const select = @import("select.zig");
 const permits_mod = @import("ledger/permits.zig");
 const raster = @import("raster.zig");
 const score_mod = @import("score.zig");
-const parse = @import("../flowchart/parse.zig").parse;
 
 const test_bundle_permits: ledger.BundlePermits = .{ .policy = .joined };
 
@@ -16,11 +16,9 @@ fn testBundlePermits() *const ledger.BundlePermits {
 }
 
 test "truncate cannot win while natural fits cleanly" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
-    const g = try parse(a, "flowchart TD\n  A --> B\n  B --> C\n");
+    const g = try kit.graph("flowchart TD\n  A --> B\n  B --> C\n");
     const candidates = try ladder.enumerate(a, g, testBundlePermits(), 80);
     const natural = candidates[@intFromEnum(ladder.Rung.natural)];
     const truncate = candidates[@intFromEnum(ladder.Rung.truncate)];
@@ -35,11 +33,9 @@ test "truncate cannot win while natural fits cleanly" {
 }
 
 test "packed candidates: a TD parallel graph yields clustered motif_pack candidates; LR yields none" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
-    const g = try parse(a,
+    const g = try kit.graph(
         \\flowchart TD
         \\  A --> B1 --> C1
         \\  A --> B2 --> C2
@@ -52,16 +48,14 @@ test "packed candidates: a TD parallel graph yields clustered motif_pack candida
         try std.testing.expect(cand.sketch.clusters.len != 0);
     }
 
-    const g_lr = try parse(a, "flowchart LR\n  A --> B1 --> C1\n  A --> B2 --> C2\n");
+    const g_lr = try kit.graph("flowchart LR\n  A --> B1 --> C1\n  A --> B2 --> C2\n");
     try std.testing.expectEqual(@as(usize, 0), (try select.packedCandidates(a, g_lr, testBundlePermits(), 80)).len);
 }
 
 test "a clustered render's rail bundles come from its piece plan and survive the stitch" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
-    const g = try parse(a,
+    const g = try kit.graph(
         \\flowchart TD
         \\  subgraph S
         \\    A --> B
@@ -98,11 +92,9 @@ fn permitsFor(a: std.mem.Allocator, g: sem_graph.SemGraph) !ledger.BundlePermits
 }
 
 test "the audit prices the raster that ships: the subgraph-edge mode changes the counts" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
-    const g = try parse(a,
+    const g = try kit.graph(
         \\flowchart TD
         \\  subgraph S1
         \\    A --> B
@@ -177,9 +169,7 @@ fn bridgePinSketch(cross_x: i32, polys: *[2][2]sketch_mod.Point, nodes: *[2]sket
 }
 
 test "bridge variants: the real-raster score decides, and flips when the counts flip" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     var polys_clean: [2][2]sketch_mod.Point = undefined;
     var nodes_clean: [2]sketch_mod.NodePlacement = undefined;
@@ -210,18 +200,16 @@ test "bridge variants: the real-raster score decides, and flips when the counts 
 }
 
 test "bridge variants: a clustered graph enumerates dodged/railed twins behind the raw set" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
-    const flat = try parse(a, "flowchart TD\n  A --> B\n  A --> C\n");
+    const flat = try kit.graph("flowchart TD\n  A --> B\n  A --> C\n");
     const flat_permits = try permitsFor(a, flat);
     const flat_set = try select.enumerateAll(a, flat, &flat_permits, 120);
     for (flat_set) |c| {
         try std.testing.expect(c.transform != .bridge_dodged and c.transform != .bridge_railed);
     }
 
-    const clustered = try parse(a,
+    const clustered = try kit.graph(
         \\flowchart TD
         \\  subgraph S1
         \\    A --> B
@@ -280,10 +268,8 @@ fn clip(s: sketch_mod.Sketch) sketch_mod.Sketch {
 }
 
 test "a clipped candidate that routes everything beats a fitting one with an unrouted edge" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const g = try parse(a, "flowchart TD\n  A --> B\n  B --> C\n");
+    const a = kit.arena();
+    const g = try kit.graph("flowchart TD\n  A --> B\n  B --> C\n");
     const set = try select.enumerateAll(a, g, testBundlePermits(), 120);
     const natural = set[@intFromEnum(ladder.Rung.natural)];
 
@@ -331,9 +317,7 @@ test "the natural margin never keeps natural over a candidate with fewer omissio
 }
 
 test "a crossing on the cell behind an arrowhead is priced; one cell further back is not" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     var polys_far: [2][2]sketch_mod.Point = undefined;
     var nodes_far: [2]sketch_mod.NodePlacement = undefined;
     var edges_far: [2]sketch_mod.EdgePath = undefined;
@@ -352,9 +336,7 @@ test "a crossing on the cell behind an arrowhead is priced; one cell further bac
 }
 
 test "a stray is named by the edge its ink bears, never by the number it was drawn under" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const poly = [_]sketch_mod.Point{ .{ .x = 0, .y = 0 }, .{ .x = 0, .y = 4 } };
     const path = struct {
         fn at(id: ledger.EdgeId, origin: ledger.EdgeId, pts: []const sketch_mod.Point) sketch_mod.EdgePath {

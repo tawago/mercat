@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const testing = std.testing;
 const sketch = @import("../sketch.zig");
 const sg = @import("../sem_graph.zig");
@@ -70,9 +71,7 @@ const edges_of = [_]Link{
 };
 
 test "molecule nodes share no cell and stand at least one blank cell apart, at every degradation step and width" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     for ([_]sg.Direction{ .TD, .BT, .LR, .RL }) |dir| {
         const graph = try graphOf(a, dir, &names, &edges_of);
         const plan = (try permits_mod.build(a, graph, .joined)).plan;
@@ -84,9 +83,7 @@ test "molecule nodes share no cell and stand at least one blank cell apart, at e
 }
 
 test "a molecule nodes cut from a Graph draws as the same nodes written alone" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     for ([_]sg.Direction{ .TD, .BT, .LR, .RL }) |dir| {
         const whole = try recurse.layoutPieces(a, try graphOf(a, dir, &names, &edges_of), .{});
         const alone = try recurse.layoutPieces(a, try graphOf(a, dir, names[4..7], &.{
@@ -112,9 +109,7 @@ test "a molecule nodes cut from a Graph draws as the same nodes written alone" {
 }
 
 test "molecule nodes lie side by side in the order the source names them, their first boxes level" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const ls = [_][]const u8{ "Node", "A", "B" };
     const ln = [_]Link{ .{ .from = 0, .to = 0, .label = "next" }, .{ .from = 1, .to = 2 } };
     for ([_]sg.Direction{ .TD, .BT, .LR, .RL }) |dir| {
@@ -131,9 +126,7 @@ test "molecule nodes lie side by side in the order the source names them, their 
 }
 
 test "molecule nodes wrap only when the next would pass the width; one wider than the width stands alone" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const boxes = [_]molecules.Box{
         .{ .across = 10, .along = 3, .rise = 0 },
         .{ .across = 10, .along = 5, .rise = 2 },
@@ -150,9 +143,7 @@ test "molecule nodes wrap only when the next would pass the width; one wider tha
 }
 
 test "in right-left the first boxes stand level at the right; in bottom-up a wrapped row lies above" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const ls = [_][]const u8{ "Alpha", "Beta", "Gamma", "Delta" };
     const ln = [_]Link{ .{ .from = 0, .to = 1 }, .{ .from = 2, .to = 2, .label = "loop" } };
     const rl = try recurse.layoutPieces(a, try graphOf(a, .RL, &ls, &ln), .{});

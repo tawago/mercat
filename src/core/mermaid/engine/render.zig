@@ -155,6 +155,7 @@ fn fallback(source: []const u8, reason: []const u8) RenderResult {
 }
 
 test {
+    _ = @import("base/geom_test.zig");
     _ = @import("layout/sugiyama.zig");
     _ = @import("layout/crossing.zig");
     _ = @import("layout/validate.zig");

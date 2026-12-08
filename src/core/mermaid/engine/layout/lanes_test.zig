@@ -1,19 +1,10 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const lanes = @import("lanes.zig");
 const sketch = @import("../sketch.zig");
 
 fn claim(lo: u32, hi: u32, base: i32) lanes.LaneClaim {
     return .{ .lo = lo, .hi = hi, .base = base };
-}
-
-fn np(id: u32, x: i32, y: i32, w: u32, h: u32) sketch.NodePlacement {
-    return .{
-        .id = id,
-        .rect = .{ .x = x, .y = y, .w = w, .h = h },
-        .shape = .rect,
-        .lines = &.{},
-        .cluster_id = null,
-    };
 }
 
 test "assign colours spans greedily: disjoint spans share a lane at the max base, overlapping ones stack outward" {
@@ -35,9 +26,9 @@ test "assign colours spans greedily: disjoint spans share a lane at the max base
 
 test "clearRunBase parks a run just past its endpoints, or past a blocking rect, on either axis" {
     const rows = [_]struct { horizontal: bool, ps: []const sketch.NodePlacement, want: i32 }{
-        .{ .horizontal = false, .ps = &.{ np(1, 0, 0, 5, 3), np(2, 0, 10, 5, 3) }, .want = 6 },
-        .{ .horizontal = false, .ps = &.{ np(1, 0, 0, 5, 3), np(2, 0, 10, 5, 3), np(3, 6, 5, 5, 3) }, .want = 12 },
-        .{ .horizontal = true, .ps = &.{ np(1, 0, 0, 3, 5), np(2, 10, 0, 3, 5), np(3, 5, 6, 3, 5) }, .want = 12 },
+        .{ .horizontal = false, .ps = &.{ kit.mkPlacement(1, .{ .x = 0, .y = 0, .w = 5, .h = 3 }), kit.mkPlacement(2, .{ .x = 0, .y = 10, .w = 5, .h = 3 }) }, .want = 6 },
+        .{ .horizontal = false, .ps = &.{ kit.mkPlacement(1, .{ .x = 0, .y = 0, .w = 5, .h = 3 }), kit.mkPlacement(2, .{ .x = 0, .y = 10, .w = 5, .h = 3 }), kit.mkPlacement(3, .{ .x = 6, .y = 5, .w = 5, .h = 3 }) }, .want = 12 },
+        .{ .horizontal = true, .ps = &.{ kit.mkPlacement(1, .{ .x = 0, .y = 0, .w = 3, .h = 5 }), kit.mkPlacement(2, .{ .x = 10, .y = 0, .w = 3, .h = 5 }), kit.mkPlacement(3, .{ .x = 5, .y = 6, .w = 3, .h = 5 }) }, .want = 12 },
     };
     for (rows) |row| try std.testing.expectEqual(@as(?i32, row.want), lanes.clearRunBase(row.horizontal, row.ps, 1, 2, 1));
 }

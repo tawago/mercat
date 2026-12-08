@@ -1,15 +1,10 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
 const lattice = @import("../lattice.zig");
 const node_shapes = @import("node_shapes.zig");
 
 const testing = std.testing;
-
-fn makeLattice(alloc: std.mem.Allocator, w: u32, h: u32) !lattice.Lattice {
-    const cells = try alloc.alloc(lattice.Cell, @as(usize, w) * @as(usize, h));
-    for (cells) |*c| c.* = lattice.Cell.empty;
-    return .{ .width = w, .height = h, .cells = cells };
-}
 
 fn buildNodeRect(lat: *lattice.Lattice, rect: sketch.Rect, id: u32) void {
     var y: i32 = rect.y;
@@ -32,7 +27,7 @@ test "rasterizeSubroutineInner: width 4 draws no inner wall, width 5 does" {
     const allocator = testing.allocator;
 
     {
-        var lat = try makeLattice(allocator, 10, 5);
+        var lat = try kit.makeLattice(allocator, 10, 5);
         defer allocator.free(lat.cells);
         const rect: sketch.Rect = .{ .x = 0, .y = 0, .w = 4, .h = 3 };
         buildNodeRect(&lat, rect, 1);
@@ -51,7 +46,7 @@ test "rasterizeSubroutineInner: width 4 draws no inner wall, width 5 does" {
     }
 
     {
-        var lat = try makeLattice(allocator, 10, 5);
+        var lat = try kit.makeLattice(allocator, 10, 5);
         defer allocator.free(lat.cells);
         const rect: sketch.Rect = .{ .x = 0, .y = 0, .w = 5, .h = 3 };
         buildNodeRect(&lat, rect, 1);
@@ -78,7 +73,7 @@ test "rasterizeSubroutineInner: width 4 draws no inner wall, width 5 does" {
 
 test "rasterizeRules turns a rule row into a separator meeting both walls, keeping the node colour" {
     const allocator = testing.allocator;
-    var lat = try makeLattice(allocator, 8, 6);
+    var lat = try kit.makeLattice(allocator, 8, 6);
     defer allocator.free(lat.cells);
     const rect: sketch.Rect = .{ .x = 1, .y = 0, .w = 6, .h = 6 };
     buildNodeRect(&lat, rect, 3);
@@ -104,7 +99,7 @@ test "rasterizeRules turns a rule row into a separator meeting both walls, keepi
 
 test "rasterizeRules leaves a box without rules untouched" {
     const allocator = testing.allocator;
-    var lat = try makeLattice(allocator, 6, 5);
+    var lat = try kit.makeLattice(allocator, 6, 5);
     defer allocator.free(lat.cells);
     const rect: sketch.Rect = .{ .x = 0, .y = 0, .w = 6, .h = 5 };
     buildNodeRect(&lat, rect, 1);

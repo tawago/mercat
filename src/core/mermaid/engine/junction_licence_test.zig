@@ -1,7 +1,7 @@
 const std = @import("std");
+const kit = @import("../kit_test.zig");
 const ledger = @import("base/ledger.zig");
 const bundle_mod = @import("base/bundle.zig");
-const parse = @import("../flowchart/parse.zig").parse;
 const permits = @import("ledger/permits.zig");
 const select = @import("select.zig");
 const raster = @import("raster.zig");
@@ -19,7 +19,7 @@ const Rendered = struct {
 };
 
 fn render(a: std.mem.Allocator, source: []const u8, width: u32) !Rendered {
-    const graph = try parse(a, source);
+    const graph = try kit.graph(source);
     const built = try permits.build(a, graph, .joined);
     const plan = built.plan;
     const winner = try select.choose(a, graph, &plan, width, .bridge);
@@ -77,9 +77,7 @@ const three_way_port_share =
 ;
 
 test "junction licence: a reconstructed three-way port share keeps exact pair scopes" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const r = try render(a, three_way_port_share, 140);
 
     var found: ?bundle_mod.Bundle = null;
@@ -283,10 +281,8 @@ test "regression corpus renders with no raster defect" {
         .{ .source = crossing_bridges, .widths = &.{120}, .resolve = true, .checks = .{ .lost = false, .base = false } },
     };
     for (cases) |c| for (c.widths) |w| {
-        var arena = std.heap.ArenaAllocator.init(testing.allocator);
-        defer arena.deinit();
-        const a = arena.allocator();
-        const graph = try parse(a, c.source);
+        const a = kit.arena();
+        const graph = try kit.graph(c.source);
         const plan = if (c.resolve) (try select.resolvePermits(a, graph)).plan else (try permits.build(a, graph, .joined)).plan;
         const sketch = if (c.natural) naturalRaw(try select.enumerateAll(a, graph, &plan, w)) else (try select.choose(a, graph, &plan, w, .bridge)).cand.sketch;
         const report = try raster.rasterize(a, sketch, .bridge);
@@ -340,9 +336,7 @@ fn twoStructuralSets(sets: []const bundle_mod.Bundle, edge: ledger.EdgeId) ![2]b
 
 test "junction licence: rail membership at both ends — the tap cell reads both members as one bundle, mirrored or not" {
     {
-        var arena = std.heap.ArenaAllocator.init(testing.allocator);
-        defer arena.deinit();
-        const r = try render(arena.allocator(), both_ends, 94);
+        const r = try render(kit.arena(), both_ends, 94);
         const s = r.sketch;
         const bc = edgeId(r.graph, "B", "C");
         const ac = edgeId(r.graph, "A", "C");
@@ -371,9 +365,7 @@ test "junction licence: rail membership at both ends — the tap cell reads both
         try testing.expectEqual(@as(usize, 1), strokes);
     }
     {
-        var arena = std.heap.ArenaAllocator.init(testing.allocator);
-        defer arena.deinit();
-        const r = try render(arena.allocator(), both_ends_mirrored, 94);
+        const r = try render(kit.arena(), both_ends_mirrored, 94);
         const s = r.sketch;
         const bc = edgeId(r.graph, "B", "C");
         const ac = edgeId(r.graph, "A", "C");
@@ -417,9 +409,7 @@ fn sketchEdgeCount(s: sketch_mod.Sketch) usize {
 
 test "fan labels: feasible mixed, in-out, star-law-refused, clustered, duplicate-leaf and BT renders lose only labels with no faithful place" {
     for (labeled_fan_cases) |case| {
-        var arena = std.heap.ArenaAllocator.init(testing.allocator);
-        defer arena.deinit();
-        const a = arena.allocator();
+        const a = kit.arena();
         const r = try render(a, case.source, 60);
         try testing.expectEqual(case.omitted, r.report.labels_dropped);
         try testing.expectEqual(case.heads, arrowheadCells(&r.report.lattice));
@@ -429,9 +419,7 @@ test "fan labels: feasible mixed, in-out, star-law-refused, clustered, duplicate
 }
 
 test "fan labels: explicit clipping reports width overflow and declared loss" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const r = try render(a, "flowchart TD\n  P -->|abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789| A\n  P -->|short| B\n", 20);
     var marked = false;
     for (r.sketch.diagnostics) |d| switch (d) {

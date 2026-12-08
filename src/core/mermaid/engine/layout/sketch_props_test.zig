@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const layoutFlowchart = @import("../layout.zig").layout;
 const validateSketch = @import("validate.zig").validate;
 const sem_graph = @import("../sem_graph.zig");
@@ -38,9 +39,7 @@ test "random diamonds and small DAGs lay out without validator violations" {
     var prng = std.Random.DefaultPrng.init(0xC0FFEE);
     const rng = prng.random();
     for ([_]bool{ true, false }) |diamond| for (0..64) |i| {
-        var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-        defer arena.deinit();
-        const a = arena.allocator();
+        const a = kit.arena();
         const graph = try genGraph(a, rng, diamond);
         const sketch = try layoutFlowchart(a, graph, .{});
         switch (try validateSketch(a, sketch)) {

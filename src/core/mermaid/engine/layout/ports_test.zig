@@ -1,20 +1,9 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const ports = @import("ports.zig");
 const pb = @import("../base/ledger.zig");
 const sg = @import("../sem_graph.zig");
 const sk = @import("../sketch.zig");
-
-fn mkNode(id: u32, raw: []const u8) sg.Node {
-    return .{ .id = id, .raw_id = raw, .label = raw, .shape = .rect, .classes = &.{}, .cluster = null };
-}
-
-fn mkEdge(id: u32, from: u32, to: u32) sg.Edge {
-    return .{ .id = id, .from = from, .to = to, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null };
-}
-
-fn mkGraph(direction: sg.Direction, nodes: []const sg.Node, edges: []const sg.Edge) sg.SemGraph {
-    return .{ .direction = direction, .nodes = nodes, .edges = edges, .clusters = &.{}, .classes = &.{}, .arena = null };
-}
 
 fn att(opposite: []const u8, es: pb.EndpointSide, edge_id: u32, center: i32) ports.Attachment {
     return .{
@@ -34,9 +23,7 @@ fn assigned(result: ports.Allocation) ![]const ports.Assignment {
 const names = [_][]const u8{ "a", "b", "c", "d", "e", "f" };
 
 test "V-D-PORT-03: offsets follow o_i = m-(p-1)+2i with pitch 2 and corners excluded on odd and even faces" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     var side_len: u32 = 3;
     while (side_len <= 13) : (side_len += 1) {
         const m = ports.midpoint(side_len);
@@ -73,9 +60,7 @@ test "demandDims needs 2*max+1 cells per axis, so p=3 does not fit a w=5 face" {
 }
 
 test "V-D-PORT-04: capacity boundary L=2p+1 allocates and L=2p fails typed" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     var p: u32 = 1;
     while (p <= 4) : (p += 1) {
         var atts: std.ArrayListUnmanaged(ports.Attachment) = .empty;
@@ -88,9 +73,7 @@ test "V-D-PORT-04: capacity boundary L=2p+1 allocates and L=2p fails typed" {
 }
 
 test "attachments whose keys are byte-identical collide whatever order they arrive in" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const twin_a = att("B", .source_exit, 9, 0);
     const twin_b = att("B", .source_exit, 4, 0);
     try std.testing.expect(try ports.allocateRuled(a, 9, &.{}, &.{ twin_a, twin_b }) == .key_collision);
@@ -98,9 +81,7 @@ test "attachments whose keys are byte-identical collide whatever order they arri
 }
 
 test "V-D-PORT-02: attachment input permutation yields byte-identical assignments" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const base = [_]ports.Attachment{
         att("a", .source_exit, 0, 1),
         att("b", .source_exit, 1, 1),
@@ -127,9 +108,7 @@ test "V-D-PORT-02: attachment input permutation yields byte-identical assignment
 }
 
 test "clause-6 order: opposite center is primary, K breaks ties with no-label first and pinned ordinals" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     var far_labeled = att("n", .source_exit, 0, 10);
     far_labeled.key.label = "z";
     var near_dotted = att("n", .source_exit, 1, 2);
@@ -149,12 +128,10 @@ test "clause-6 order: opposite center is primary, K breaks ties with no-label fi
 }
 
 test "V-D-PORT-12: a TD self-loop derives two typed terminals (east exit, north entry)" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const nodes = [_]sg.Node{mkNode(0, "X")};
-    const edges = [_]sg.Edge{mkEdge(0, 0, 0)};
-    const graph = mkGraph(.TD, &nodes, &edges);
+    const a = kit.arena();
+    const nodes = [_]sg.Node{kit.mkNode(0, "X")};
+    const edges = [_]sg.Edge{kit.mkEdge(0, 0, 0)};
+    const graph = kit.mkGraph(.TD, &nodes, &edges);
     const derived = try ports.derive(a, graph, .{ .policy = .joined }, .{}, .TD, &.{}, &.{});
     try std.testing.expectEqual(@as(usize, 2), derived.len);
     const exit = derived[0];
@@ -175,12 +152,10 @@ test "V-D-PORT-12: a TD self-loop derives two typed terminals (east exit, north 
 }
 
 test "V-D-PORT-09: reversed exit and entry both derive to east in TD and get distinct offsets" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const nodes = [_]sg.Node{ mkNode(0, "M"), mkNode(1, "X"), mkNode(2, "Y") };
-    const edges = [_]sg.Edge{ mkEdge(0, 0, 1), mkEdge(1, 2, 0) };
-    const graph = mkGraph(.TD, &nodes, &edges);
+    const a = kit.arena();
+    const nodes = [_]sg.Node{ kit.mkNode(0, "M"), kit.mkNode(1, "X"), kit.mkNode(2, "Y") };
+    const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 2, 0) };
+    const graph = kit.mkGraph(.TD, &nodes, &edges);
     const derived = try ports.derive(a, graph, .{ .policy = .joined }, .{}, .TD, &.{ 0, 1 }, &.{});
     const demand = ports.sideDemand(derived, 0);
     try std.testing.expectEqual(@as(u32, 2), demand.east);
@@ -195,12 +170,10 @@ test "V-D-PORT-09: reversed exit and entry both derive to east in TD and get dis
 }
 
 test "derivation: a committed group consumes one rail pivot attachment keyed by its smallest member K" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const nodes = [_]sg.Node{ mkNode(0, "S"), mkNode(1, "A"), mkNode(2, "B") };
-    const edges = [_]sg.Edge{ mkEdge(0, 0, 1), mkEdge(1, 0, 2) };
-    const graph = mkGraph(.TD, &nodes, &edges);
+    const a = kit.arena();
+    const nodes = [_]sg.Node{ kit.mkNode(0, "S"), kit.mkNode(1, "A"), kit.mkNode(2, "B") };
+    const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 0, 2) };
+    const graph = kit.mkGraph(.TD, &nodes, &edges);
     const groups = [_]pb.CandidateBundle{.{ .id = 0, .direction = .out, .pivot = 0, .members = &.{ 0, 1 } }};
     const plan: pb.BundlePermits = .{
         .policy = .joined,
@@ -232,12 +205,10 @@ test "derivation: a committed group consumes one rail pivot attachment keyed by 
 }
 
 test "a fused union's leaf node exits through one shared attachment" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const nodes = [_]sg.Node{ mkNode(0, "A"), mkNode(1, "B"), mkNode(2, "X"), mkNode(3, "Y") };
-    const edges = [_]sg.Edge{ mkEdge(0, 0, 2), mkEdge(1, 0, 3), mkEdge(2, 1, 2), mkEdge(3, 1, 3) };
-    const graph = mkGraph(.TD, &nodes, &edges);
+    const a = kit.arena();
+    const nodes = [_]sg.Node{ kit.mkNode(0, "A"), kit.mkNode(1, "B"), kit.mkNode(2, "X"), kit.mkNode(3, "Y") };
+    const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 2), kit.mkEdge(1, 0, 3), kit.mkEdge(2, 1, 2), kit.mkEdge(3, 1, 3) };
+    const graph = kit.mkGraph(.TD, &nodes, &edges);
     const groups = [_]pb.CandidateBundle{
         .{ .id = 0, .direction = .in, .pivot = 2, .members = &.{ 0, 2 } },
         .{ .id = 1, .direction = .in, .pivot = 3, .members = &.{ 1, 3 } },
@@ -277,11 +248,9 @@ test "a fused union's leaf node exits through one shared attachment" {
 }
 
 test "a plain forward arrival co-located with a self-loop terminal joins the side allocation" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const nodes = [_]sg.Node{ mkNode(0, "D"), mkNode(1, "Z") };
-    const edges = [_]sg.Edge{ mkEdge(0, 0, 1), mkEdge(1, 1, 1) };
+    const a = kit.arena();
+    const nodes = [_]sg.Node{ kit.mkNode(0, "D"), kit.mkNode(1, "Z") };
+    const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 1, 1) };
     const graph: sg.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &.{}, .classes = &.{}, .arena = null };
     const derived = try ports.derive(a, graph, .{ .policy = .joined }, .{}, .TD, &.{}, &.{});
     try std.testing.expectEqual(@as(u32, 2), ports.sideDemand(derived, 1).north);
@@ -296,18 +265,16 @@ test "a plain forward arrival co-located with a self-loop terminal joins the sid
     const out = try assigned(try ports.allocateRuled(a, 7, &.{}, north));
     try std.testing.expect(out[0].offset != out[1].offset);
     try std.testing.expectEqual(@as(u32, 0), ports.sideDemand(derived, 0).south);
-    const plain_edges = [_]sg.Edge{mkEdge(0, 0, 1)};
+    const plain_edges = [_]sg.Edge{kit.mkEdge(0, 0, 1)};
     const plain: sg.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &plain_edges, .clusters = &.{}, .classes = &.{}, .arena = null };
     const plain_derived = try ports.derive(a, plain, .{ .policy = .joined }, .{}, .TD, &.{}, &.{});
     try std.testing.expectEqual(@as(usize, 0), plain_derived.len);
 }
 
 test "V-D-PORT-06: realized Km1 fan-IN derives one north pivot attachment and keeps the merged terminal" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const nodes = [_]sg.Node{ mkNode(0, "A"), mkNode(1, "B"), mkNode(2, "T") };
-    const edges = [_]sg.Edge{ mkEdge(0, 0, 2), mkEdge(1, 1, 2) };
+    const a = kit.arena();
+    const nodes = [_]sg.Node{ kit.mkNode(0, "A"), kit.mkNode(1, "B"), kit.mkNode(2, "T") };
+    const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 2), kit.mkEdge(1, 1, 2) };
     const graph: sg.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &.{}, .classes = &.{}, .arena = null };
     const groups = [_]pb.CandidateBundle{.{ .id = 0, .direction = .in, .pivot = 2, .members = &.{ 0, 1 } }};
     const permit_memberships = [_]pb.BundleMembership{
@@ -346,9 +313,7 @@ fn distinctAttachments(a: std.mem.Allocator, n: u32) ![]const ports.Attachment {
 }
 
 test "with no rule rows a face allocates exactly the unruled offsets" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     var len: u32 = 3;
     while (len <= 40) : (len += 1) {
         var d: u32 = 1;
@@ -365,9 +330,7 @@ test "with no rule rows a face allocates exactly the unruled offsets" {
 }
 
 test "a ruled face keeps every port off its rule rows, apart and inside the corners, up to its free capacity" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     var len: u32 = 8;
     while (len <= 30) : (len += 1) {
         const rule_sets = [_][]const u32{

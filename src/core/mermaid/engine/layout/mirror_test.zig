@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const ledger = @import("../base/ledger.zig");
 const bundle_mod = @import("../base/bundle.zig");
 const rail_star = @import("../base/rail_star.zig");
@@ -37,9 +38,7 @@ test "vertical mirror deeply mirrors RailClaim sites" {
         .budget = .{ .max_width = 40, .rung = 0 },
     };
 
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const out = try mirror.vertical(arena.allocator(), s, .BT);
+    const out = try mirror.vertical(kit.arena(), s, .BT);
     const claim = out.sharing.claims[0];
 
     try testing.expectEqual(@as(rail_star.RailClaimId, 7), claim.id);
@@ -81,9 +80,7 @@ test "vertical BT mirror remaps clustered bundle scopes, keeping null and empty 
         .budget = .{ .max_width = 40, .rung = 0 },
     };
 
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const out = try mirror.vertical(arena.allocator(), s, .BT);
+    const out = try mirror.vertical(kit.arena(), s, .BT);
 
     try testing.expectEqual(sketch.Direction.BT, out.direction);
     try testing.expectEqual(@as(usize, 4), out.sharing.bundles.len);
@@ -144,9 +141,7 @@ test "vertical mirror flips y geometry and ports" {
         .budget = .{ .max_width = 80, .rung = 0 },
     };
 
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const out = try mirror.vertical(arena.allocator(), s, .BT);
+    const out = try mirror.vertical(kit.arena(), s, .BT);
 
     try std.testing.expectEqual(sketch.Direction.BT, out.direction);
     try std.testing.expectEqual(@as(i32, 6), out.nodes[0].rect.y);
@@ -183,9 +178,7 @@ test "vertical mirror preserves rail tap x-order; only the rail row shifts" {
         .budget = .{ .max_width = 80, .rung = 0 },
     };
 
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const out = try mirror.vertical(arena.allocator(), s, .BT);
+    const out = try mirror.vertical(kit.arena(), s, .BT);
 
     try std.testing.expectEqual(taps[0].at.x, out.rails[0].taps[0].at.x);
     try std.testing.expectEqual(taps[1].at.x, out.rails[0].taps[1].at.x);
@@ -207,14 +200,7 @@ test "RL: sugiyama's own layer reversal plus applyDirection's axis swap alone yi
         .{ .id = 0, .from = 0, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
         .{ .id = 1, .from = 1, .to = 2, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null },
     };
-    const g = sg.SemGraph{
-        .direction = .RL,
-        .nodes = &nodes,
-        .edges = &edges,
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
+    const g = kit.mkGraph(.RL, &nodes, &edges);
     var lg = try sugiyama.assignLayers(std.testing.allocator, g);
     defer lg.deinit(std.testing.allocator);
 
@@ -245,9 +231,7 @@ test "vertical mirror flips a placement's rule rows within its own height" {
         .diagnostics = &.{},
         .budget = .{ .max_width = 40, .rung = 0 },
     };
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const out = try mirror.vertical(arena.allocator(), s, .BT);
+    const out = try mirror.vertical(kit.arena(), s, .BT);
     try testing.expectEqualSlices(u32, &.{ 5, 2 }, out.nodes[0].rules);
     try testing.expectEqual(@as(usize, 0), out.nodes[1].rules.len);
     try testing.expectEqualSlices(u32, &.{ 2, 5 }, nodes[0].rules);

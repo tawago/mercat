@@ -1,30 +1,8 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sg = @import("../sem_graph.zig");
 const motif = @import("../motif.zig");
 const pack = @import("pack.zig");
-
-fn node(id: sg.NodeId, cluster: ?sg.ClusterId) sg.Node {
-    return .{
-        .id = id,
-        .raw_id = "n",
-        .label = "n",
-        .shape = .rect,
-        .classes = &.{},
-        .cluster = cluster,
-    };
-}
-
-fn edge(id: sg.EdgeId, from: sg.NodeId, to: sg.NodeId) sg.Edge {
-    return .{
-        .id = id,
-        .from = from,
-        .to = to,
-        .kind = .solid,
-        .arrow_from = .none,
-        .arrow_to = .filled,
-        .label = null,
-    };
-}
 
 fn graphOf(nodes: []const sg.Node, edges: []const sg.Edge, clusters: []const sg.Cluster) sg.SemGraph {
     return .{
@@ -65,11 +43,9 @@ fn expectPartition(tree: motif.MotifTree, graph: sg.SemGraph) !void {
 }
 
 test "non-parallel shapes decompose to a partition with no parallel motif, and pack declines" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
-    const four = [_]sg.Node{ node(0, null), node(1, null), node(2, null), node(3, null) };
+    const four = [_]sg.Node{ kit.mkNodeIn(0, "n", null), kit.mkNodeIn(1, "n", null), kit.mkNodeIn(2, "n", null), kit.mkNodeIn(3, "n", null) };
     const lone_members = [_]sg.NodeId{0};
     const lone_cluster = [_]sg.Cluster{.{
         .id = 0,
@@ -80,11 +56,11 @@ test "non-parallel shapes decompose to a partition with no parallel motif, and p
         .sub_clusters = &.{},
     }};
     const graphs = [_]sg.SemGraph{
-        graphOf(&four, &.{ edge(0, 0, 1), edge(1, 1, 2), edge(2, 2, 3) }, &.{}),
-        graphOf(&four, &.{ edge(0, 0, 1), edge(1, 0, 2), edge(2, 0, 3) }, &.{}),
-        graphOf(&four, &.{ edge(0, 0, 1), edge(1, 0, 2), edge(2, 1, 3), edge(3, 2, 3) }, &.{}),
-        graphOf(&.{node(0, null)}, &.{}, &.{}),
-        graphOf(&.{node(0, 0)}, &.{}, &lone_cluster),
+        graphOf(&four, &.{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 1, 2), kit.mkEdge(2, 2, 3) }, &.{}),
+        graphOf(&four, &.{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 0, 2), kit.mkEdge(2, 0, 3) }, &.{}),
+        graphOf(&four, &.{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 0, 2), kit.mkEdge(2, 1, 3), kit.mkEdge(3, 2, 3) }, &.{}),
+        graphOf(&.{kit.mkNodeIn(0, "n", null)}, &.{}, &.{}),
+        graphOf(&.{kit.mkNodeIn(0, "n", 0)}, &.{}, &lone_cluster),
     };
     for (graphs) |g| {
         const tree = try motif.decompose(a, g);
@@ -95,12 +71,10 @@ test "non-parallel shapes decompose to a partition with no parallel motif, and p
 }
 
 test "cluster cuts the tree: no motif spans the border" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
-    const nodes = [_]sg.Node{ node(0, null), node(1, 0), node(2, 0) };
-    const edges = [_]sg.Edge{ edge(0, 0, 1), edge(1, 1, 2) };
+    const nodes = [_]sg.Node{ kit.mkNodeIn(0, "n", null), kit.mkNodeIn(1, "n", 0), kit.mkNodeIn(2, "n", 0) };
+    const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 1, 2) };
     const members = [_]sg.NodeId{ 1, 2 };
     const clusters = [_]sg.Cluster{.{
         .id = 0,
@@ -128,17 +102,15 @@ test "cluster cuts the tree: no motif spans the border" {
 }
 
 test "microservices-shaped scope: merge node hoisted, pairs fuse into parallel" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const nodes = [_]sg.Node{
-        node(0, null), node(1, null), node(2, null), node(3, null),
-        node(4, null), node(5, null), node(6, null), node(7, null),
+        kit.mkNodeIn(0, "n", null), kit.mkNodeIn(1, "n", null), kit.mkNodeIn(2, "n", null), kit.mkNodeIn(3, "n", null),
+        kit.mkNodeIn(4, "n", null), kit.mkNodeIn(5, "n", null), kit.mkNodeIn(6, "n", null), kit.mkNodeIn(7, "n", null),
     };
     const edges = [_]sg.Edge{
-        edge(0, 0, 1), edge(1, 2, 3), edge(2, 4, 5), edge(3, 6, 7),
-        edge(4, 2, 6), edge(5, 4, 6),
+        kit.mkEdge(0, 0, 1), kit.mkEdge(1, 2, 3), kit.mkEdge(2, 4, 5), kit.mkEdge(3, 6, 7),
+        kit.mkEdge(4, 2, 6), kit.mkEdge(5, 4, 6),
     };
     const g = graphOf(&nodes, &edges, &.{});
 
@@ -150,22 +122,20 @@ test "microservices-shaped scope: merge node hoisted, pairs fuse into parallel" 
 }
 
 test "partition invariant on a random-ish 15-node graph" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const nodes = [_]sg.Node{
-        node(0, null),  node(1, null),  node(2, null),  node(3, null),
-        node(4, null),  node(5, null),  node(6, null),  node(7, null),
-        node(8, 0),     node(9, 0),     node(10, null), node(11, null),
-        node(12, null), node(13, null), node(14, null),
+        kit.mkNodeIn(0, "n", null),  kit.mkNodeIn(1, "n", null),  kit.mkNodeIn(2, "n", null),  kit.mkNodeIn(3, "n", null),
+        kit.mkNodeIn(4, "n", null),  kit.mkNodeIn(5, "n", null),  kit.mkNodeIn(6, "n", null),  kit.mkNodeIn(7, "n", null),
+        kit.mkNodeIn(8, "n", 0),     kit.mkNodeIn(9, "n", 0),     kit.mkNodeIn(10, "n", null), kit.mkNodeIn(11, "n", null),
+        kit.mkNodeIn(12, "n", null), kit.mkNodeIn(13, "n", null), kit.mkNodeIn(14, "n", null),
     };
     const edges = [_]sg.Edge{
-        edge(0, 0, 1),   edge(1, 1, 2),    edge(2, 2, 3),
-        edge(3, 3, 4),   edge(4, 3, 5),    edge(5, 3, 6),
-        edge(6, 6, 7),   edge(7, 7, 6),    edge(8, 5, 8),
-        edge(9, 8, 9),   edge(10, 9, 10),  edge(11, 4, 11),
-        edge(12, 5, 11), edge(13, 12, 13), edge(14, 11, 11),
+        kit.mkEdge(0, 0, 1),   kit.mkEdge(1, 1, 2),    kit.mkEdge(2, 2, 3),
+        kit.mkEdge(3, 3, 4),   kit.mkEdge(4, 3, 5),    kit.mkEdge(5, 3, 6),
+        kit.mkEdge(6, 6, 7),   kit.mkEdge(7, 7, 6),    kit.mkEdge(8, 5, 8),
+        kit.mkEdge(9, 8, 9),   kit.mkEdge(10, 9, 10),  kit.mkEdge(11, 4, 11),
+        kit.mkEdge(12, 5, 11), kit.mkEdge(13, 12, 13), kit.mkEdge(14, 11, 11),
     };
     const members = [_]sg.NodeId{ 8, 9 };
     const clusters = [_]sg.Cluster{.{
@@ -183,12 +153,10 @@ test "partition invariant on a random-ish 15-node graph" {
 }
 
 test "branching cluster vertex wraps in prime; the cluster motif stays pure" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
-    const nodes = [_]sg.Node{ node(0, null), node(1, null), node(2, 0) };
-    const edges = [_]sg.Edge{ edge(0, 2, 0), edge(1, 2, 1) };
+    const nodes = [_]sg.Node{ kit.mkNodeIn(0, "n", null), kit.mkNodeIn(1, "n", null), kit.mkNodeIn(2, "n", 0) };
+    const edges = [_]sg.Edge{ kit.mkEdge(0, 2, 0), kit.mkEdge(1, 2, 1) };
     const members = [_]sg.NodeId{2};
     const clusters = [_]sg.Cluster{.{
         .id = 0,

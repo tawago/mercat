@@ -1,5 +1,5 @@
 const std = @import("std");
-const parse = @import("../flowchart/parse.zig").parse;
+const kit = @import("../kit_test.zig");
 const permits = @import("ledger/permits.zig");
 const select = @import("select.zig");
 const raster = @import("raster.zig");
@@ -30,10 +30,8 @@ fn rmByEdge(plan: pb.RealizedBundles, e: u32) pb.RealizedEdgeMembership {
 
 test "forward-subset composition: reversed fan-in member independent, forward pair merges in every candidate, whatever the declaration order" {
     {
-        var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-        defer arena.deinit();
-        const a = arena.allocator();
-        const graph = try parse(a, reversed_fanin_source);
+        const a = kit.arena();
+        const graph = try kit.graph(reversed_fanin_source);
         const plan = (try permits.build(a, graph, .joined)).plan;
         const winner = try select.choose(a, graph, &plan, 94, .bridge);
         const bundles = winner.cand.sketch.sharing.realized;
@@ -82,9 +80,7 @@ test "forward-subset composition: reversed fan-in member independent, forward pa
         try std.testing.expect(saw_fanin);
     }
 
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const swapped = "flowchart TD\n  A --> C\n  A --> B\n  C --> D\n  B --> D\n  D --> E\n  E --> F\n  F --> D\n";
     const k1 = try railKeysAtD(a, reversed_fanin_source);
     const k2 = try railKeysAtD(a, swapped);
@@ -94,10 +90,8 @@ test "forward-subset composition: reversed fan-in member independent, forward pa
 }
 
 test "V-D-PORT-01: mixed-kind 1x3 renders as three pitch-2 independent components" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a, "flowchart TD\n  S --> A\n  S -.-> B\n  S ==> C\n");
+    const a = kit.arena();
+    const graph = try kit.graph("flowchart TD\n  S --> A\n  S -.-> B\n  S ==> C\n");
     const plan = (try permits.build(a, graph, .joined)).plan;
     const winner = try select.choose(a, graph, &plan, 94, .bridge);
     try std.testing.expectEqual(@as(usize, 0), winner.cand.sketch.rails.len);
@@ -116,10 +110,8 @@ test "V-D-PORT-01: mixed-kind 1x3 renders as three pitch-2 independent component
 }
 
 test "V-D-PORT-16: incomplete 2x2 arrival re-merges the pure fan-in, overlap conflict retained, never-both holds" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a, "flowchart TD\n  S1 --> T1\n  S1 --> T2\n  S2 --> T2\n");
+    const a = kit.arena();
+    const graph = try kit.graph("flowchart TD\n  S1 --> T1\n  S1 --> T2\n  S2 --> T2\n");
     const plan = (try permits.build(a, graph, .joined)).plan;
     const winner = try select.choose(a, graph, &plan, 94, .bridge);
     const bundles = winner.cand.sketch.sharing.realized;
@@ -143,7 +135,7 @@ test "V-D-PORT-16: incomplete 2x2 arrival re-merges the pure fan-in, overlap con
     }
     try expectNoFusedEdgeJunction(a, winner.cand.sketch);
 
-    const other = try parse(a, "flowchart TD\n  S --> X\n  S --> A\n  B --> X\n");
+    const other = try kit.graph("flowchart TD\n  S --> X\n  S --> A\n  B --> X\n");
     const other_plan = (try permits.build(a, other, .joined)).plan;
     const other_winner = try select.choose(a, other, &other_plan, 94, .bridge);
     try std.testing.expectEqual(@as(usize, 1), other_winner.cand.sketch.rails.len);
@@ -162,10 +154,8 @@ fn expectNoFusedEdgeJunction(a: std.mem.Allocator, s: anytype) !void {
 }
 
 test "V-D-PORT-16 corrected: a fan-out-pivot target DOES re-merge its pure fan-in arrival (OPEN-1 class-1)" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a, "flowchart TD\n  A --> T\n  A --> Z\n  B --> T\n  T --> X\n  T --> Y\n");
+    const a = kit.arena();
+    const graph = try kit.graph("flowchart TD\n  A --> T\n  A --> Z\n  B --> T\n  T --> X\n  T --> Y\n");
     const plan = (try permits.build(a, graph, .joined)).plan;
     const winner = try select.choose(a, graph, &plan, 94, .bridge);
     const bundles = winner.cand.sketch.sharing.realized;
@@ -217,14 +207,14 @@ fn finishPlain(a: std.mem.Allocator, s: anytype) !Plain {
 }
 
 fn renderPlain(a: std.mem.Allocator, source: []const u8, width: u32) !Plain {
-    const graph = try parse(a, source);
+    const graph = try kit.graph(source);
     const plan = (try permits.build(a, graph, .joined)).plan;
     const winner = try select.choose(a, graph, &plan, width, .bridge);
     return finishPlain(a, winner.cand.sketch);
 }
 
 fn renderRotated(a: std.mem.Allocator, source: []const u8, width: u32) !Plain {
-    const graph = try parse(a, source);
+    const graph = try kit.graph(source);
     const plan = (try permits.build(a, graph, .joined)).plan;
     const set = try select.enumerateAll(a, graph, &plan, width);
     for (set) |cand| {
@@ -235,9 +225,7 @@ fn renderRotated(a: std.mem.Allocator, source: []const u8, width: u32) !Plain {
 }
 
 test "an undeclared all-arrow-free fan unfuses; a declared clique keeps the rail and withholds its pair edges" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const refused = try renderPlain(a, "flowchart TD\n  A --- Z\n  B --- Z\n  C --- Z\n", 70);
     try std.testing.expectEqual(@as(usize, 0), refused.bundles.selected_bundles.len);
@@ -254,10 +242,8 @@ test "an undeclared all-arrow-free fan unfuses; a declared clique keeps the rail
 }
 
 test "a salvaged rail is complete against the commitment the layout drew" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a, "flowchart TD\n  A --- Z\n  B --- Z\n  C --- Z\n  A --- B\n  B --- C\n");
+    const a = kit.arena();
+    const graph = try kit.graph("flowchart TD\n  A --- Z\n  B --- Z\n  C --- Z\n  A --- B\n  B --- C\n");
     const plan = (try permits.build(a, graph, .joined)).plan;
     const winner = try select.choose(a, graph, &plan, 60, .bridge);
     var rail_members: usize = 0;
@@ -268,9 +254,7 @@ test "a salvaged rail is complete against the commitment the layout drew" {
 }
 
 test "a complete all-to-all draws one rail per shared endpoint, and the fused run spends one stub per source" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const directed = try renderPlain(a, "flowchart TD\n  A --> X\n  A --> Y\n  B --> X\n  B --> Y\n", 70);
     try std.testing.expectEqual(@as(usize, 2), directed.bundles.selected_bundles.len);
@@ -318,10 +302,8 @@ test "a directed complete bipartite keeps its TD star decomposition on clearing 
         \\
     ;
     for ([_]u32{ 60, 90, 120 }) |width| {
-        var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-        defer arena.deinit();
-        const a = arena.allocator();
-        const graph = try parse(a, source);
+        const a = kit.arena();
+        const graph = try kit.graph(source);
         const plan = (try permits.build(a, graph, .joined)).plan;
         const winner = try select.choose(a, graph, &plan, width, .bridge);
 
@@ -359,10 +341,8 @@ test "on the licence's lapse path a rail's junction still clears foreign taps" {
         \\
     ;
     for ([_]u32{ 90, 120 }) |width| {
-        var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-        defer arena.deinit();
-        const a = arena.allocator();
-        const graph = try parse(a, source);
+        const a = kit.arena();
+        const graph = try kit.graph(source);
         const plan = (try permits.build(a, graph, .joined)).plan;
         const winner = try select.choose(a, graph, &plan, width, .bridge);
 
@@ -393,7 +373,7 @@ fn rawOf(graph: anytype, id: u32) []const u8 {
 }
 
 fn railKeysAtD(a: std.mem.Allocator, source: []const u8) ![]const []const u8 {
-    const graph = try parse(a, source);
+    const graph = try kit.graph(source);
     const plan = (try permits.build(a, graph, .joined)).plan;
     const winner = try select.choose(a, graph, &plan, 94, .bridge);
     for (winner.cand.sketch.sharing.realized.selected_bundles) |sj| {
@@ -415,10 +395,8 @@ const reversed_fanin_source =
 
 test "N6 floor: a single-forward-member reversed fan-in commits no rail" {
     const source = "flowchart TD\n  A --> G\n  G --> H\n  H --> I\n  I --> J\n  J --> H\n";
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const graph = try parse(a, source);
+    const a = kit.arena();
+    const graph = try kit.graph(source);
     const plan = (try permits.build(a, graph, .joined)).plan;
     const set = try select.enumerateAll(a, graph, &plan, 94);
     for (set) |candidate| {

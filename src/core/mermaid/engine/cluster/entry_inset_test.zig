@@ -1,11 +1,8 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
 const split_mod = @import("split.zig");
 const entry_inset = @import("entry_inset.zig");
-
-fn tNode(id: sketch.NodeId, x: i32, y: i32, cid: ?sketch.ClusterId) sketch.NodePlacement {
-    return .{ .id = id, .rect = .{ .x = x, .y = y, .w = 6, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = cid };
-}
 
 fn tSketch(nodes: []const sketch.NodePlacement) sketch.Sketch {
     return .{ .bbox = .{ .x = 0, .y = 0, .w = 20, .h = 20 }, .direction = .TD, .nodes = nodes, .clusters = &.{}, .edges = &.{}, .rails = &.{}, .diagnostics = &.{}, .budget = .{ .max_width = 20, .rung = 0 } };
@@ -14,7 +11,7 @@ fn tSketch(nodes: []const sketch.NodePlacement) sketch.Sketch {
 test "entryArrivalInset" {
     const t = std.testing;
     const super: split_mod.SuperNode = .{ .outer_node = 0, .cluster_id = 7, .child_piece = 1, .synthetic = false };
-    const nodes = [_]sketch.NodePlacement{ tNode(100, 0, 0, null), tNode(101, 0, 5, null) };
+    const nodes = [_]sketch.NodePlacement{ kit.mkPlacementIn(100, .{ .x = 0, .y = 0, .w = 6, .h = 3 }, null), kit.mkPlacementIn(101, .{ .x = 0, .y = 5, .w = 6, .h = 3 }, null) };
     const s = tSketch(&nodes);
 
     const arrive_top = [_]split_mod.Arrival{.{ .to = 100, .side = .north, .edge = 0 }};
@@ -27,7 +24,7 @@ test "entryArrivalInset" {
     const arrive_deep = [_]split_mod.Arrival{.{ .to = 101, .side = .north, .edge = 0 }};
     try t.expectEqual(@as(u32, 0), entry_inset.entryArrivalInset(&arrive_deep, &.{}, super, 0, s).hExtra());
 
-    const nodes_nested = [_]sketch.NodePlacement{ tNode(100, 0, 0, 9), tNode(101, 0, 5, null) };
+    const nodes_nested = [_]sketch.NodePlacement{ kit.mkPlacementIn(100, .{ .x = 0, .y = 0, .w = 6, .h = 3 }, 9), kit.mkPlacementIn(101, .{ .x = 0, .y = 5, .w = 6, .h = 3 }, null) };
     try t.expectEqual(@as(u32, 0), entry_inset.entryArrivalInset(&arrive_top, &.{}, super, 0, tSketch(&nodes_nested)).hExtra());
 
     var syn = super;
@@ -51,7 +48,7 @@ test "entryArrivalInset" {
 test "entryArrivalInset: a crossing leg's label width becomes run room inside the frame" {
     const t = std.testing;
     const super: split_mod.SuperNode = .{ .outer_node = 0, .cluster_id = 7, .child_piece = 1, .synthetic = false };
-    const nodes = [_]sketch.NodePlacement{ tNode(100, 0, 0, null), tNode(101, 0, 5, null) };
+    const nodes = [_]sketch.NodePlacement{ kit.mkPlacementIn(100, .{ .x = 0, .y = 0, .w = 6, .h = 3 }, null), kit.mkPlacementIn(101, .{ .x = 0, .y = 5, .w = 6, .h = 3 }, null) };
     const s = tSketch(&nodes);
 
     const enter = [_]split_mod.Arrival{.{ .to = 100, .side = .north, .label_w = 8, .edge = 0 }};
@@ -79,7 +76,7 @@ test "entryArrivalInset: a crossing leg's label width becomes run room inside th
 test "entryArrivalInset: an end label gets its run past the mark and one clear cell from the frame" {
     const t = std.testing;
     const super: split_mod.SuperNode = .{ .outer_node = 0, .cluster_id = 7, .child_piece = 1, .synthetic = false };
-    const nodes = [_]sketch.NodePlacement{ tNode(100, 0, 0, null), tNode(101, 0, 5, null) };
+    const nodes = [_]sketch.NodePlacement{ kit.mkPlacementIn(100, .{ .x = 0, .y = 0, .w = 6, .h = 3 }, null), kit.mkPlacementIn(101, .{ .x = 0, .y = 5, .w = 6, .h = 3 }, null) };
     const s = tSketch(&nodes);
 
     const bare = [_]split_mod.Arrival{.{ .to = 100, .side = .north, .edge = 0 }};

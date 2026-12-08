@@ -1,20 +1,10 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
 const edge_ends = @import("edge_ends.zig");
 
 fn path(id: sketch.EdgeId, from: sketch.NodeId, to: sketch.NodeId) sketch.EdgePath {
-    return .{
-        .id = id,
-        .from = from,
-        .to = to,
-        .polyline = &.{},
-        .port_from = .{ .node = from, .side = .south, .offset = 0 },
-        .port_to = .{ .node = to, .side = .north, .offset = 0 },
-        .arrow_from = .open,
-        .arrow_to = .filled,
-        .label = null,
-        .kind = .dotted,
-    };
+    return kit.makeEdge(id, &.{}, .{ .from = from, .to = to, .sides = .{ .south, .north }, .arrow_from = .open, .kind = .dotted });
 }
 
 fn rail(role: sketch.EdgeRole, taps: []const sketch.Tap) sketch.Rail {

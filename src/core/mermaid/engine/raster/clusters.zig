@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
 const lattice = @import("../lattice.zig");
 
@@ -113,22 +114,11 @@ fn tryWrite(
 
 const testing = std.testing;
 
-fn makeLattice(allocator: std.mem.Allocator, w: u32, h: u32) !lattice.Lattice {
-    const cells = try allocator.alloc(lattice.Cell, @as(usize, w) * @as(usize, h));
-    for (cells) |*c| c.* = lattice.Cell.empty;
-    return .{ .width = w, .height = h, .cells = cells };
-}
-
-fn makeSketch(clusters: []const sketch.ClusterFrame) sketch.Sketch {
-    return .{
-        .bbox = .{ .x = 0, .y = 0, .w = 0, .h = 0 },
-        .direction = .TD,
-        .nodes = &.{},
-        .clusters = clusters,
-        .edges = &.{},
-        .diagnostics = &.{},
-        .budget = .{ .max_width = 0, .rung = 0 },
-    };
+fn clustersOnly(clusters: []const sketch.ClusterFrame) sketch.Sketch {
+    var s = kit.emptySketch(0, 0, .TD);
+    s.clusters = clusters;
+    s.budget.max_width = 0;
+    return s;
 }
 
 fn expectClusterBorder(
@@ -150,7 +140,7 @@ fn expectClusterBorder(
 
 test "single cluster: 4 corners + 6 edge cells with correct roles" {
     const allocator = testing.allocator;
-    var lat = try makeLattice(allocator, 10, 5);
+    var lat = try kit.makeLattice(allocator, 10, 5);
     defer allocator.free(lat.cells);
 
     const frames = [_]sketch.ClusterFrame{
@@ -162,7 +152,7 @@ test "single cluster: 4 corners + 6 edge cells with correct roles" {
             .depth = 0,
         },
     };
-    const s = makeSketch(&frames);
+    const s = clustersOnly(&frames);
 
     const n = try rasterizeClusters(allocator, &lat, s);
     try testing.expectEqual(@as(u32, 1), n);
@@ -190,7 +180,7 @@ test "single cluster: 4 corners + 6 edge cells with correct roles" {
 
 test "nested clusters: inner overwrites outer at coincident cells" {
     const allocator = testing.allocator;
-    var lat = try makeLattice(allocator, 10, 10);
+    var lat = try kit.makeLattice(allocator, 10, 10);
     defer allocator.free(lat.cells);
 
     const frames = [_]sketch.ClusterFrame{
@@ -209,7 +199,7 @@ test "nested clusters: inner overwrites outer at coincident cells" {
             .depth = 1,
         },
     };
-    const s = makeSketch(&frames);
+    const s = clustersOnly(&frames);
     _ = try rasterizeClusters(allocator, &lat, s);
 
     try expectClusterBorder(lat, 0, 0, 20, .corner_nw);
@@ -225,19 +215,19 @@ test "skipped frames paint nothing: synthetic, out of bounds, degenerate" {
         .{ .rect = .{ .x = 1, .y = 1, .w = 1, .h = 3 }, .synthetic = false },
     };
     for (rects) |r| {
-        var lat = try makeLattice(allocator, 5, 5);
+        var lat = try kit.makeLattice(allocator, 5, 5);
         defer allocator.free(lat.cells);
         const frames = [_]sketch.ClusterFrame{
             .{ .id = 99, .rect = r.rect, .parent_id = null, .label = "", .depth = 0, .synthetic = r.synthetic },
         };
-        try testing.expectEqual(@as(u32, 0), try rasterizeClusters(allocator, &lat, makeSketch(&frames)));
+        try testing.expectEqual(@as(u32, 0), try rasterizeClusters(allocator, &lat, clustersOnly(&frames)));
         for (lat.cells) |c| try testing.expect(c.occupant == .empty);
     }
 }
 
 test "a border cell held by anything but a cluster border is left as it was; a cluster border is overwritten" {
     const allocator = testing.allocator;
-    var lat = try makeLattice(allocator, 5, 3);
+    var lat = try kit.makeLattice(allocator, 5, 3);
     defer allocator.free(lat.cells);
     lat.at(0, 0).occupant = .{ .node_border = .{ .node = 1, .role = .corner_nw } };
     lat.at(4, 0).occupant = .{ .edge_segment = .{ .edge = 1, .kind = .solid } };
@@ -248,7 +238,7 @@ test "a border cell held by anything but a cluster border is left as it was; a c
     lat.at(3, 2).occupant = .{ .cluster_border = .{ .cluster = 9, .role = .edge_s } };
     const frames = [_]sketch.ClusterFrame{.{ .id = 7, .rect = .{ .x = 0, .y = 0, .w = 5, .h = 3 }, .parent_id = null, .label = "", .depth = 0 }};
 
-    _ = try rasterizeClusters(allocator, &lat, makeSketch(&frames));
+    _ = try rasterizeClusters(allocator, &lat, clustersOnly(&frames));
 
     try testing.expect(lat.atConst(0, 0).occupant == .node_border);
     try testing.expect(lat.atConst(4, 0).occupant == .edge_segment);

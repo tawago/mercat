@@ -1,22 +1,17 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");
 const sketch_clearance = @import("../sketch_clearance.zig");
 const self_loops = @import("routing_self_loops.zig");
 const testing = std.testing;
 
-fn mkPlacement(id: sg.NodeId, x: i32, y: i32, w: u32, h: u32) sketch.NodePlacement {
-    return .{ .id = id, .rect = .{ .x = x, .y = y, .w = w, .h = h }, .shape = .rect, .lines = &.{}, .cluster_id = null };
-}
-
 test "self-loop detour offsets match OFF_H=4 (east overshoot) / OFF_V=3 (vertical rise/drop) across TD/BT/LR/RL" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const node = mkPlacement(0, 0, 0, 7, 3);
+    const node = kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 7, .h = 3 });
     const placements = [_]sketch.NodePlacement{node};
 
     for ([_]sg.Direction{ .TD, .BT }) |dir| {
-        const sl = try self_loops.selfLoop(arena.allocator(), dir, node, &placements);
+        const sl = try self_loops.selfLoop(kit.arena(), dir, node, &placements);
         const east_x = node.rect.right() - 1;
         try testing.expectEqual(@as(i32, 4), sl.polyline[1].x - east_x);
         try testing.expectEqual(@as(i32, 3), node.rect.y - sl.polyline[2].y);
@@ -28,25 +23,23 @@ test "self-loop detour offsets match OFF_H=4 (east overshoot) / OFF_V=3 (vertica
     }
 
     for ([_]sg.Direction{ .LR, .RL }) |dir| {
-        const sl = try self_loops.selfLoop(arena.allocator(), dir, node, &placements);
+        const sl = try self_loops.selfLoop(kit.arena(), dir, node, &placements);
         const south_y = node.rect.bottom() - 1;
         try testing.expectEqual(@as(i32, 3), sl.polyline[1].y - south_y);
     }
 }
 
 test "belowEastLoop's south descent blocking is monotonic: an obstacle at the nearest candidate gap row sinks the whole fallback (no deeper gap_y recovers)" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const above = mkPlacement(0, 0, 0, 20, 3);
-    const node = mkPlacement(1, 0, 4, 20, 3);
+    const above = kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 20, .h = 3 });
+    const node = kit.mkPlacement(1, .{ .x = 0, .y = 4, .w = 20, .h = 3 });
     const w_i: i32 = 20;
     const k = self_loops.selfLoopHalfGap(20);
     const exit_x = node.rect.x + @divTrunc(w_i, 2) + k;
     const south_y = node.rect.bottom() - 1;
-    const obstacle = mkPlacement(2, exit_x, south_y + 1, 1, 1);
+    const obstacle = kit.mkPlacement(2, .{ .x = exit_x, .y = south_y + 1, .w = 1, .h = 1 });
     const placements = [_]sketch.NodePlacement{ above, node, obstacle };
 
-    const sl = try self_loops.selfLoop(arena.allocator(), .TD, node, &placements);
+    const sl = try self_loops.selfLoop(kit.arena(), .TD, node, &placements);
     try testing.expectEqual(sketch.Dir4.east, sl.port_from.side);
     try testing.expectEqual(sketch.Dir4.north, sl.port_to.side);
 }
@@ -74,40 +67,36 @@ fn expectNoInteriorCrossing(poly: []const sketch.Point, r: sketch.Rect) !void {
 }
 
 test "self-loop detour never crosses back into the source node's own interior, across sizes and directions" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
     const sizes = [_][2]u32{ .{ 3, 3 }, .{ 7, 3 }, .{ 20, 3 }, .{ 5, 5 }, .{ 40, 6 } };
 
     for (sizes) |wh| {
-        const node = mkPlacement(0, 0, 0, wh[0], wh[1]);
+        const node = kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = wh[0], .h = wh[1] });
         const placements = [_]sketch.NodePlacement{node};
 
         {
-            const sl = try self_loops.selfLoop(arena.allocator(), .TD, node, &placements);
+            const sl = try self_loops.selfLoop(kit.arena(), .TD, node, &placements);
             try expectNoInteriorCrossing(sl.polyline, node.rect);
         }
         {
-            const sl = try self_loops.selfLoop(arena.allocator(), .LR, node, &placements);
+            const sl = try self_loops.selfLoop(kit.arena(), .LR, node, &placements);
             try expectNoInteriorCrossing(sl.polyline, node.rect);
         }
     }
 
     {
-        const above = mkPlacement(0, 0, 0, 20, 3);
-        const node = mkPlacement(1, 0, 4, 20, 3);
+        const above = kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 20, .h = 3 });
+        const node = kit.mkPlacement(1, .{ .x = 0, .y = 4, .w = 20, .h = 3 });
         const placements = [_]sketch.NodePlacement{ above, node };
-        const sl = try self_loops.selfLoop(arena.allocator(), .TD, node, &placements);
+        const sl = try self_loops.selfLoop(kit.arena(), .TD, node, &placements);
         try expectNoInteriorCrossing(sl.polyline, node.rect);
     }
 }
 
 test "southLoop's final segment rises north (dy<0), the geometry paint.zig's arrowGlyph maps to the up-arrow ▲" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const node = mkPlacement(0, 0, 0, 9, 3);
+    const node = kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 9, .h = 3 });
     const placements = [_]sketch.NodePlacement{node};
 
-    const sl = try self_loops.selfLoop(arena.allocator(), .LR, node, &placements);
+    const sl = try self_loops.selfLoop(kit.arena(), .LR, node, &placements);
     const last = sl.polyline[sl.polyline.len - 1];
     const prev = sl.polyline[sl.polyline.len - 2];
     try testing.expectEqual(prev.x, last.x);
@@ -137,12 +126,10 @@ test "selfLoopHalfGap boundary: w=4 is the last degenerate width, w=5 is the fir
 }
 
 test "belowEastLoop lands the east re-entry with a straight base cell (◀─┐)" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const above = mkPlacement(0, 0, 0, 20, 3);
-    const node = mkPlacement(1, 0, 4, 20, 3);
+    const above = kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 20, .h = 3 });
+    const node = kit.mkPlacement(1, .{ .x = 0, .y = 4, .w = 20, .h = 3 });
     const placements = [_]sketch.NodePlacement{ above, node };
-    const sl = try self_loops.selfLoop(arena.allocator(), .TD, node, &placements);
+    const sl = try self_loops.selfLoop(kit.arena(), .TD, node, &placements);
     try testing.expectEqual(sketch.Dir4.south, sl.port_from.side);
     try testing.expectEqual(sketch.Dir4.east, sl.port_to.side);
     const east_x = node.rect.right() - 1;

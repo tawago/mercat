@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");
 const sugiyama = @import("sugiyama.zig");
@@ -33,14 +34,7 @@ test "allocateBackEdgeRails: span-ascending sort shares the innermost rail betwe
     edges_buf[8] = .{ .id = e1_id, .from = 2, .to = 1, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null };
     edges_buf[9] = .{ .id = e2_id, .from = 6, .to = 5, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null };
 
-    const graph: sg.SemGraph = .{
-        .direction = .TD,
-        .nodes = &nodes_buf,
-        .edges = &edges_buf,
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
+    const graph= kit.mkGraph(.TD, &nodes_buf, &edges_buf);
     var lg = try sugiyama.assignLayers(a, graph);
     defer lg.deinit(a);
     try testing.expectEqual(@as(usize, N), lg.layers.len);
@@ -65,9 +59,7 @@ test "allocateBackEdgeRails: span-ascending sort shares the innermost rail betwe
 }
 
 test "an unshared back edge that hops past a box beside its end still enters its end across the face" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const dst = sketch.NodePlacement{ .id = 1, .rect = .{ .x = 0, .y = 13, .w = 14, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
     const src = sketch.NodePlacement{ .id = 2, .rect = .{ .x = 5, .y = 19, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
     const beside = sketch.NodePlacement{ .id = 3, .rect = .{ .x = 16, .y = 13, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };

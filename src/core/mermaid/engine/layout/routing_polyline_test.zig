@@ -1,11 +1,8 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
 const rp = @import("routing_polyline.zig");
 const testing = std.testing;
-
-fn mkPlacement(id: sketch.NodeId, rect: sketch.Rect) sketch.NodePlacement {
-    return .{ .id = id, .rect = rect, .shape = .rect, .lines = &.{}, .cluster_id = null };
-}
 
 const Geom = struct { x: i32, y: i32, w: u32, h: u32 };
 
@@ -36,9 +33,7 @@ fn expectCleanHorizontalFinalApproach(poly: []const sketch.Point, expect_right: 
 }
 
 test "the final approach is clean (guards ▼ ▶ ^ v < >) and the jog pad is never zero, near or far" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const south: sketch.Port = .{ .node = 0, .side = .south, .offset = 4 };
     const north: sketch.Port = .{ .node = 1, .side = .north, .offset = 4 };
@@ -54,8 +49,8 @@ test "the final approach is clean (guards ▼ ▶ ^ v < >) and the jog pad is ne
         .{ .dir = .TD, .to = .{ .x = 10, .y = 3, .w = 8, .h = 3 }, .pad = 1 },
     };
     for (rows) |row| {
-        const from_p = mkPlacement(0, .{ .x = 0, .y = 0, .w = 8, .h = 3 });
-        const to_p = mkPlacement(1, row.to);
+        const from_p = kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 8, .h = 3 });
+        const to_p = kit.mkPlacement(1, row.to);
         const placements = [_]sketch.NodePlacement{ from_p, to_p };
         const vertical = row.dir == .TD;
         const geom: []const Geom = if (row.virtual) |*v| v[0..1] else &.{};
@@ -85,15 +80,13 @@ test "the final approach is clean (guards ▼ ▶ ^ v < >) and the jog pad is ne
 }
 
 test "the jog never lands on the source wall (span-2 gap and lane escalation clamp)" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const geom: []const Geom = &.{};
     const virtuals: []const u32 = &.{};
 
     {
-        const from_p = mkPlacement(0, .{ .x = 0, .y = 0, .w = 8, .h = 3 });
-        const to_p = mkPlacement(1, .{ .x = 3, .y = 4, .w = 8, .h = 3 });
+        const from_p = kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 8, .h = 3 });
+        const to_p = kit.mkPlacement(1, .{ .x = 3, .y = 4, .w = 8, .h = 3 });
         const placements = [_]sketch.NodePlacement{ from_p, to_p };
         const poly = try rp.routePolyline(
             a,
@@ -115,8 +108,8 @@ test "the jog never lands on the source wall (span-2 gap and lane escalation cla
     }
 
     {
-        const from_p = mkPlacement(0, .{ .x = 0, .y = 0, .w = 8, .h = 3 });
-        const to_p = mkPlacement(1, .{ .x = 3, .y = 5, .w = 8, .h = 3 });
+        const from_p = kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 8, .h = 3 });
+        const to_p = kit.mkPlacement(1, .{ .x = 3, .y = 5, .w = 8, .h = 3 });
         const placements = [_]sketch.NodePlacement{ from_p, to_p };
         const poly = try rp.routePolyline(
             a,
@@ -138,8 +131,8 @@ test "the jog never lands on the source wall (span-2 gap and lane escalation cla
     }
 
     {
-        const from_p = mkPlacement(0, .{ .x = 0, .y = 0, .w = 8, .h = 3 });
-        const to_p = mkPlacement(1, .{ .x = 9, .y = 4, .w = 8, .h = 3 });
+        const from_p = kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 8, .h = 3 });
+        const to_p = kit.mkPlacement(1, .{ .x = 9, .y = 4, .w = 8, .h = 3 });
         const placements = [_]sketch.NodePlacement{ from_p, to_p };
         const poly = try rp.routePolyline(
             a,
@@ -168,7 +161,7 @@ fn finalLegIntrudes(prev: sketch.Point, end: sketch.Point, r: sketch.Rect) bool 
 
 test "final approach reconciles a below-approach opposite-side port to the entry-side terminal" {
     const rc = sketch.Rect{ .x = 22, .y = 22, .w = 13, .h = 3 };
-    const to_p = mkPlacement(1, rc);
+    const to_p = kit.mkPlacement(1, rc);
 
     var below = [_]sketch.Point{
         .{ .x = 10, .y = 19 }, .{ .x = 10, .y = 26 }, .{ .x = 29, .y = 26 }, .{ .x = 29, .y = 22 },
@@ -186,7 +179,7 @@ test "final approach reconciles a below-approach opposite-side port to the entry
 
 test "terminal reconciliation is a no-op for an agreeing or perpendicular approach" {
     const rc = sketch.Rect{ .x = 22, .y = 22, .w = 13, .h = 3 };
-    const to_p = mkPlacement(1, rc);
+    const to_p = kit.mkPlacement(1, rc);
     const north_port = sketch.Port{ .node = 1, .side = .north, .offset = 7 };
 
     var above = [_]sketch.Point{ .{ .x = 29, .y = 20 }, .{ .x = 29, .y = 22 } };
@@ -201,7 +194,7 @@ test "terminal reconciliation is a no-op for an agreeing or perpendicular approa
 
 test "ensureBaseStub shifts a turn-at-tip descent back one cell, and leaves a straight or boxed-in final alone" {
     const boxes = [_]sketch.NodePlacement{
-        mkPlacement(1, .{ .x = 3, .y = 8, .w = 20, .h = 3 }),
+        kit.mkPlacement(1, .{ .x = 3, .y = 8, .w = 20, .h = 3 }),
     };
     var poly = [_]sketch.Point{
         .{ .x = 70, .y = 6 }, .{ .x = 2, .y = 6 }, .{ .x = 2, .y = 9 }, .{ .x = 3, .y = 9 },
@@ -215,7 +208,7 @@ test "ensureBaseStub shifts a turn-at-tip descent back one cell, and leaves a st
     try testing.expect(!rp.ensureBaseStub(&straight, &.{}, 0, 1));
     try testing.expectEqual(sketch.Point{ .x = 5, .y = 9 }, straight[1]);
 
-    const boxed_in = [_]sketch.NodePlacement{ boxes[0], mkPlacement(2, .{ .x = 0, .y = 5, .w = 3, .h = 6 }) };
+    const boxed_in = [_]sketch.NodePlacement{ boxes[0], kit.mkPlacement(2, .{ .x = 0, .y = 5, .w = 3, .h = 6 }) };
     var blocked = [_]sketch.Point{
         .{ .x = 70, .y = 6 }, .{ .x = 2, .y = 6 }, .{ .x = 2, .y = 9 }, .{ .x = 3, .y = 9 },
     };
@@ -231,11 +224,9 @@ test "the jog never lands inside a decorated terminal cell" {
     try testing.expectEqual(@as(i32, 2), rp.jogPad(5, 4, .{ .from = true, .to = true }));
     try testing.expectEqual(@as(i32, 2), rp.jogPad(2, 3, .{ .from = true, .to = true }));
 
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const from_p = mkPlacement(0, .{ .x = 0, .y = 0, .w = 8, .h = 3 });
-    const to_p = mkPlacement(1, .{ .x = 3, .y = 6, .w = 8, .h = 3 });
+    const a = kit.arena();
+    const from_p = kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 8, .h = 3 });
+    const to_p = kit.mkPlacement(1, .{ .x = 3, .y = 6, .w = 8, .h = 3 });
     const placements = [_]sketch.NodePlacement{ from_p, to_p };
     const poly = try rp.routePolyline(
         a,
@@ -258,11 +249,9 @@ test "the jog never lands inside a decorated terminal cell" {
 }
 
 test "the skip corridor enters on its entry lane above the intermediate layer and climbs with it" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const from_p = mkPlacement(0, .{ .x = 0, .y = 0, .w = 8, .h = 3 });
-    const to_p = mkPlacement(1, .{ .x = 20, .y = 20, .w = 8, .h = 3 });
+    const a = kit.arena();
+    const from_p = kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 8, .h = 3 });
+    const to_p = kit.mkPlacement(1, .{ .x = 20, .y = 20, .w = 8, .h = 3 });
     const placements = [_]sketch.NodePlacement{ from_p, to_p };
     const geom = [_]Geom{.{ .x = 10, .y = 10, .w = 4, .h = 3 }};
     const virtuals = [_]u32{0};
@@ -281,11 +270,9 @@ test "the skip corridor enters on its entry lane above the intermediate layer an
 }
 
 test "a skip corridor past its lane budget keeps a decorated arrival straight" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const from_p = mkPlacement(0, .{ .x = 0, .y = 0, .w = 8, .h = 3 });
-    const to_p = mkPlacement(1, .{ .x = 20, .y = 20, .w = 8, .h = 3 });
+    const a = kit.arena();
+    const from_p = kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 8, .h = 3 });
+    const to_p = kit.mkPlacement(1, .{ .x = 20, .y = 20, .w = 8, .h = 3 });
     const placements = [_]sketch.NodePlacement{ from_p, to_p };
     const geom = [_]Geom{.{ .x = 10, .y = 10, .w = 4, .h = 3 }};
     const virtuals = [_]u32{0};
@@ -299,12 +286,10 @@ test "a skip corridor past its lane budget keeps a decorated arrival straight" {
 }
 
 test "a one-layer route runs the corridor beside a box in its way instead of through it" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const from_p = mkPlacement(0, .{ .x = 0, .y = 0, .w = 8, .h = 3 });
-    const to_p = mkPlacement(1, .{ .x = 0, .y = 20, .w = 8, .h = 3 });
-    const blocker = mkPlacement(2, .{ .x = 0, .y = 10, .w = 8, .h = 3 });
+    const a = kit.arena();
+    const from_p = kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 8, .h = 3 });
+    const to_p = kit.mkPlacement(1, .{ .x = 0, .y = 20, .w = 8, .h = 3 });
+    const blocker = kit.mkPlacement(2, .{ .x = 0, .y = 10, .w = 8, .h = 3 });
     const placements = [_]sketch.NodePlacement{ from_p, to_p, blocker };
     const no_geom: []const Geom = &.{};
     const poly = try rp.routePolyline(a, .TD, from_p, to_p, .{ .node = 0, .side = .south, .offset = 4 }, .{ .node = 1, .side = .north, .offset = 4 }, &.{}, no_geom, &placements, 0, 0, .{}, .{});

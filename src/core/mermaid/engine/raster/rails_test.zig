@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const testing = std.testing;
 const sketch = @import("../sketch.zig");
 const lattice = @import("../lattice.zig");
@@ -8,9 +9,7 @@ const raster = @import("../raster.zig");
 
 const Raster = struct { lattice: lattice.Lattice, cells_lost: u32 };
 fn rasterizeForTest(a: std.mem.Allocator, s: sketch.Sketch) !Raster {
-    const cells = try a.alloc(lattice.Cell, @as(usize, s.bbox.w) * @as(usize, s.bbox.h));
-    for (cells) |*c| c.* = lattice.Cell.empty;
-    var lat: lattice.Lattice = .{ .width = s.bbox.w, .height = s.bbox.h, .cells = cells };
+    var lat = try kit.makeLattice(a, s.bbox.w, s.bbox.h);
     _ = nodes_r.rasterizeNodes(&lat, s);
     return .{ .lattice = lat, .cells_lost = rails_r.rasterizeRails(&lat, s) };
 }
@@ -50,9 +49,7 @@ pub fn fanSketch(
 }
 
 test "rail junction bits are explicit: corner, tee, cross" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     var nodes: [4]sketch.NodePlacement = undefined;
     var taps: [3]sketch.Tap = undefined;
@@ -83,9 +80,7 @@ test "rail junction bits are explicit: corner, tee, cross" {
 }
 
 test "a rail without center tap yields a clean ┴ junction" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     var nodes: [3]sketch.NodePlacement = undefined;
     nodes[0] = .{ .id = 0, .rect = .{ .x = 10, .y = 0, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
@@ -119,9 +114,7 @@ test "a rail without center tap yields a clean ┴ junction" {
 }
 
 test "V-D-TRUNK-10: fan-IN rail stamps one pivot arrow off the shared run" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     var nodes = [_]sketch.NodePlacement{
         .{ .id = 1, .rect = .{ .x = 0, .y = 0, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
@@ -176,9 +169,7 @@ test "V-D-TRUNK-10: fan-IN rail stamps one pivot arrow off the shared run" {
 }
 
 test "a tap head facing the landing leaves the member border pristine; an undecorated tap tees it" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const plain = (lattice.Neighbours{ .e = true, .w = true }).toMask();
     const teed = (lattice.Neighbours{ .e = true, .w = true, .n = true }).toMask();
@@ -222,9 +213,7 @@ test "a tap head facing the landing leaves the member border pristine; an undeco
 }
 
 test "a pivot head facing the border leaves it pristine; a detached one tees" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const plain = (lattice.Neighbours{ .e = true, .w = true }).toMask();
     const teed = (lattice.Neighbours{ .e = true, .w = true, .s = true }).toMask();
@@ -260,9 +249,7 @@ test "a pivot head facing the border leaves it pristine; a detached one tees" {
 }
 
 test "a continuing tap claims its junction arm and paints neither port nor head" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     var nodes: [4]sketch.NodePlacement = undefined;
     var taps: [3]sketch.Tap = undefined;
@@ -282,18 +269,14 @@ test "a continuing tap claims its junction arm and paints neither port nor head"
 }
 
 test "a rail arm into a foreign head is refused and counted against the rail" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     var nodes: [4]sketch.NodePlacement = undefined;
     var taps: [3]sketch.Tap = undefined;
     var stem: [2]sketch.Point = undefined;
     var rails: [1]sketch.Rail = undefined;
     const s = fanSketch(&nodes, &taps, &stem, &rails);
 
-    const cells = try a.alloc(lattice.Cell, @as(usize, s.bbox.w) * @as(usize, s.bbox.h));
-    for (cells) |*c| c.* = lattice.Cell.empty;
-    var lat: lattice.Lattice = .{ .width = s.bbox.w, .height = s.bbox.h, .cells = cells };
+    var lat = try kit.makeLattice(a, s.bbox.w, s.bbox.h);
     _ = nodes_r.rasterizeNodes(&lat, s);
     lat.at(7, 5).* = .{
         .occupant = .{ .arrowhead = .{ .dir = .south, .edge = 9 } },

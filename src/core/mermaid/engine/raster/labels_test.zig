@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const prim = @import("prim");
 const sketch = @import("../sketch.zig");
 const lattice = @import("../lattice.zig");
@@ -6,12 +7,6 @@ const labels = @import("labels.zig");
 
 const testing = std.testing;
 const ELLIPSIS: u21 = 0x2026;
-
-fn makeLattice(alloc: std.mem.Allocator, w: u32, h: u32) !lattice.Lattice {
-    const cells = try alloc.alloc(lattice.Cell, @as(usize, w) * @as(usize, h));
-    for (cells) |*c| c.* = lattice.Cell.empty;
-    return .{ .width = w, .height = h, .cells = cells };
-}
 
 fn fillNodeInterior(lat: *lattice.Lattice, rect: sketch.Rect, nid: u32) void {
     var y: i32 = rect.y + 1;
@@ -33,39 +28,10 @@ fn cellChar(lat: lattice.Lattice, x: u32, y: u32) u21 {
     };
 }
 
-fn emptySketch(bw: u32, bh: u32, dir: sketch.Direction) sketch.Sketch {
-    return .{
-        .bbox = .{ .x = 0, .y = 0, .w = bw, .h = bh },
-        .direction = dir,
-        .nodes = &[_]sketch.NodePlacement{},
-        .clusters = &[_]sketch.ClusterFrame{},
-        .edges = &[_]sketch.EdgePath{},
-        .diagnostics = &[_]sketch.Diagnostic{},
-        .budget = .{ .max_width = 80, .rung = 0 },
-    };
-}
-
-fn makeEdge(id: u32, poly: []const sketch.Point, label: ?[]const u8) sketch.EdgePath {
-    return .{
-        .id = id,
-        .from = 0,
-        .to = 1,
-        .polyline = poly,
-        .port_from = .{ .node = 0, .side = .east, .offset = 0 },
-        .port_to = .{ .node = 1, .side = .west, .offset = 0 },
-        .arrow_from = .none,
-        .arrow_to = .filled,
-        .label = label,
-        .kind = .solid,
-    };
-}
-
 test "node label fits centered" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const alloc = arena.allocator();
+    const alloc = kit.arena();
 
-    var lat = try makeLattice(alloc, 10, 5);
+    var lat = try kit.makeLattice(alloc, 10, 5);
     const rect: sketch.Rect = .{ .x = 0, .y = 0, .w = 7, .h = 3 };
     fillNodeInterior(&lat, rect, 1);
 
@@ -76,7 +42,7 @@ test "node label fits centered" {
         .lines = &.{"Hi"},
         .cluster_id = null,
     }};
-    var s = emptySketch(10, 5, .TD);
+    var s = kit.emptySketch(10, 5, .TD);
     s.nodes = &nodes;
 
     const plan = try labels.rasterizeLabels(alloc, &lat, s);
@@ -87,11 +53,9 @@ test "node label fits centered" {
 }
 
 test "node label truncated ends in an ellipsis" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const alloc = arena.allocator();
+    const alloc = kit.arena();
 
-    var lat = try makeLattice(alloc, 10, 5);
+    var lat = try kit.makeLattice(alloc, 10, 5);
     const rect: sketch.Rect = .{ .x = 0, .y = 0, .w = 5, .h = 3 };
     fillNodeInterior(&lat, rect, 7);
 
@@ -102,7 +66,7 @@ test "node label truncated ends in an ellipsis" {
         .lines = &.{"Hello"},
         .cluster_id = null,
     }};
-    var s = emptySketch(10, 5, .TD);
+    var s = kit.emptySketch(10, 5, .TD);
     s.nodes = &nodes;
 
     const plan = try labels.rasterizeLabels(alloc, &lat, s);
@@ -114,11 +78,9 @@ test "node label truncated ends in an ellipsis" {
 }
 
 test "cluster label overwrites top border" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const alloc = arena.allocator();
+    const alloc = kit.arena();
 
-    var lat = try makeLattice(alloc, 12, 6);
+    var lat = try kit.makeLattice(alloc, 12, 6);
     var x: u32 = 0;
     while (x < 8) : (x += 1) {
         lat.at(x, 0).* = .{
@@ -134,7 +96,7 @@ test "cluster label overwrites top border" {
         .label = "Sub",
         .depth = 0,
     }};
-    var s = emptySketch(12, 6, .TD);
+    var s = kit.emptySketch(12, 6, .TD);
     s.clusters = &clusters;
 
     const plan = try labels.rasterizeLabels(alloc, &lat, s);
@@ -148,15 +110,13 @@ test "cluster label overwrites top border" {
 }
 
 test "edge label fits above midpoint" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const alloc = arena.allocator();
+    const alloc = kit.arena();
 
-    var lat = try makeLattice(alloc, 10, 6);
+    var lat = try kit.makeLattice(alloc, 10, 6);
     const poly = [_]sketch.Point{ .{ .x = 1, .y = 3 }, .{ .x = 4, .y = 3 } };
     stampPolyline(&lat, 42, &poly);
-    const edges = [_]sketch.EdgePath{makeEdge(42, &poly, "x")};
-    var s = emptySketch(10, 6, .LR);
+    const edges = [_]sketch.EdgePath{kit.makeEdge(42, &poly, .{ .label = "x" })};
+    var s = kit.emptySketch(10, 6, .LR);
     s.edges = &edges;
 
     const plan = try labels.rasterizeLabels(alloc, &lat, s);
@@ -166,14 +126,12 @@ test "edge label fits above midpoint" {
 }
 
 test "an edge label with no free cell is dropped" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const alloc = arena.allocator();
+    const alloc = kit.arena();
 
-    var lat = try makeLattice(alloc, 10, 1);
+    var lat = try kit.makeLattice(alloc, 10, 1);
     const poly = [_]sketch.Point{ .{ .x = 1, .y = 0 }, .{ .x = 5, .y = 0 } };
-    const edges = [_]sketch.EdgePath{makeEdge(9, &poly, "lbl")};
-    var s = emptySketch(10, 1, .LR);
+    const edges = [_]sketch.EdgePath{kit.makeEdge(9, &poly, .{ .label = "lbl" })};
+    var s = kit.emptySketch(10, 1, .LR);
     s.edges = &edges;
 
     const plan = try labels.rasterizeLabels(alloc, &lat, s);
@@ -184,15 +142,13 @@ test "an edge label with no free cell is dropped" {
 }
 
 test "an edge label on an unrouted edge is omitted for its host, not for room" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const alloc = arena.allocator();
+    const alloc = kit.arena();
 
-    var lat = try makeLattice(alloc, 10, 6);
-    var e = makeEdge(9, &.{}, "lbl");
+    var lat = try kit.makeLattice(alloc, 10, 6);
+    var e = kit.makeEdge(9, &.{}, .{ .label = "lbl" });
     e.origin = 4;
     const edges = [_]sketch.EdgePath{e};
-    var s = emptySketch(10, 6, .LR);
+    var s = kit.emptySketch(10, 6, .LR);
     s.edges = &edges;
 
     const plan = try labels.rasterizeLabels(alloc, &lat, s);
@@ -204,11 +160,9 @@ test "an edge label on an unrouted edge is omitted for its host, not for room" {
 }
 
 test "a tap label set into its own dropper is recorded on-run at first choice" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const alloc = arena.allocator();
+    const alloc = kit.arena();
 
-    var lat = try makeLattice(alloc, 12, 9);
+    var lat = try kit.makeLattice(alloc, 12, 9);
     const roles = [_]lattice.EdgeRole{ .fan_out_rail, .fan_out_dropper, .fan_out_dropper, .fan_out_dropper };
     for (roles, 1..) |role, y| {
         lat.at(5, @intCast(y)).* = .{
@@ -228,7 +182,7 @@ test "a tap label set into its own dropper is recorded on-run at first choice" {
         .kind = .solid,
         .role = .fan_out_dropper,
     }};
-    var s = emptySketch(12, 9, .TD);
+    var s = kit.emptySketch(12, 9, .TD);
     s.rails = &rails;
 
     const plan = try labels.rasterizeLabels(alloc, &lat, s);
@@ -239,21 +193,19 @@ test "a tap label set into its own dropper is recorded on-run at first choice" {
 }
 
 test "vertical edge label paints at the exact prim anchor for both rail sides" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const alloc = arena.allocator();
+    const alloc = kit.arena();
 
     const poly = [_]sketch.Point{ .{ .x = 10, .y = 2 }, .{ .x = 10, .y = 4 } };
     const label = "abc";
     const label_w = prim.displayWidth(label);
 
     {
-        var lat = try makeLattice(alloc, 20, 10);
+        var lat = try kit.makeLattice(alloc, 20, 10);
         stampPolyline(&lat, 1, &poly);
-        var e = makeEdge(1, &poly, label);
+        var e = kit.makeEdge(1, &poly, .{ .label = label });
         e.label_left_of_run = false;
         const edges = [_]sketch.EdgePath{e};
-        var s = emptySketch(20, 10, .LR);
+        var s = kit.emptySketch(20, 10, .LR);
         s.edges = &edges;
 
         const plan = try labels.rasterizeLabels(alloc, &lat, s);
@@ -266,12 +218,12 @@ test "vertical edge label paints at the exact prim anchor for both rail sides" {
     }
 
     {
-        var lat = try makeLattice(alloc, 20, 10);
+        var lat = try kit.makeLattice(alloc, 20, 10);
         stampPolyline(&lat, 2, &poly);
-        var e = makeEdge(2, &poly, label);
+        var e = kit.makeEdge(2, &poly, .{ .label = label });
         e.label_left_of_run = true;
         const edges = [_]sketch.EdgePath{e};
-        var s = emptySketch(20, 10, .LR);
+        var s = kit.emptySketch(20, 10, .LR);
         s.edges = &edges;
 
         const plan = try labels.rasterizeLabels(alloc, &lat, s);
@@ -287,11 +239,9 @@ test "vertical edge label paints at the exact prim anchor for both rail sides" {
 }
 
 test "a tap label is set into its own dropper, never beside the crossbar" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const alloc = arena.allocator();
+    const alloc = kit.arena();
 
-    var lat = try makeLattice(alloc, 30, 15);
+    var lat = try kit.makeLattice(alloc, 30, 15);
 
     const junction: sketch.Point = .{ .x = 5, .y = 3 };
     const stem = [_]sketch.Point{ .{ .x = 5, .y = 8 }, junction };
@@ -320,7 +270,7 @@ test "a tap label is set into its own dropper, never beside the crossbar" {
         .taps = &taps,
         .kind = .solid,
     };
-    var s = emptySketch(30, 15, .TD);
+    var s = kit.emptySketch(30, 15, .TD);
     s.rails = &[_]sketch.Rail{rail};
     stampPolyline(&lat, 1, &crossbar);
     var x: u32 = 5;
@@ -370,11 +320,9 @@ fn stampPolyline(lat: *lattice.Lattice, edge: u32, poly: []const sketch.Point) v
 }
 
 test "a tap label with no faithful place beside its dropper is omitted, not set beside the crossbar" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const alloc = arena.allocator();
+    const alloc = kit.arena();
 
-    var lat = try makeLattice(alloc, 22, 11);
+    var lat = try kit.makeLattice(alloc, 22, 11);
     stampPolyline(&lat, 5, &.{ .{ .x = 2, .y = 3 }, .{ .x = 18, .y = 3 } });
     stampPolyline(&lat, 5, &.{ .{ .x = 5, .y = 3 }, .{ .x = 5, .y = 10 } });
     stampPolyline(&lat, 6, &.{ .{ .x = 18, .y = 3 }, .{ .x = 18, .y = 10 } });
@@ -384,7 +332,7 @@ test "a tap label with no faithful place beside its dropper is omitted, not set 
         .{ .edge = 6, .node = 2, .at = .{ .x = 18, .y = 3 }, .landing = .{ .x = 18, .y = 10 }, .label = "long label" },
     };
     const stem = [_]sketch.Point{ .{ .x = 2, .y = 1 }, .{ .x = 2, .y = 3 } };
-    var s = emptySketch(22, 11, .TD);
+    var s = kit.emptySketch(22, 11, .TD);
     s.rails = &[_]sketch.Rail{.{ .pivot = 0, .stem = &stem, .crossbar = .{ .{ .x = 2, .y = 3 }, .{ .x = 18, .y = 3 } }, .taps = &taps, .kind = .solid }};
 
     const plan = try labels.rasterizeLabels(alloc, &lat, s);
@@ -397,17 +345,15 @@ test "a tap label with no faithful place beside its dropper is omitted, not set 
 }
 
 test "the longest own run hosts the label before the middle segment by index" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const alloc = arena.allocator();
+    const alloc = kit.arena();
 
-    var lat = try makeLattice(alloc, 16, 18);
+    var lat = try kit.makeLattice(alloc, 16, 18);
     const poly = [_]sketch.Point{ .{ .x = 2, .y = 0 }, .{ .x = 2, .y = 5 }, .{ .x = 8, .y = 5 }, .{ .x = 8, .y = 15 } };
     stampPolyline(&lat, 3, &poly);
-    var e = makeEdge(3, &poly, "ok");
+    var e = kit.makeEdge(3, &poly, .{ .label = "ok" });
     e.to = 9;
     const edges = [_]sketch.EdgePath{e};
-    var s = emptySketch(16, 18, .TD);
+    var s = kit.emptySketch(16, 18, .TD);
     s.edges = &edges;
 
     const plan = try labels.rasterizeLabels(alloc, &lat, s);
@@ -419,18 +365,16 @@ test "the longest own run hosts the label before the middle segment by index" {
 }
 
 test "an on-run trial on a short own run beats a beside trial on the long run" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const alloc = arena.allocator();
+    const alloc = kit.arena();
 
-    var lat = try makeLattice(alloc, 26, 12);
+    var lat = try kit.makeLattice(alloc, 26, 12);
     const poly = [_]sketch.Point{ .{ .x = 1, .y = 3 }, .{ .x = 20, .y = 3 }, .{ .x = 20, .y = 8 } };
     stampPolyline(&lat, 4, &poly);
     lat.at(10, 3).occupant.edge_segment.cohabit = .joined;
-    var e = makeEdge(4, &poly, "ok");
+    var e = kit.makeEdge(4, &poly, .{ .label = "ok" });
     e.to = 9;
     const edges = [_]sketch.EdgePath{e};
-    var s = emptySketch(26, 12, .TD);
+    var s = kit.emptySketch(26, 12, .TD);
     s.edges = &edges;
 
     const plan = try labels.rasterizeLabels(alloc, &lat, s);
@@ -446,15 +390,13 @@ test "an on-run trial on a short own run beats a beside trial on the long run" {
 }
 
 test "edge label falls back below the segment when above is out of bounds" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const alloc = arena.allocator();
+    const alloc = kit.arena();
 
-    var lat = try makeLattice(alloc, 10, 4);
+    var lat = try kit.makeLattice(alloc, 10, 4);
     const poly = [_]sketch.Point{ .{ .x = 1, .y = 0 }, .{ .x = 5, .y = 0 } };
     stampPolyline(&lat, 9, &poly);
-    const edges = [_]sketch.EdgePath{makeEdge(9, &poly, "lbl")};
-    var s = emptySketch(10, 4, .LR);
+    const edges = [_]sketch.EdgePath{kit.makeEdge(9, &poly, .{ .label = "lbl" })};
+    var s = kit.emptySketch(10, 4, .LR);
     s.edges = &edges;
 
     const plan = try labels.rasterizeLabels(alloc, &lat, s);
@@ -464,15 +406,13 @@ test "edge label falls back below the segment when above is out of bounds" {
 }
 
 test "an occupied middle cell moves a beside label to the next faithful position in middle-out order" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const alloc = arena.allocator();
+    const alloc = kit.arena();
 
-    var lat = try makeLattice(alloc, 10, 6);
+    var lat = try kit.makeLattice(alloc, 10, 6);
     const poly = [_]sketch.Point{ .{ .x = 1, .y = 3 }, .{ .x = 4, .y = 3 } };
     stampPolyline(&lat, 42, &poly);
-    const edges = [_]sketch.EdgePath{makeEdge(42, &poly, "x")};
-    var s = emptySketch(10, 6, .LR);
+    const edges = [_]sketch.EdgePath{kit.makeEdge(42, &poly, .{ .label = "x" })};
+    var s = kit.emptySketch(10, 6, .LR);
     s.edges = &edges;
 
     lat.at(2, 2).* = .{ .occupant = .{ .edge_segment = .{ .edge = 7, .kind = .solid } }, .neighbours = .{ .n = true, .w = true } };
@@ -485,7 +425,7 @@ test "an occupied middle cell moves a beside label to the next faithful position
 }
 
 fn ruledBox(alloc: std.mem.Allocator, w: u32) !lattice.Lattice {
-    var lat = try makeLattice(alloc, w + 2, 6);
+    var lat = try kit.makeLattice(alloc, w + 2, 6);
     const rect: sketch.Rect = .{ .x = 0, .y = 0, .w = w, .h = 6 };
     fillNodeInterior(&lat, rect, 1);
     var x: u32 = 1;
@@ -500,7 +440,7 @@ fn ruledBox(alloc: std.mem.Allocator, w: u32) !lattice.Lattice {
         .head_lines = 1,
         .rules = &.{2},
     };
-    var s = emptySketch(w + 2, 6, .TD);
+    var s = kit.emptySketch(w + 2, 6, .TD);
     s.nodes = nodes;
     const plan = try labels.rasterizeLabels(alloc, &lat, s);
     try testing.expectEqual(@as(u32, 0), plan.dropped());
@@ -508,9 +448,7 @@ fn ruledBox(alloc: std.mem.Allocator, w: u32) !lattice.Lattice {
 }
 
 test "a head line is centred, feature lines start one column in, and the rule row is skipped" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const lat = try ruledBox(arena.allocator(), 13);
+    const lat = try ruledBox(kit.arena(), 13);
     try testing.expectEqual(@as(u21, 'P'), cellChar(lat, 5, 1));
     try testing.expectEqual(@as(u21, 0), cellChar(lat, 4, 1));
     var x: u32 = 1;
@@ -523,9 +461,7 @@ test "a head line is centred, feature lines start one column in, and the rule ro
 }
 
 test "with no padding left, feature lines start at the outline and are never cut" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const lat = try ruledBox(arena.allocator(), 12);
+    const lat = try ruledBox(kit.arena(), 12);
     try testing.expectEqual(@as(u21, '+'), cellChar(lat, 1, 3));
     try testing.expectEqual(@as(u21, '+'), cellChar(lat, 1, 4));
     try testing.expectEqual(@as(u21, 'r'), cellChar(lat, 10, 4));

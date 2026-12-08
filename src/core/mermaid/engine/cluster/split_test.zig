@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sg = @import("../sem_graph.zig");
 const split = @import("split.zig");
 const bundle_commit = @import("../layout/bundle_commit.zig");
@@ -32,9 +33,7 @@ fn outerEdges(sr: split.SplitResult) []const sg.Edge {
 }
 
 test "a placement edge records the directedness of the crossings it stands for" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     var nodes: [3]sg.Node = undefined;
     var edges: [2]sg.Edge = undefined;
@@ -60,9 +59,7 @@ test "a placement edge records the directedness of the crossings it stands for" 
 }
 
 test "every piece edge carries its root origin; pre-stitching edges carry none" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const nodes = [_]sg.Node{
         .{ .id = 0, .raw_id = "T0", .label = "T0", .shape = .rect, .classes = &.{}, .cluster = null },
@@ -103,9 +100,7 @@ test "every piece edge carries its root origin; pre-stitching edges carry none" 
 }
 
 test "origin chains through a nested cut to the root id" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const nodes = [_]sg.Node{
         .{ .id = 0, .raw_id = "A1", .label = "A1", .shape = .rect, .classes = &.{}, .cluster = 1 },
@@ -137,9 +132,7 @@ test "origin chains through a nested cut to the root id" {
 }
 
 test "single-level disjoint subgraphs cut into outer + children" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const nodes = [_]sg.Node{
         .{ .id = 0, .raw_id = "A", .label = "A", .shape = .rect, .classes = &.{}, .cluster = 0 },
@@ -174,9 +167,7 @@ test "single-level disjoint subgraphs cut into outer + children" {
 }
 
 test "a crossing label's room goes to the arrival when its member is lone, else to a lone departure, never to a leg against the flow" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const nodes = [_]sg.Node{
         .{ .id = 0, .raw_id = "A", .label = "A", .shape = .rect, .classes = &.{}, .cluster = 0 },
@@ -226,8 +217,6 @@ test "a crossing label's room goes to the arrival when its member is lone, else 
 }
 
 test "a node's compartments survive into its piece, inside and outside a cluster" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
     var nodes: [3]sg.Node = undefined;
     var edges: [2]sg.Edge = undefined;
     var members: [2]sg.NodeId = undefined;
@@ -237,7 +226,7 @@ test "a node's compartments survive into its piece, inside and outside a cluster
     nodes[0].compartment_starts = &.{1};
     nodes[1].label = "a\n+y\n+z()";
     nodes[1].compartment_starts = &.{ 1, 2 };
-    const sr = try split.split(arena.allocator(), g, .{});
+    const sr = try split.split(kit.arena(), g, .{});
     var seen: usize = 0;
     for (sr.pieces) |p| {
         for (p.graph.nodes) |n| {
@@ -251,9 +240,7 @@ test "a node's compartments survive into its piece, inside and outside a cluster
 }
 
 test "a keyed graph's parts keep each end label under the Graph's names and keep each crossing's label widths" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     var nodes: [3]sg.Node = undefined;
     var edges: [2]sg.Edge = undefined;
     var members: [2]sg.NodeId = undefined;
@@ -284,9 +271,7 @@ test "a keyed graph's parts keep each end label under the Graph's names and keep
 }
 
 test "a keyed graph's crossing with no head still arrives; a licensed graph's does not" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     var nodes: [3]sg.Node = undefined;
     var edges: [2]sg.Edge = undefined;
     var members: [2]sg.NodeId = undefined;
@@ -302,9 +287,7 @@ test "a keyed graph's crossing with no head still arrives; a licensed graph's do
 }
 
 test "every labelled crossing of a keyed graph gets its label room, also two into one node" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     var nodes: [3]sg.Node = undefined;
     var edges: [2]sg.Edge = undefined;
     var members: [2]sg.NodeId = undefined;
@@ -323,9 +306,7 @@ test "every labelled crossing of a keyed graph gets its label room, also two int
 }
 
 test "a pre-stitching edge lists the declared names of the crossings it stands for, and a real edge lists none" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     var nodes: [3]sg.Node = undefined;
     var edges: [2]sg.Edge = undefined;
@@ -344,9 +325,7 @@ test "a pre-stitching edge lists the declared names of the crossings it stands f
 }
 
 test "an outer part made only of pre-stitching edges still keeps them out of closure backers" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const nodes = [_]sg.Node{
         .{ .id = 0, .raw_id = "a", .label = "a", .shape = .rect, .classes = &.{}, .cluster = 0 },
@@ -391,9 +370,7 @@ fn foldedByKeys(a: std.mem.Allocator, first: ?u8, second: ?u8) !split.SplitResul
 }
 
 test "two crossings in no sharing group on one pair get a pre-stitching edge each" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const sr = try foldedByKeys(arena.allocator(), null, null);
+    const sr = try foldedByKeys(kit.arena(), null, null);
     const outer = outerEdges(sr);
     try std.testing.expectEqual(@as(usize, 2), outer.len);
     try std.testing.expectEqualSlices(sg.EdgeId, &.{0}, outer[0].stands_for_edges);
@@ -402,9 +379,7 @@ test "two crossings in no sharing group on one pair get a pre-stitching edge eac
 }
 
 test "two crossings of one sharing group on one pair fold into one pre-stitching edge" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const sr = try foldedByKeys(arena.allocator(), 0, 0);
+    const sr = try foldedByKeys(kit.arena(), 0, 0);
     const outer = outerEdges(sr);
     try std.testing.expectEqual(@as(usize, 1), outer.len);
     try std.testing.expectEqualSlices(sg.EdgeId, &.{ 0, 1 }, outer[0].stands_for_edges);
@@ -412,9 +387,7 @@ test "two crossings of one sharing group on one pair fold into one pre-stitching
 }
 
 test "a pre-stitching edge holds only a sharing group its members hold" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const Row = struct { first: ?u8, second: ?u8 };
     for ([_]Row{ .{ .first = 0, .second = 0 }, .{ .first = 1, .second = 2 }, .{ .first = null, .second = 3 }, .{ .first = null, .second = null } }) |row| {
         const sr = try foldedByKeys(a, row.first, row.second);
@@ -448,9 +421,7 @@ test "a pre-stitching edge answers as the one edge it stands for, and as none wh
 }
 
 test "a room denial on one declared edge never reaches a pre-stitching edge that stands for another" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const nodes = [_]sg.Node{
         .{ .id = 0, .raw_id = "A", .label = "A", .shape = .rect, .classes = &.{}, .cluster = 7 },
@@ -487,9 +458,7 @@ test "a room denial on one declared edge never reaches a pre-stitching edge that
 }
 
 test "a cluster-free part keeps the Graph's node and edge names, in today's order" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const nodes = [_]sg.Node{
         .{ .id = 0, .raw_id = "T", .label = "T", .shape = .rect, .classes = &.{}, .cluster = null },
@@ -546,9 +515,7 @@ test "a cluster-free part keeps the Graph's node and edge names, in today's orde
 }
 
 test "a pre-cluster is named where the source first names a node its cluster holds, at any depth" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const nodes = [_]sg.Node{
         .{ .id = 0, .raw_id = "T", .label = "T", .shape = .rect, .classes = &.{}, .cluster = null, .named = 3 },
@@ -592,9 +559,7 @@ fn expectMolecules(nodes: []const sg.Node, want: []const struct { []const u8, u3
 }
 
 test "an edge connects its two nodes whatever its kind; an edge from a node to itself connects nothing" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const nodes = [_]sg.Node{
         plainNode(0, "A", null, 0), plainNode(1, "B", null, 1), plainNode(2, "C", null, 2),
@@ -610,9 +575,7 @@ test "an edge connects its two nodes whatever its kind; an edge from a node to i
 }
 
 test "a pre-cluster connects as every node its cluster holds, though those nodes are unrelated inside it" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const nodes = [_]sg.Node{
         plainNode(0, "Z", null, 0), plainNode(1, "X", null, 1), plainNode(2, "Y", null, 2),
@@ -630,9 +593,7 @@ test "a pre-cluster connects as every node its cluster holds, though those nodes
 }
 
 test "two members of a cluster fed from one node outside it are one molecule nodes of its part, though no edge of the part joins them" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const nodes = [_]sg.Node{
         plainNode(0, "P", null, 0), plainNode(1, "c", 0, 1), plainNode(2, "a", 0, 2),

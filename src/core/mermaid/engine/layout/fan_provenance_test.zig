@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const ledger = @import("../base/ledger.zig");
 const rail_star = @import("../base/rail_star.zig");
 const sg = @import("../sem_graph.zig");
@@ -8,14 +9,6 @@ const fan = @import("fan.zig");
 const provenance = @import("fan_provenance.zig");
 
 const testing = std.testing;
-
-fn node(id: u32, name: []const u8, cluster: ?u32) sg.Node {
-    return .{ .id = id, .raw_id = name, .label = name, .shape = .rect, .classes = &.{}, .cluster = cluster };
-}
-
-fn edge(id: u32, from: u32, to: u32) sg.Edge {
-    return styledEdge(id, from, to, .solid, .none, .filled, null);
-}
 
 fn styledEdge(id: u32, from: u32, to: u32, kind: sg.EdgeKind, from_arrow: sg.ArrowEnd, to_arrow: sg.ArrowEnd, label: ?[]const u8) sg.Edge {
     return .{ .id = id, .from = from, .to = to, .kind = kind, .arrow_from = from_arrow, .arrow_to = to_arrow, .label = label };
@@ -35,8 +28,8 @@ fn hasMember(claim: rail_star.RailClaim, id: ledger.EdgeId) bool {
 }
 
 test "fan provenance: realized fan-in Rail claims the pivot; feasible labeled fan-in shares and claims too" {
-    const nodes = [_]sg.Node{ node(0, "A", null), node(1, "B", null), node(2, "T", null) };
-    const edges = [_]sg.Edge{ edge(20, 0, 2), edge(21, 1, 2) };
+    const nodes = [_]sg.Node{ kit.mkNodeIn(0, "A", null), kit.mkNodeIn(1, "B", null), kit.mkNodeIn(2, "T", null) };
+    const edges = [_]sg.Edge{ kit.mkEdge(20, 0, 2), kit.mkEdge(21, 1, 2) };
     const groups = [_]ledger.CandidateBundle{.{ .id = 0, .direction = .in, .pivot = 2, .members = &.{ 20, 21 } }};
     const memberships = [_]ledger.BundleMembership{
         .{ .edge = 20, .source_group = null, .target_group = 0 },
@@ -44,9 +37,7 @@ test "fan provenance: realized fan-in Rail claims the pivot; feasible labeled fa
     };
     const permits: ledger.BundlePermits = .{ .policy = .joined, .groups = &groups, .memberships = &memberships };
 
-    var rail_arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer rail_arena.deinit();
-    const rail = try coords.layout(rail_arena.allocator(), graph(.TD, &nodes, &edges, &.{}), .{
+    const rail = try coords.layout(kit.arena(), graph(.TD, &nodes, &edges, &.{}), .{
         .bundle_permits = &permits,
     });
     try testing.expectEqual(@as(usize, 1), rail.rails.len);
@@ -56,15 +47,13 @@ test "fan provenance: realized fan-in Rail claims the pivot; feasible labeled fa
     try testing.expectEqual(@as(?ledger.NodeId, 2), rail_star.check(rail.sharing.claims[0]).derived_pivot);
     try expectAllValid(rail.sharing.claims);
 
-    const clustered_nodes = [_]sg.Node{ node(0, "A", null), node(1, "B", null), node(2, "T", 7) };
+    const clustered_nodes = [_]sg.Node{ kit.mkNodeIn(0, "A", null), kit.mkNodeIn(1, "B", null), kit.mkNodeIn(2, "T", 7) };
     const clustered_edges = [_]sg.Edge{
         styledEdge(20, 0, 2, .solid, .none, .filled, "left"),
         styledEdge(21, 1, 2, .solid, .none, .filled, "right"),
     };
     const clusters = [_]sg.Cluster{.{ .id = 7, .raw_id = "G", .label = "G", .parent = null, .members = &.{2}, .sub_clusters = &.{} }};
-    var peer_arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer peer_arena.deinit();
-    const peer = try coords.layout(peer_arena.allocator(), graph(.TD, &clustered_nodes, &clustered_edges, &clusters), .{});
+    const peer = try coords.layout(kit.arena(), graph(.TD, &clustered_nodes, &clustered_edges, &clusters), .{});
     try testing.expectEqual(@as(usize, 0), peer.rails.len);
     try testing.expectEqual(@as(usize, 2), peer.edges.len);
     try testing.expectEqual(@as(usize, 1), peer.sharing.claims.len);
@@ -73,27 +62,23 @@ test "fan provenance: realized fan-in Rail claims the pivot; feasible labeled fa
 }
 
 test "fan provenance: forced peer drawing, wrapping, and arrow-style partition" {
-    const forced_nodes = [_]sg.Node{ node(0, "P", null), node(1, "A", null), node(2, "B", null) };
+    const forced_nodes = [_]sg.Node{ kit.mkNodeIn(0, "P", null), kit.mkNodeIn(1, "A", null), kit.mkNodeIn(2, "B", null) };
     const forced_edges = [_]sg.Edge{
         styledEdge(0, 0, 1, .solid, .filled, .none, null),
         styledEdge(1, 0, 2, .solid, .filled, .none, null),
     };
-    var forced_arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer forced_arena.deinit();
-    const forced = try coords.layout(forced_arena.allocator(), graph(.TD, &forced_nodes, &forced_edges, &.{}), .{});
+    const forced = try coords.layout(kit.arena(), graph(.TD, &forced_nodes, &forced_edges, &.{}), .{});
     try testing.expectEqual(@as(usize, 0), forced.rails.len);
     try testing.expectEqual(@as(usize, 1), forced.sharing.claims.len);
     try testing.expectEqual(sketch.ArrowKind.filled, forced.sharing.claims[0].members[0].arrows[0]);
     try expectAllValid(forced.sharing.claims);
 
     const wide_nodes = [_]sg.Node{
-        node(0, "Pivot", null),  node(1, "Peer-A", null), node(2, "Peer-B", null), node(3, "Peer-C", null),
-        node(4, "Peer-D", null), node(5, "Peer-E", null), node(6, "Peer-F", null),
+        kit.mkNodeIn(0, "Pivot", null),  kit.mkNodeIn(1, "Peer-A", null), kit.mkNodeIn(2, "Peer-B", null), kit.mkNodeIn(3, "Peer-C", null),
+        kit.mkNodeIn(4, "Peer-D", null), kit.mkNodeIn(5, "Peer-E", null), kit.mkNodeIn(6, "Peer-F", null),
     };
-    const wide_edges = [_]sg.Edge{ edge(30, 0, 1), edge(31, 0, 2), edge(32, 0, 3), edge(33, 0, 4), edge(34, 0, 5), edge(35, 0, 6) };
-    var wide_arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer wide_arena.deinit();
-    const wide = try coords.layout(wide_arena.allocator(), graph(.TD, &wide_nodes, &wide_edges, &.{}), .{ .max_width = 18 });
+    const wide_edges = [_]sg.Edge{ kit.mkEdge(30, 0, 1), kit.mkEdge(31, 0, 2), kit.mkEdge(32, 0, 3), kit.mkEdge(33, 0, 4), kit.mkEdge(34, 0, 5), kit.mkEdge(35, 0, 6) };
+    const wide = try coords.layout(kit.arena(), graph(.TD, &wide_nodes, &wide_edges, &.{}), .{ .max_width = 18 });
     try testing.expectEqual(@as(usize, 0), wide.rails.len);
     try testing.expectEqual(@as(usize, 6), wide.edges.len);
     try testing.expectEqual(@as(usize, 1), wide.sharing.claims.len);
@@ -101,19 +86,17 @@ test "fan provenance: forced peer drawing, wrapping, and arrow-style partition" 
     try expectAllValid(wide.sharing.claims);
 
     const mixed_nodes = [_]sg.Node{
-        node(0, "P", null), node(1, "A", null), node(2, "B", null),
-        node(3, "C", null), node(4, "D", null), node(5, "E", null),
+        kit.mkNodeIn(0, "P", null), kit.mkNodeIn(1, "A", null), kit.mkNodeIn(2, "B", null),
+        kit.mkNodeIn(3, "C", null), kit.mkNodeIn(4, "D", null), kit.mkNodeIn(5, "E", null),
     };
     const mixed_edges = [_]sg.Edge{
-        edge(40, 0, 1),
-        edge(41, 0, 2),
+        kit.mkEdge(40, 0, 1),
+        kit.mkEdge(41, 0, 2),
         styledEdge(42, 0, 3, .solid, .filled, .filled, null),
         styledEdge(43, 0, 4, .solid, .filled, .filled, null),
         styledEdge(44, 0, 5, .dotted, .none, .filled, null),
     };
-    var mixed_arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer mixed_arena.deinit();
-    const mixed = try coords.layout(mixed_arena.allocator(), graph(.TD, &mixed_nodes, &mixed_edges, &.{}), .{});
+    const mixed = try coords.layout(kit.arena(), graph(.TD, &mixed_nodes, &mixed_edges, &.{}), .{});
     try testing.expectEqual(@as(usize, 0), mixed.rails.len);
     try testing.expectEqual(@as(usize, 1), mixed.sharing.claims.len);
     try testing.expectEqual(@as(usize, 2), mixed.sharing.claims[0].members.len);
@@ -136,15 +119,13 @@ test "fan provenance: forced peer drawing, wrapping, and arrow-style partition" 
 
 test "fan provenance: stable sequential local ids and BT mirrored sites" {
     const nodes = [_]sg.Node{
-        node(0, "P", null), node(1, "A", null), node(2, "B", null), node(3, "C", null), node(4, "T", null),
+        kit.mkNodeIn(0, "P", null), kit.mkNodeIn(1, "A", null), kit.mkNodeIn(2, "B", null), kit.mkNodeIn(3, "C", null), kit.mkNodeIn(4, "T", null),
     };
     const edges = [_]sg.Edge{
-        edge(0, 0, 1), edge(1, 0, 2), edge(2, 0, 3),
-        edge(3, 1, 4), edge(4, 2, 4), edge(5, 3, 4),
+        kit.mkEdge(0, 0, 1), kit.mkEdge(1, 0, 2), kit.mkEdge(2, 0, 3),
+        kit.mkEdge(3, 1, 4), kit.mkEdge(4, 2, 4), kit.mkEdge(5, 3, 4),
     };
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const s = try coords.layout(arena.allocator(), graph(.TD, &nodes, &edges, &.{}), .{});
+    const s = try coords.layout(kit.arena(), graph(.TD, &nodes, &edges, &.{}), .{});
     try testing.expectEqual(@as(usize, 2), s.sharing.claims.len);
     try testing.expectEqual(@as(rail_star.RailClaimId, 1), s.sharing.claims[0].id);
     try testing.expectEqual(@as(rail_star.RailClaimId, 2), s.sharing.claims[1].id);
@@ -154,11 +135,9 @@ test "fan provenance: stable sequential local ids and BT mirrored sites" {
     try testing.expectEqual(@as(?ledger.NodeId, 0), rail_star.check(out_claim).derived_pivot);
     try testing.expectEqual(@as(usize, 3), out_claim.members.len);
 
-    const bt_nodes = [_]sg.Node{ node(0, "P", null), node(1, "A", null), node(2, "B", null) };
-    const bt_edges = [_]sg.Edge{ edge(10, 0, 1), edge(11, 0, 2) };
-    var bt_arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer bt_arena.deinit();
-    const bt = try coords.layout(bt_arena.allocator(), graph(.BT, &bt_nodes, &bt_edges, &.{}), .{});
+    const bt_nodes = [_]sg.Node{ kit.mkNodeIn(0, "P", null), kit.mkNodeIn(1, "A", null), kit.mkNodeIn(2, "B", null) };
+    const bt_edges = [_]sg.Edge{ kit.mkEdge(10, 0, 1), kit.mkEdge(11, 0, 2) };
+    const bt = try coords.layout(kit.arena(), graph(.BT, &bt_nodes, &bt_edges, &.{}), .{});
     try testing.expectEqual(@as(usize, 1), bt.sharing.claims.len);
     try testing.expectEqual(rail_star.RailPolarity.out, bt.sharing.claims[0].polarity);
     try testing.expectEqual(sketch.Dir4.north, rail_star.check(bt.sharing.claims[0]).derived_pi.?.side);
@@ -167,8 +146,8 @@ test "fan provenance: stable sequential local ids and BT mirrored sites" {
 }
 
 test "fan provenance: missing artifact stays unresolved and a private singleton is omitted" {
-    const nodes = [_]sg.Node{ node(0, "P", null), node(1, "A", null), node(2, "B", null), node(3, "C", null) };
-    const edges = [_]sg.Edge{ edge(0, 0, 1), edge(1, 0, 2), edge(2, 0, 3) };
+    const nodes = [_]sg.Node{ kit.mkNodeIn(0, "P", null), kit.mkNodeIn(1, "A", null), kit.mkNodeIn(2, "B", null), kit.mkNodeIn(3, "C", null) };
+    const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 0, 2), kit.mkEdge(2, 0, 3) };
     const placements = [_]sketch.NodePlacement{
         .{ .id = 0, .rect = .{ .x = 4, .y = 0, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
         .{ .id = 1, .rect = .{ .x = 0, .y = 6, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
@@ -194,9 +173,7 @@ test "fan provenance: missing artifact stays unresolved and a private singleton 
         .{ .edge_id = 2, .peer_idx = 3, .role = .rightmost, .lane = 1 },
     };
     const fans = [_]fan.Fan{.{ .direction = .out, .pivot = 0, .pivot_idx = 0, .source_layer = 0, .peers = &peers }};
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const claims = try provenance.build(arena.allocator(), graph(.TD, &nodes, &edges, &.{}), &placements, &fans, .{}, &paths, &.{});
+    const claims = try provenance.build(kit.arena(), graph(.TD, &nodes, &edges, &.{}), &placements, &fans, .{}, &paths, &.{});
     try testing.expectEqual(@as(usize, 1), claims.len);
     try testing.expectEqual(@as(usize, 2), claims[0].members.len);
     try testing.expect(!hasMember(claims[0], 2));
@@ -206,19 +183,17 @@ test "fan provenance: missing artifact stays unresolved and a private singleton 
 }
 
 test "fan provenance: duplicate leaf is private on flat and clustered peer paths" {
-    const plain_nodes = [_]sg.Node{ node(0, "P", null), node(1, "A", null), node(2, "B", null) };
+    const plain_nodes = [_]sg.Node{ kit.mkNodeIn(0, "P", null), kit.mkNodeIn(1, "A", null), kit.mkNodeIn(2, "B", null) };
     const edges = [_]sg.Edge{
         styledEdge(10, 0, 1, .solid, .none, .filled, null),
         styledEdge(11, 0, 1, .solid, .none, .circle, "private"),
         styledEdge(12, 0, 2, .solid, .none, .filled, null),
     };
     const cluster = [_]sg.Cluster{.{ .id = 7, .raw_id = "G", .label = "G", .parent = null, .members = &.{2}, .sub_clusters = &.{} }};
-    const clustered_nodes = [_]sg.Node{ node(0, "P", null), node(1, "A", null), node(2, "B", 7) };
+    const clustered_nodes = [_]sg.Node{ kit.mkNodeIn(0, "P", null), kit.mkNodeIn(1, "A", null), kit.mkNodeIn(2, "B", 7) };
 
     inline for (.{ graph(.TD, &plain_nodes, &edges, &.{}), graph(.TD, &clustered_nodes, &edges, &cluster) }) |g| {
-        var arena = std.heap.ArenaAllocator.init(testing.allocator);
-        defer arena.deinit();
-        const s = try coords.layout(arena.allocator(), g, .{});
+        const s = try coords.layout(kit.arena(), g, .{});
 
         try testing.expectEqual(@as(usize, 0), s.rails.len);
         try testing.expectEqual(@as(usize, 3), s.edges.len);
@@ -246,7 +221,7 @@ test "fan provenance: duplicate leaf is private on flat and clustered peer paths
 }
 
 test "fan provenance: several clustered private members receive unique ports" {
-    const nodes = [_]sg.Node{ node(0, "P", null), node(1, "A", null), node(2, "B", 7) };
+    const nodes = [_]sg.Node{ kit.mkNodeIn(0, "P", null), kit.mkNodeIn(1, "A", null), kit.mkNodeIn(2, "B", 7) };
     const edges = [_]sg.Edge{
         styledEdge(10, 0, 1, .solid, .none, .filled, null),
         styledEdge(11, 0, 1, .solid, .none, .filled, "x"),
@@ -254,9 +229,7 @@ test "fan provenance: several clustered private members receive unique ports" {
         styledEdge(13, 0, 2, .solid, .none, .filled, null),
     };
     const clusters = [_]sg.Cluster{.{ .id = 7, .raw_id = "G", .label = "G", .parent = null, .members = &.{2}, .sub_clusters = &.{} }};
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const s = try coords.layout(a, graph(.TD, &nodes, &edges, &clusters), .{});
 
     var source_offsets: [4]u32 = undefined;
@@ -274,10 +247,10 @@ test "fan provenance: several clustered private members receive unique ports" {
 
 test "labeled fan-in with feasible on-run bands realizes ONE rail: every tap on one crossbar row, each tap carrying its label" {
     const nodes = [_]sg.Node{
-        node(0, "Web Tier", null),
-        node(1, "API Tier", null),
-        node(2, "Worker Pool", null),
-        node(3, "Collector", null),
+        kit.mkNodeIn(0, "Web Tier", null),
+        kit.mkNodeIn(1, "API Tier", null),
+        kit.mkNodeIn(2, "Worker Pool", null),
+        kit.mkNodeIn(3, "Collector", null),
     };
     const edges = [_]sg.Edge{
         styledEdge(20, 0, 3, .solid, .none, .filled, "http"),
@@ -291,9 +264,7 @@ test "labeled fan-in with feasible on-run bands realizes ONE rail: every tap on 
         .{ .edge = 22, .source_group = null, .target_group = 0 },
     };
     const permits: ledger.BundlePermits = .{ .policy = .joined, .groups = &groups, .memberships = &memberships };
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const s = try coords.layout(a, graph(.TD, &nodes, &edges, &.{}), .{ .bundle_permits = &permits });
 
     try testing.expectEqual(@as(usize, 1), s.rails.len);

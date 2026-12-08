@@ -1,26 +1,12 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
 const end_reading = @import("end_reading.zig");
 
 const testing = std.testing;
 
-fn box(id: sketch.NodeId, x: i32, y: i32, w: u32) sketch.NodePlacement {
-    return .{ .id = id, .rect = .{ .x = x, .y = y, .w = w, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
-}
-
 fn path(poly: []const sketch.Point, head: bool) sketch.EdgePath {
-    return .{
-        .id = 0,
-        .from = 0,
-        .to = 1,
-        .polyline = poly,
-        .port_from = .{ .node = 0, .side = .south, .offset = 2 },
-        .port_to = .{ .node = 1, .side = .north, .offset = 2 },
-        .arrow_from = .none,
-        .arrow_to = if (head) .filled else .none,
-        .label = null,
-        .kind = .solid,
-    };
+    return kit.makeEdge(0, poly, .{ .sides = .{ .south, .north }, .offsets = .{ 2, 2 }, .arrow_to = if (head) .filled else .none });
 }
 
 fn drawn(nodes: []const sketch.NodePlacement, edges: []const sketch.EdgePath, side: []const bool) sketch.Sketch {
@@ -28,7 +14,7 @@ fn drawn(nodes: []const sketch.NodePlacement, edges: []const sketch.EdgePath, si
 }
 
 test "an edge the Graph gives no end side has no end reading, so a flowchart's mid labels go where they always went" {
-    const nodes = [_]sketch.NodePlacement{ box(0, 0, 0, 5), box(1, 0, 12, 5) };
+    const nodes = [_]sketch.NodePlacement{ kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }), kit.mkPlacement(1, .{ .x = 0, .y = 12, .w = 5, .h = 3 }) };
     const poly = [_]sketch.Point{ .{ .x = 2, .y = 2 }, .{ .x = 2, .y = 12 } };
     const edges = [_]sketch.EdgePath{path(&poly, true)};
     try testing.expectEqual(@as(usize, 0), (try end_reading.ends(testing.allocator, drawn(&nodes, &edges, &.{}))).len);
@@ -37,7 +23,7 @@ test "an edge the Graph gives no end side has no end reading, so a flowchart's m
 }
 
 test "right of a vertical end run a text reads as the end from beside the head's base to the nearer half, and never on the other side" {
-    const nodes = [_]sketch.NodePlacement{ box(0, 0, 0, 5), box(1, 0, 12, 5) };
+    const nodes = [_]sketch.NodePlacement{ kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }), kit.mkPlacement(1, .{ .x = 0, .y = 12, .w = 5, .h = 3 }) };
     const poly = [_]sketch.Point{ .{ .x = 2, .y = 2 }, .{ .x = 2, .y = 12 } };
     const edges = [_]sketch.EdgePath{path(&poly, true)};
     const on = [_]bool{true};
@@ -54,7 +40,7 @@ test "right of a vertical end run a text reads as the end from beside the head's
 }
 
 test "below a horizontal end run a text reads as the end where a cell stands under a host cell, and under the tip by its first cell at a left face and its last at a right face" {
-    const nodes = [_]sketch.NodePlacement{ box(0, 0, 0, 5), box(1, 20, 0, 5) };
+    const nodes = [_]sketch.NodePlacement{ kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }), kit.mkPlacement(1, .{ .x = 20, .y = 0, .w = 5, .h = 3 }) };
     const poly = [_]sketch.Point{ .{ .x = 4, .y = 1 }, .{ .x = 20, .y = 1 } };
     var edge = path(&poly, false);
     edge.port_from = .{ .node = 0, .side = .east, .offset = 1 };
@@ -73,7 +59,7 @@ test "below a horizontal end run a text reads as the end where a cell stands und
 }
 
 test "a straight end run that carries a middle point reads to its nearer half, not to the middle point" {
-    const nodes = [_]sketch.NodePlacement{ box(0, 0, 0, 5), box(1, 0, 12, 5) };
+    const nodes = [_]sketch.NodePlacement{ kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }), kit.mkPlacement(1, .{ .x = 0, .y = 12, .w = 5, .h = 3 }) };
     const poly = [_]sketch.Point{ .{ .x = 2, .y = 2 }, .{ .x = 2, .y = 4 }, .{ .x = 2, .y = 12 } };
     const edges = [_]sketch.EdgePath{path(&poly, true)};
     const on = [_]bool{true};
@@ -83,7 +69,7 @@ test "a straight end run that carries a middle point reads to its nearer half, n
 }
 
 test "the ends of relations drawn on a shared tree read too: the pivot's end of the stem and each tap's end" {
-    const nodes = [_]sketch.NodePlacement{ box(0, 0, 0, 5), box(1, 0, 12, 5), box(2, 8, 12, 5) };
+    const nodes = [_]sketch.NodePlacement{ kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }), kit.mkPlacement(1, .{ .x = 0, .y = 12, .w = 5, .h = 3 }), kit.mkPlacement(2, .{ .x = 8, .y = 12, .w = 5, .h = 3 }) };
     const stem = [_]sketch.Point{ .{ .x = 2, .y = 2 }, .{ .x = 2, .y = 6 } };
     const taps = [_]sketch.Tap{
         .{ .edge = 0, .node = 1, .at = .{ .x = 2, .y = 6 }, .landing = .{ .x = 2, .y = 12 } },

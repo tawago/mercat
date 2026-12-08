@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sg = @import("../sem_graph.zig");
 const fan = @import("fan.zig");
 const fan_polyline = @import("fan_polyline.zig");
@@ -121,9 +122,7 @@ test "grid fan-OUT rail dodges a sibling box stacked in an earlier grid row" {
 }
 
 test "a first-row grid peer's rail rises with its ledger lane and never past the pivot" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const pivot: sketch.NodePlacement = .{ .id = 0, .rect = .{ .x = 10, .y = 0, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
     const child: sketch.NodePlacement = .{ .id = 1, .rect = .{ .x = 0, .y = 10, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
     const placements = [_]sketch.NodePlacement{ pivot, child };
@@ -263,9 +262,7 @@ fn expectVisitsEachCellOnce(a: std.mem.Allocator, poly: []const sketch.Point) !v
 }
 
 test "the target-side corridor ends the rail run at the corridor column; the route visits each cell once" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const pivot = sketch.NodePlacement{ .id = 0, .rect = .{ .x = 43, .y = 0, .w = 11, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
     const child = sketch.NodePlacement{ .id = 1, .rect = .{ .x = 26, .y = 20, .w = 11, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
@@ -290,9 +287,7 @@ test "the target-side corridor ends the rail run at the corridor column; the rou
 }
 
 test "a target-side corridor under a same-column child adds a rail leg instead of a diagonal step" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const pivot = sketch.NodePlacement{ .id = 0, .rect = .{ .x = 26, .y = 0, .w = 11, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
     const child = sketch.NodePlacement{ .id = 1, .rect = .{ .x = 26, .y = 20, .w = 11, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };

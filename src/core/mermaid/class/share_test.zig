@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../kit_test.zig");
 const prim = @import("prim");
 const render = @import("render.zig");
 const parse = @import("parse.zig");
@@ -9,42 +10,16 @@ const check = @import("../check.zig");
 const candidates = @import("../engine/candidates.zig");
 const sem_graph = @import("../engine/sem_graph.zig");
 
-fn end(a: sem_graph.ArrowEnd) check.End {
-    return switch (a) {
-        .none => .none,
-        .filled => .filled,
-        .open => .open,
-        .circle => .circle,
-        .cross => .cross,
-        .diamond_filled => .diamond_filled,
-        .diamond_hollow => .diamond_hollow,
-    };
-}
-
 fn expectShared(source: []const u8, want: []const u8) !void {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    std.testing.log_level = .err;
-    const g = try graph.build(a, &try parse.parse(a, source));
+    const a = kit.arena();
+    const g = try kit.classGraph(source);
     const result = try render.render(a, source, .{ .max_width = 80 });
     try std.testing.expectEqualStrings(want, std.mem.trimEnd(u8, result.output, "\n"));
-    const labels = try a.alloc([]const u8, g.nodes.len);
-    for (g.nodes, labels) |n, *l| l.* = n.label;
-    const edges = try a.alloc(check.Relation, g.edges.len);
-    for (g.edges, edges) |e, *r| r.* = .{
-        .a = .{ .label = labels[e.from] },
-        .end_a = end(e.arrow_from),
-        .b = .{ .label = labels[e.to] },
-        .end_b = end(e.arrow_to),
-        .stroke = if (e.kind == .dotted) .dotted else .solid,
-    };
-    const j = try check.judge(a, .{ .labels = labels, .edges = edges }, result.output);
-    try std.testing.expectEqual(check.Verdict.faithful, j.verdict);
+    try std.testing.expectEqual(check.Verdict.faithful, (try kit.judge(check, g, result.output)).verdict);
 }
 
 fn railKeys(a: std.mem.Allocator, source: []const u8) ![]const []const ?u8 {
-    const g = try graph.build(a, &try parse.parse(a, source));
+    const g = try kit.classGraph(source);
     const list = try candidates.list(a, g, 80);
     const chosen = list[try candidates.choose(a, g, list, .bridge)];
     const out = try a.alloc([]const ?u8, chosen.sketch.rails.len);
@@ -269,9 +244,7 @@ test "links share only when every pair the tree joins is itself a link" {
 }
 
 test "a rail carries relations of one kind only" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     std.testing.log_level = .err;
     const rails = try railKeys(a,
         \\classDiagram
@@ -322,9 +295,7 @@ test "triangles and diamonds are directional ends; circles and crosses are not" 
 }
 
 test "a note's line never shares" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const g = try graph.build(a, &try parse.parse(a,
         \\classDiagram
         \\    A -- B
@@ -409,9 +380,7 @@ test "each kind at one class forms a tree of its own" {
         \\│ B │    │ C │    │ D │    │ E │
         \\└───┘    └───┘    └───┘    └───┘
     );
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const rails = try railKeys(arena.allocator(),
+    const rails = try railKeys(kit.arena(),
         \\classDiagram
         \\    A <|-- B
         \\    A <|-- C
@@ -454,10 +423,8 @@ test "two classes related to each other never hang on one tree" {
 }
 
 test "a tree stays inside one namespace" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
     std.testing.log_level = .err;
-    const rails = try railKeys(arena.allocator(),
+    const rails = try railKeys(kit.arena(),
         \\classDiagram
         \\    A <|-- B
         \\    A <|-- C

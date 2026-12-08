@@ -1,28 +1,14 @@
 const std = @import("std");
+const kit = @import("../kit_test.zig");
 const parse = @import("parse.zig");
 const graph = @import("graph.zig");
 const check = @import("../check.zig");
 const candidates = @import("../engine/candidates.zig");
 const sem_graph = @import("../engine/sem_graph.zig");
 
-fn end(a: sem_graph.ArrowEnd) check.End {
-    return switch (a) {
-        .none => .none,
-        .filled => .filled,
-        .open => .open,
-        .circle => .circle,
-        .cross => .cross,
-        .diamond_filled => .diamond_filled,
-        .diamond_hollow => .diamond_hollow,
-    };
-}
-
 fn expectHonestInk(source: []const u8, direction: sem_graph.Direction, width: u32) !void {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    std.testing.log_level = .err;
-    var g = try graph.build(a, &try parse.parse(a, source));
+    const a = kit.arena();
+    var g = try kit.classGraph(source);
     g.direction = direction;
     const list = try candidates.list(a, g, width);
     const i = try candidates.choose(a, g, list, .bridge);
@@ -34,18 +20,7 @@ fn expectHonestInk(source: []const u8, direction: sem_graph.Direction, width: u3
 
     const drawn = try candidates.draw(a, list[i], .bridge);
     if (drawn.true_width > drawn.budget_width) return;
-    const labels = try a.alloc([]const u8, g.nodes.len);
-    for (g.nodes, labels) |n, *l| l.* = n.label;
-    const edges = try a.alloc(check.Relation, g.edges.len);
-    for (g.edges, edges) |e, *r| r.* = .{
-        .a = .{ .label = labels[e.from] },
-        .end_a = end(e.arrow_from),
-        .b = .{ .label = labels[e.to] },
-        .end_b = end(e.arrow_to),
-        .stroke = if (e.kind == .dotted) .dotted else .solid,
-    };
-    const j = try check.judge(a, .{ .labels = labels, .edges = edges }, drawn.text);
-    try std.testing.expectEqual(check.Verdict.faithful, j.verdict);
+    try std.testing.expectEqual(check.Verdict.faithful, (try kit.judge(check, g, drawn.text)).verdict);
 }
 
 test "diamonds side by side keep their base cells off every crossing" {

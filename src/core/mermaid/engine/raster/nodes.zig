@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
 const lattice = @import("../lattice.zig");
 const geo = @import("geometry.zig");
@@ -147,12 +148,6 @@ fn writeInterior(
 
 const testing = std.testing;
 
-fn makeLattice(allocator: std.mem.Allocator, w: u32, h: u32) !lattice.Lattice {
-    const cells = try allocator.alloc(lattice.Cell, @as(usize, w) * @as(usize, h));
-    for (cells) |*c| c.* = lattice.Cell.empty;
-    return .{ .width = w, .height = h, .cells = cells };
-}
-
 fn expectBorder(
     lat: lattice.Lattice,
     x: u32,
@@ -195,11 +190,9 @@ fn singleNodeSketch(np: sketch.NodePlacement, nodes_buf: []sketch.NodePlacement)
 }
 
 test "wider 5x3 rect has 4 corners, 3+3 top/bottom edges, 3 interior" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
-    var lat = try makeLattice(a, 5, 3);
+    var lat = try kit.makeLattice(a, 5, 3);
     var nodes_buf: [1]sketch.NodePlacement = undefined;
     const s = singleNodeSketch(.{
         .id = 1,
@@ -231,11 +224,9 @@ test "wider 5x3 rect has 4 corners, 3+3 top/bottom edges, 3 interior" {
 }
 
 test "conflicting cell is skipped, leaving the prior occupant intact" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
-    var lat = try makeLattice(a, 4, 4);
+    var lat = try kit.makeLattice(a, 4, 4);
 
     lat.at(0, 0).* = .{
         .occupant = .{ .label_char = 'X' },
@@ -264,11 +255,9 @@ test "conflicting cell is skipped, leaving the prior occupant intact" {
 }
 
 test "out-of-bounds rect is skipped and not counted" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
-    var lat = try makeLattice(a, 4, 4);
+    var lat = try kit.makeLattice(a, 4, 4);
     var nodes_buf: [2]sketch.NodePlacement = undefined;
     nodes_buf[0] = .{
         .id = 1,

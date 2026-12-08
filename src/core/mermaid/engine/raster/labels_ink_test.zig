@@ -1,14 +1,9 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const lattice = @import("../lattice.zig");
 const ink = @import("labels_ink.zig");
 
 const testing = std.testing;
-
-fn makeLattice(alloc: std.mem.Allocator, w: u32, h: u32) !lattice.Lattice {
-    const cells = try alloc.alloc(lattice.Cell, @as(usize, w) * @as(usize, h));
-    for (cells) |*c| c.* = lattice.Cell.empty;
-    return .{ .width = w, .height = h, .cells = cells };
-}
 
 fn stamp(lat: *lattice.Lattice, x: u32, y: u32, edge_id: u32, role: lattice.EdgeRole, cohabit: lattice.Cohabit, mask: lattice.Neighbours) void {
     lat.at(x, y).* = .{
@@ -18,9 +13,7 @@ fn stamp(lat: *lattice.Lattice, x: u32, y: u32, edge_id: u32, role: lattice.Edge
 }
 
 test "relationAt: own ink reads by its cohabitation, foreign ink by its line, boxes by the host's ends" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    var lat = try makeLattice(arena.allocator(), 8, 4);
+    var lat = try kit.makeLattice(kit.arena(), 8, 4);
     const H: lattice.Neighbours = .{ .e = true, .w = true };
     const V: lattice.Neighbours = .{ .n = true, .s = true };
 

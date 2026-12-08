@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const fan = @import("fan.zig");
 const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");
@@ -8,9 +9,6 @@ const sugiyama = @import("sugiyama.zig");
 const testing = std.testing;
 const coords = @import("../layout.zig");
 
-fn mkNode(id: sg.NodeId, raw: []const u8) sg.Node {
-    return .{ .id = id, .raw_id = raw, .label = raw, .shape = .rect, .classes = &.{}, .cluster = null };
-}
 fn mkEdge2(id: sg.EdgeId, from: sg.NodeId, to: sg.NodeId) sg.Edge {
     return .{ .id = id, .from = from, .to = to, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null };
 }
@@ -126,7 +124,7 @@ test "detect keeps a long member as a fan-out peer, labeled or not" {
     };
     try testing.expectEqual(@as(usize, 1), long_peers);
 
-    const g_nodes = [_]sg.Node{ mkNode(0, "P"), mkNode(1, "A"), mkNode(2, "B"), mkNode(3, "D") };
+    const g_nodes = [_]sg.Node{ kit.mkNode(0, "P"), kit.mkNode(1, "A"), kit.mkNode(2, "B"), kit.mkNode(3, "D") };
     var g_edges = [_]sg.Edge{ mkEdge2(100, 0, 1), mkEdge2(101, 0, 2), mkEdge2(300, 0, 3) };
     g_edges[2].label = "far";
     const labeled_graph: sg.SemGraph = .{ .direction = .TD, .nodes = &g_nodes, .edges = &g_edges, .clusters = &.{}, .classes = &.{}, .arena = null };
@@ -166,23 +164,14 @@ test "assignRoles handles even-count fan with no center (fan-OUT)" {
 
 test "5-source fan-IN sink recenters onto the exact mean of its sources" {
     const nodes = [_]sg.Node{
-        mkNode(0, "S0"), mkNode(1, "S1"), mkNode(2, "S2"), mkNode(3, "S3"), mkNode(4, "S4"), mkNode(5, "F"),
+        kit.mkNode(0, "S0"), kit.mkNode(1, "S1"), kit.mkNode(2, "S2"), kit.mkNode(3, "S3"), kit.mkNode(4, "S4"), kit.mkNode(5, "F"),
     };
     const edges = [_]sg.Edge{
         mkEdge2(0, 0, 5), mkEdge2(1, 1, 5), mkEdge2(2, 2, 5), mkEdge2(3, 3, 5), mkEdge2(4, 4, 5),
     };
-    const g = sg.SemGraph{
-        .direction = .TD,
-        .nodes = &nodes,
-        .edges = &edges,
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
+    const g = kit.mkGraph(.TD, &nodes, &edges);
 
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const s = try coords.layout(arena.allocator(), g, .{});
+    const s = try coords.layout(kit.arena(), g, .{});
 
     var sum_cx: i64 = 0;
     for (0..5) |i| {
@@ -212,15 +201,13 @@ test "bundles partition by the effective lane the ink occupies, not peer.lane al
         .{ .direction = .in, .pivot_idx = 5, .source_layer = 1, .peers = &peers_b },
     };
 
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const sets = try fan.coSets(arena.allocator(), &fans);
+    const sets = try fan.coSets(kit.arena(), &fans);
     try testing.expectEqual(@as(usize, 2), sets.len);
     try testing.expectEqualSlices(u32, &.{ 50, 51 }, sets[0].members);
     try testing.expectEqual(bundle.BundleOrigin.fan_rail, sets[0].origin);
     try testing.expectEqualSlices(u32, &.{ 20, 21 }, sets[1].members);
 
-    try testing.expectEqual(@as(usize, 0), (try fan.coSets(arena.allocator(), &.{})).len);
+    try testing.expectEqual(@as(usize, 0), (try fan.coSets(kit.arena(), &.{})).len);
 }
 
 test {
@@ -270,31 +257,17 @@ test "refreshLabelWidths reads each member's label width and flags the fan label
         .{ .edge_id = 0, .peer_idx = 1, .role = .leftmost },
         .{ .edge_id = 1, .peer_idx = 2, .role = .rightmost },
     };
-    const nodes = [_]sg.Node{ mkNode(0, "A"), mkNode(1, "B"), mkNode(2, "C") };
+    const nodes = [_]sg.Node{ kit.mkNode(0, "A"), kit.mkNode(1, "B"), kit.mkNode(2, "C") };
 
     var short_edges = [_]sg.Edge{ mkEdge2(0, 0, 1), mkEdge2(1, 0, 2) };
     short_edges[0].label = "yes";
-    const g_short = sg.SemGraph{
-        .direction = .TD,
-        .nodes = &nodes,
-        .edges = &short_edges,
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
+    const g_short = kit.mkGraph(.TD, &nodes, &short_edges);
     var fans_short = [_]fan.Fan{.{ .direction = .out, .pivot_idx = 0, .source_layer = 0, .peers = &peers, .labeled = true }};
     fan.refreshLabelWidths(g_short, &fans_short);
     try testing.expect(fans_short[0].labeled);
     try testing.expectEqual(@as(u32, 3), fans_short[0].peers[0].label_width);
 
-    const g_plain = sg.SemGraph{
-        .direction = .TD,
-        .nodes = &nodes,
-        .edges = &.{ mkEdge2(0, 0, 1), mkEdge2(1, 0, 2) },
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
+    const g_plain = kit.mkGraph(.TD, &nodes, &.{ mkEdge2(0, 0, 1), mkEdge2(1, 0, 2) });
     fan.refreshLabelWidths(g_plain, &fans_short);
     try testing.expect(!fans_short[0].labeled);
     try testing.expectEqual(@as(u32, 0), fans_short[0].peers[0].label_width);

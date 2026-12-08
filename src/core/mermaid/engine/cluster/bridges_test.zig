@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
 const sketch_clearance = @import("../sketch_clearance.zig");
 const bridges = @import("bridges.zig");
@@ -7,9 +8,7 @@ const clearance = @import("bridge_clearance.zig");
 const Crossing = bridges.Crossing;
 
 test "vertical stacked bridge routes straight when x-aligned" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const placements = [_]sketch.NodePlacement{
         .{ .id = 0, .rect = .{ .x = 10, .y = 0, .w = 6, .h = 3 }, .shape = .rect, .lines = &.{"A"}, .cluster_id = null },
@@ -28,9 +27,7 @@ test "vertical stacked bridge routes straight when x-aligned" {
 }
 
 test "vertical bridge jogs when x-misaligned, final segment vertical" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const placements = [_]sketch.NodePlacement{
         .{ .id = 0, .rect = .{ .x = 0, .y = 0, .w = 6, .h = 3 }, .shape = .rect, .lines = &.{"A"}, .cluster_id = null },
@@ -49,9 +46,7 @@ test "vertical bridge jogs when x-misaligned, final segment vertical" {
 }
 
 test "jog landing on a drawn frame border row is displaced outside it" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const placements = [_]sketch.NodePlacement{
         .{ .id = 0, .rect = .{ .x = 0, .y = 0, .w = 6, .h = 3 }, .shape = .rect, .lines = &.{"A"}, .cluster_id = null },
@@ -73,9 +68,7 @@ test "jog landing on a drawn frame border row is displaced outside it" {
 }
 
 test "two same-side bridges with overlapping spans get distinct lines" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const placements = [_]sketch.NodePlacement{
         .{ .id = 0, .rect = .{ .x = 0, .y = 0, .w = 6, .h = 3 }, .shape = .rect, .lines = &.{"A"}, .cluster_id = null },
@@ -100,9 +93,7 @@ test "two same-side bridges with overlapping spans get distinct lines" {
 }
 
 test "bridges sharing one target port share a single rail" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const placements = [_]sketch.NodePlacement{
         .{ .id = 0, .rect = .{ .x = 2, .y = 0, .w = 6, .h = 3 }, .shape = .rect, .lines = &.{"L"}, .cluster_id = null },
@@ -129,9 +120,7 @@ test "bridges sharing one target port share a single rail" {
 }
 
 test "a bridge sharing a start with one peer and an end with another keys its request at the start" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const placements = [_]sketch.NodePlacement{
         .{ .id = 0, .rect = .{ .x = 2, .y = 0, .w = 6, .h = 3 }, .shape = .rect, .lines = &.{"S1"}, .cluster_id = null },
@@ -165,9 +154,7 @@ test "clearance.onFrameBorder ignores synthetic frames and disjoint spans" {
 }
 
 test "assignJogs: shared-request merge across different cluster depths picks the closest-to-target preference" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const placements = [_]sketch.NodePlacement{
         .{ .id = 0, .rect = .{ .x = 12, .y = 0, .w = 6, .h = 3 }, .shape = .rect, .lines = &.{"A"}, .cluster_id = null },
@@ -189,9 +176,7 @@ test "assignJogs: shared-request merge across different cluster depths picks the
 }
 
 test "verticalCorridor: the source-side jog row (one past the source) is collision-free above the pierced child" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const placements = [_]sketch.NodePlacement{
         .{ .id = 0, .rect = .{ .x = 12, .y = 0, .w = 6, .h = 3 }, .shape = .rect, .lines = &.{"A"}, .cluster_id = null },
@@ -212,9 +197,7 @@ test "verticalCorridor: the source-side jog row (one past the source) is collisi
 }
 
 test "a vertical corridor's descent column never lands on a drawn frame border" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const placements = [_]sketch.NodePlacement{
         .{ .id = 0, .rect = .{ .x = 2, .y = 0, .w = 6, .h = 3 }, .shape = .rect, .lines = &.{"A"}, .cluster_id = null },
@@ -241,9 +224,7 @@ test "a vertical corridor's descent column never lands on a drawn frame border" 
 }
 
 test "a re-routed corridor raises no crossing demand on the frame it leaves" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const placements = [_]sketch.NodePlacement{
         .{ .id = 0, .rect = .{ .x = 4, .y = 2, .w = 6, .h = 3 }, .shape = .rect, .lines = &.{"M1"}, .cluster_id = 1 },
@@ -272,9 +253,7 @@ test "a re-routed corridor raises no crossing demand on the frame it leaves" {
 }
 
 test "sceneObstacles derives the pivot and tap head cells the raster stamps" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const stem = [_]sketch.Point{ .{ .x = 7, .y = 10 }, .{ .x = 7, .y = 8 } };
     const taps = [_]sketch.Tap{
@@ -305,9 +284,7 @@ test "sceneObstacles derives the pivot and tap head cells the raster stamps" {
 }
 
 test "a licensed shared-source or shared-target fan moves its whole rail off a static run the scene models as no obstacle" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const static_poly = [_]sketch.Point{ .{ .x = 16, .y = 18 }, .{ .x = 30, .y = 18 } };
     const statics = [_]sketch.EdgePath{.{
@@ -354,9 +331,7 @@ test "a licensed shared-source or shared-target fan moves its whole rail off a s
 }
 
 test "clearOfBorders surrenders the coordinate after its search bound" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const runs = try a.alloc([2]sketch.Point, 4200);
     for (runs, 0..) |*r, i| {

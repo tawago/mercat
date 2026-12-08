@@ -1,11 +1,8 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
 const rt = @import("routing_terminal.zig");
 const testing = std.testing;
-
-fn mkPlacement(id: sketch.NodeId, rect: sketch.Rect) sketch.NodePlacement {
-    return .{ .id = id, .rect = rect, .shape = .rect, .lines = &.{}, .cluster_id = null };
-}
 
 test "terminalsStraight refuses a turn inside a decorated terminal cell at either end and admits one two cells out" {
     const turn_in_departure = [_]sketch.Point{ .{ .x = 5, .y = 2 }, .{ .x = 5, .y = 3 }, .{ .x = 9, .y = 3 }, .{ .x = 9, .y = 8 } };
@@ -28,11 +25,9 @@ test "terminalsStraight refuses a turn inside a decorated terminal cell at eithe
 }
 
 test "satisfyApproach grows a corner-fed len-2 final into a straight base approach, and leaves blocked, formal and tip finals alone" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
-    const target = mkPlacement(1, .{ .x = 3, .y = 10, .w = 20, .h = 3 });
+    const target = kit.mkPlacement(1, .{ .x = 3, .y = 10, .w = 20, .h = 3 });
     const placements = [_]sketch.NodePlacement{target};
     const corner_fed = [_]sketch.Point{ .{ .x = 4, .y = 5 }, .{ .x = 4, .y = 8 }, .{ .x = 10, .y = 8 }, .{ .x = 10, .y = 10 } };
     var poly = corner_fed;
@@ -44,7 +39,7 @@ test "satisfyApproach grows a corner-fed len-2 final into a straight base approa
     try testing.expectEqual(@as(i32, 3), grown[3].y - grown[2].y);
     try testing.expectEqual(grown[2].x, grown[3].x);
 
-    const blocked_placements = [_]sketch.NodePlacement{ target, mkPlacement(2, .{ .x = 4, .y = 6, .w = 10, .h = 3 }) };
+    const blocked_placements = [_]sketch.NodePlacement{ target, kit.mkPlacement(2, .{ .x = 4, .y = 6, .w = 10, .h = 3 }) };
     var blocked = corner_fed;
     try testing.expectEqual((&blocked).ptr, (try rt.satisfyApproach(a, &blocked, &blocked_placements)).ptr);
     try testing.expectEqualSlices(sketch.Point, &corner_fed, &blocked);

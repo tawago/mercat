@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../kit_test.zig");
 const render = @import("render.zig");
 const parse = @import("parse.zig");
 const graph = @import("graph.zig");
@@ -8,8 +9,7 @@ const select = @import("../engine/select.zig");
 const ink_faults = @import("../engine/raster/ink_faults.zig");
 
 fn settled(a: std.mem.Allocator, source: []const u8, width: u32) !select.Settled {
-    std.testing.log_level = .err;
-    const g = try graph.build(a, &try parse.parse(a, source));
+    const g = try kit.classGraph(source);
     return select.settle(a, g, width, .bridge);
 }
 
@@ -26,9 +26,7 @@ fn meets(a: std.mem.Allocator, s: select.Settled) !u32 {
 }
 
 test "a shared tree never closes a loop of ink" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const source =
         \\classDiagram
         \\  direction BT
@@ -58,9 +56,7 @@ test "a shared tree never closes a loop of ink" {
 }
 
 test "sharing never turns a direction the separate lines keep" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const source =
         \\classDiagram
         \\  class C1 {
@@ -88,17 +84,13 @@ test "sharing never turns a direction the separate lines keep" {
 }
 
 test "links with one more link at their class still share where the closure allows" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const s = try settled(a, "classDiagram\n  A -- B\n  A -- C\n  B -- C\n  A -- D\n", 90);
     try std.testing.expectEqual(@as(usize, 1), s.chosen.cand.sketch.rails.len);
 }
 
 test "a wide multiplicity across the layers gets a run long enough to keep its own half" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     for ([_][]const u8{
         "classDiagram\n  direction LR\n  A \"1\" --> \"0..many\" B\n",
         "classDiagram\n  direction RL\n  A \"0..many\" --> B\n",
@@ -109,26 +101,20 @@ test "a wide multiplicity across the layers gets a run long enough to keep its o
 }
 
 test "an end label too wide to place keeps the declared direction" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const s = try settled(a, "classDiagram\n  A \"1\" --> \"0..twentyfive_chars_long_x\" B\n", 28);
     try std.testing.expectEqual(.TD, s.chosen.cand.sketch.direction);
     try std.testing.expect(std.mem.indexOf(u8, try omissions(a, s), "0..twentyfive_chars_long_x") != null);
 }
 
 test "two lines leaving one class each keep room for their multiplicity there" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const source = "classDiagram\n  Customer \"1\" --> \"*\" Order\n  Customer \"1\" --> \"*\" Address\n";
     for ([_]u32{ 60, 120 }) |w| try std.testing.expectEqualStrings("", try omissions(a, try settled(a, source, w)));
 }
 
 test "an end label is never as near another relation's corner as its own line" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const source =
         \\classDiagram
         \\  class Customer {
@@ -153,9 +139,7 @@ test "an end label is never as near another relation's corner as its own line" {
 }
 
 test "relations crossing a frame never merge their lines, and the frame stays" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     for ([_][]const u8{
         "classDiagram\n  direction LR\n  namespace Core {\n    class Engine\n  }\n  A ..> Engine\n  B ..> Engine\n  C ..> Engine\n",
         "classDiagram\n  direction LR\n  namespace Core {\n    class P\n  }\n  namespace Ext {\n    class Q\n    class R\n  }\n  P ..> Q\n  P ..> R\n",
@@ -173,9 +157,7 @@ test "relations crossing a frame never merge their lines, and the frame stays" {
 }
 
 test "a drawing reads back as relations written out by hand" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     std.testing.log_level = .err;
     const source =
         \\classDiagram
@@ -206,9 +188,7 @@ test "a drawing reads back as relations written out by hand" {
 }
 
 test "each multiplicity is drawn beside its own end or reported with that end" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     std.testing.log_level = .err;
     const source =
         \\classDiagram
@@ -253,9 +233,7 @@ fn rowOf(grid: []const u8, needle: []const u8) ?usize {
 }
 
 test "a decorated back edge into a side port keeps a straight cell before it turns" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const source = "classDiagram\n  A <|-- B\n  A <|-- C\n  B <|.. A\n  B <|.. D\n  B <|.. E\n";
     for ([_]u32{ 60, 90, 120 }) |w| {
         const s = try settled(a, source, w);
@@ -264,9 +242,7 @@ test "a decorated back edge into a side port keeps a straight cell before it tur
 }
 
 test "an undecorated back edge keeps its own lane beside another back edge" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const source =
         \\classDiagram
         \\  direction BT
@@ -283,17 +259,13 @@ test "an undecorated back edge keeps its own lane beside another back edge" {
 }
 
 test "lines meeting one class each keep room for their multiplicity at its heads" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const source = "classDiagram\n  Order \"*\" --> \"1\" Customer\n  Address \"*\" --> \"1\" Customer\n";
     for ([_]u32{ 60, 120 }) |w| try std.testing.expectEqualStrings("", try omissions(a, try settled(a, source, w)));
 }
 
 test "a short width takes the room of the widest multiplicity first, which then stands under its tip" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const source = "classDiagram\n  direction LR\n  Alpha \"1\" --> \"*\" Beta\n  Beta \"1\" --> \"0..5\" Gamma\n  Gamma \"1..*\" --> \"1\" Delta\n";
     const s = try settled(a, source, 58);
     try std.testing.expectEqual(.LR, s.chosen.cand.sketch.direction);
@@ -304,9 +276,7 @@ test "a short width takes the room of the widest multiplicity first, which then 
 }
 
 test "un-keying a stray inside a drawing with a namespace drops the key of the relation whose ink strayed" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const source =
         \\classDiagram
         \\  direction LR
@@ -323,7 +293,7 @@ test "un-keying a stray inside a drawing with a namespace drops the key of the r
         \\  C2 "1" --|> "*" C6
         \\  C2 --|> C4
     ;
-    const g = try graph.build(a, &try parse.parse(a, source));
+    const g = try kit.classGraph(source);
     const s = try settled(a, source, 90);
     try std.testing.expect(s.graph.clusters.len == 1);
     var unkeyed: std.ArrayListUnmanaged(u32) = .empty;

@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const prim = @import("prim");
 const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");
@@ -44,10 +45,6 @@ const Plan = struct {
     }
 };
 
-fn box(id: sg.NodeId, x: i32, y: i32) sketch.NodePlacement {
-    return .{ .id = id, .rect = .{ .x = x, .y = y, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
-}
-
 test "layout claims one slot for every declared end label, and none for a pre-stitching edge" {
     const nodes = [_]sg.Node{
         .{ .id = 0, .raw_id = "A", .label = "A", .shape = .rect, .classes = &.{}, .cluster = null },
@@ -62,7 +59,7 @@ test "layout claims one slot for every declared end label, and none for a pre-st
         .{ label(0, "2"), null },
     };
     const graph: sg.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &.{}, .classes = &.{}, .end_labels = &end_labels, .arena = null };
-    const placements = [_]sketch.NodePlacement{ box(0, 0, 0), box(1, 0, 10) };
+    const placements = [_]sketch.NodePlacement{ kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }), kit.mkPlacement(1, .{ .x = 0, .y = 10, .w = 5, .h = 3 }) };
     const eps = [_]port_plan.EdgePorts{
         .{ .edge = 0, .source = .{ .node = 0, .side = .south, .offset = 2 }, .target = .{ .node = 1, .side = .north, .offset = 2 }, .source_ordinal = 0, .target_ordinal = 0 },
         .{ .edge = 2, .source = .{ .node = 0, .side = .south, .offset = 3 }, .target = .{ .node = 1, .side = .north, .offset = 3 }, .source_ordinal = 0, .target_ordinal = 0 },

@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../kit_test.zig");
 const prim = @import("prim");
 const sketch = @import("sketch.zig");
 const lattice = @import("lattice.zig");
@@ -80,9 +81,7 @@ pub fn rasterize(
 const testing = std.testing;
 
 test "zero-sized bbox returns empty report" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const s = sketch.Sketch{
         .bbox = .{ .x = 0, .y = 0, .w = 0, .h = 0 },
@@ -100,9 +99,7 @@ test "zero-sized bbox returns empty report" {
 }
 
 test "foreign perpendicular crossing reads as a transversal, not a junction" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     var poly_h = [_]sketch.Point{
         .{ .x = 0, .y = 5 },
@@ -157,9 +154,7 @@ test "foreign perpendicular crossing reads as a transversal, not a junction" {
 }
 
 test "a rail rasterizes before edges: its cell keeps rail kind/role, foreign bits refused" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     var nodes_buf: [4]sketch.NodePlacement = undefined;
     nodes_buf[0] = .{ .id = 0, .rect = .{ .x = 10, .y = 0, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };

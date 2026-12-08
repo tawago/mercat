@@ -1,22 +1,8 @@
 const std = @import("std");
+const kit = @import("../kit_test.zig");
 const sketch = @import("sketch.zig");
 const sketch_ports = @import("sketch_ports.zig");
 const bundle_mod = @import("base/bundle.zig");
-
-fn edge(id: sketch.EdgeId, poly: []const sketch.Point) sketch.EdgePath {
-    return .{
-        .id = id,
-        .from = 0,
-        .to = 1,
-        .polyline = poly,
-        .port_from = .{ .node = 0, .side = .south, .offset = 0 },
-        .port_to = .{ .node = 1, .side = .north, .offset = 0 },
-        .arrow_from = .none,
-        .arrow_to = .filled,
-        .label = null,
-        .kind = .solid,
-    };
-}
 
 fn p(x: i32, y: i32) sketch.Point {
     return .{ .x = x, .y = y };
@@ -36,39 +22,33 @@ fn expectOneSet(sets: []const bundle_mod.Bundle, want: []const sketch.EdgeId) !v
 }
 
 test "shared departure port groups its edges" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const one = [_]sketch.Point{ p(5, 3), p(5, 8), p(1, 8) };
     const two = [_]sketch.Point{ p(5, 3), p(5, 8), p(9, 8) };
-    const edges = [_]sketch.EdgePath{ edge(0, &one), edge(1, &two) };
+    const edges = [_]sketch.EdgePath{ kit.makeEdge(0, &one, .{ .sides = .{ .south, .north } }), kit.makeEdge(1, &two, .{ .sides = .{ .south, .north } }) };
 
     const sets = try sketch_ports.portShareBundles(a, &edges);
     try expectOneSet(sets, &.{ 0, 1 });
 }
 
 test "an arrival and a departure at one point share the port regardless of polarity" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const arrival = [_]sketch.Point{ p(0, 9), p(7, 9), p(7, 2) };
     const departure = [_]sketch.Point{ p(7, 2), p(7, 6), p(12, 6) };
-    const edges = [_]sketch.EdgePath{ edge(3, &arrival), edge(4, &departure) };
+    const edges = [_]sketch.EdgePath{ kit.makeEdge(3, &arrival, .{ .sides = .{ .south, .north } }), kit.makeEdge(4, &departure, .{ .sides = .{ .south, .north } }) };
 
     const sets = try sketch_ports.portShareBundles(a, &edges);
     try expectOneSet(sets, &.{ 3, 4 });
 }
 
 test "independent ports do not group" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const across = [_]sketch.Point{ p(0, 5), p(9, 5) };
     const down = [_]sketch.Point{ p(4, 0), p(4, 9) };
-    const edges = [_]sketch.EdgePath{ edge(0, &across), edge(1, &down) };
+    const edges = [_]sketch.EdgePath{ kit.makeEdge(0, &across, .{ .sides = .{ .south, .north } }), kit.makeEdge(1, &down, .{ .sides = .{ .south, .north } }) };
 
     try std.testing.expectEqual(
         @as(usize, 0),
@@ -77,14 +57,12 @@ test "independent ports do not group" {
 }
 
 test "an edge sharing two ports lands in two sets, never one fused set" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const zero = [_]sketch.Point{ p(2, 0), p(2, 4) };
     const one = [_]sketch.Point{ p(2, 4), p(8, 4) };
     const two = [_]sketch.Point{ p(8, 4), p(8, 9) };
-    const edges = [_]sketch.EdgePath{ edge(0, &zero), edge(1, &one), edge(2, &two) };
+    const edges = [_]sketch.EdgePath{ kit.makeEdge(0, &zero, .{ .sides = .{ .south, .north } }), kit.makeEdge(1, &one, .{ .sides = .{ .south, .north } }), kit.makeEdge(2, &two, .{ .sides = .{ .south, .north } }) };
 
     const sets = try sketch_ports.portShareBundles(a, &edges);
     try std.testing.expectEqual(@as(usize, 2), sets.len);
@@ -94,16 +72,14 @@ test "an edge sharing two ports lands in two sets, never one fused set" {
 }
 
 test "no edges, degenerate edges and invisible edges license nothing" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const one_point = [_]sketch.Point{p(5, 3)};
     const closed = [_]sketch.Point{ p(5, 3), p(6, 3), p(5, 3) };
     const real = [_]sketch.Point{ p(5, 3), p(5, 9) };
-    var ghost = edge(9, &real);
+    var ghost = kit.makeEdge(9, &real, .{ .sides = .{ .south, .north } });
     ghost.kind = .invisible;
-    const edges = [_]sketch.EdgePath{ edge(0, &one_point), edge(1, &closed), edge(2, &real), ghost };
+    const edges = [_]sketch.EdgePath{ kit.makeEdge(0, &one_point, .{ .sides = .{ .south, .north } }), kit.makeEdge(1, &closed, .{ .sides = .{ .south, .north } }), kit.makeEdge(2, &real, .{ .sides = .{ .south, .north } }), ghost };
 
     try std.testing.expectEqual(
         @as(usize, 0),
@@ -113,13 +89,11 @@ test "no edges, degenerate edges and invisible edges license nothing" {
 }
 
 test "appendPortShares keeps existing sets first and replaces a stale port share: final geometry alone defines pair ids and cells" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const first = [_]sketch.Point{ p(15, 23), p(15, 26), p(11, 26) };
     const second = [_]sketch.Point{ p(15, 23), p(15, 26), p(19, 26) };
-    const edges = [_]sketch.EdgePath{ edge(100, &first), edge(101, &second) };
+    const edges = [_]sketch.EdgePath{ kit.makeEdge(100, &first, .{ .sides = .{ .south, .north } }), kit.makeEdge(101, &second, .{ .sides = .{ .south, .north } }) };
     const stale = [_]bundle_mod.Bundle{
         .{
             .origin = .port_share,
@@ -144,13 +118,11 @@ test "appendPortShares keeps existing sets first and replaces a stale port share
 }
 
 test "a port share licenses only its shared approach" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const arrival = [_]sketch.Point{ p(33, 22), p(21, 22), p(21, 14), p(30, 14), p(30, 12) };
     const departure = [_]sketch.Point{ p(30, 12), p(30, 15), p(9, 15) };
-    const edges = [_]sketch.EdgePath{ edge(9, &arrival), edge(11, &departure) };
+    const edges = [_]sketch.EdgePath{ kit.makeEdge(9, &arrival, .{ .sides = .{ .south, .north } }), kit.makeEdge(11, &departure, .{ .sides = .{ .south, .north } }) };
 
     const sets = try sketch_ports.portShareBundles(a, &edges);
     try std.testing.expectEqual(@as(usize, 1), sets.len);
@@ -162,14 +134,12 @@ test "a port share licenses only its shared approach" {
 }
 
 test "three members at one port group into one set, but a third member's approach licenses nothing between the other two" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const a_path = [_]sketch.Point{ p(5, 3), p(5, 8), p(1, 8) };
     const b_path = [_]sketch.Point{ p(5, 3), p(5, 8), p(9, 8) };
     const c_path = [_]sketch.Point{ p(5, 3), p(9, 3), p(9, 7), p(2, 7) };
-    const edges = [_]sketch.EdgePath{ edge(0, &a_path), edge(1, &b_path), edge(2, &c_path) };
+    const edges = [_]sketch.EdgePath{ kit.makeEdge(0, &a_path, .{ .sides = .{ .south, .north } }), kit.makeEdge(1, &b_path, .{ .sides = .{ .south, .north } }), kit.makeEdge(2, &c_path, .{ .sides = .{ .south, .north } }) };
 
     const sets = try sketch_ports.portShareBundles(a, &edges);
     try expectOneSet(sets, &.{ 0, 1, 2 });
@@ -188,9 +158,7 @@ test "three members at one port group into one set, but a third member's approac
 }
 
 test "a first-class rail member and path share only their exact final approach" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const stem = [_]sketch.Point{ p(5, 1), p(5, 5) };
     const taps = [_]sketch.Tap{
@@ -205,7 +173,7 @@ test "a first-class rail member and path share only their exact final approach" 
         .kind = .solid,
     }};
     const bridge_points = [_]sketch.Point{ p(5, 1), p(5, 4), p(11, 4) };
-    const edges = [_]sketch.EdgePath{edge(30, &bridge_points)};
+    const edges = [_]sketch.EdgePath{kit.makeEdge(30, &bridge_points, .{ .sides = .{ .south, .north } })};
 
     const sets = try sketch_ports.rebuildFinalPortShares(a, &.{}, &edges, &rails_buf);
     try std.testing.expectEqual(@as(usize, 1), sets.len);
@@ -215,7 +183,7 @@ test "a first-class rail member and path share only their exact final approach" 
     try std.testing.expect(bundle_mod.bundleMembersAt(sets, 21, 30, .{ .x = 5, .y = 3 }));
     try std.testing.expect(!bundle_mod.bundleMembersAt(sets, 20, 21, .{ .x = 2, .y = 5 }));
 
-    var duplicate = edge(20, &bridge_points);
+    var duplicate = kit.makeEdge(20, &bridge_points, .{ .sides = .{ .south, .north } });
     duplicate.id = 20;
     const traces = try sketch_ports.finalCarrierTraces(a, &.{duplicate}, &rails_buf);
     var edge_twenty: usize = 0;
@@ -227,9 +195,7 @@ test "a first-class rail member and path share only their exact final approach" 
 }
 
 test "a rail member and path at one port with no common run license no merge" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const stem = [_]sketch.Point{ p(5, 1), p(5, 5) };
     const taps = [_]sketch.Tap{.{ .edge = 20, .node = 1, .at = p(2, 5), .landing = p(2, 9) }};
@@ -241,7 +207,7 @@ test "a rail member and path at one port with no common run license no merge" {
         .kind = .solid,
     }};
     const bridge_points = [_]sketch.Point{ p(5, 1), p(6, 1), p(11, 4) };
-    const edges = [_]sketch.EdgePath{edge(30, &bridge_points)};
+    const edges = [_]sketch.EdgePath{kit.makeEdge(30, &bridge_points, .{ .sides = .{ .south, .north } })};
 
     const sets = try sketch_ports.rebuildFinalPortShares(a, &.{}, &edges, &rails_buf);
     try std.testing.expectEqual(@as(usize, 0), sets.len);

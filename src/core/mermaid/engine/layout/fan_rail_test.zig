@@ -1,17 +1,11 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");
 const coords = @import("../layout.zig");
 const fan_rail = @import("fan_rail.zig");
 
 const testing = std.testing;
-
-fn mkNode(id: sg.NodeId, raw: []const u8) sg.Node {
-    return .{ .id = id, .raw_id = raw, .label = raw, .shape = .rect, .classes = &.{}, .cluster = null };
-}
-fn mkEdge2(id: sg.EdgeId, from: sg.NodeId, to: sg.NodeId) sg.Edge {
-    return .{ .id = id, .from = from, .to = to, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null };
-}
 
 fn findById2(nodes: []const sketch.NodePlacement, id: sketch.NodeId) sketch.NodePlacement {
     for (nodes) |n| if (n.id == id) return n;
@@ -24,25 +18,16 @@ fn deinitSketch2(s: *sketch.Sketch, allocator: std.mem.Allocator) void {
 }
 
 test "rail taps stay in sync with their target node's post-shift position" {
-    const nodes = [_]sg.Node{ mkNode(0, "P"), mkNode(1, "C1"), mkNode(2, "C2") };
+    const nodes = [_]sg.Node{ kit.mkNode(0, "P"), kit.mkNode(1, "C1"), kit.mkNode(2, "C2") };
     const edges = [_]sg.Edge{
-        mkEdge2(0, 0, 1),
-        mkEdge2(1, 0, 2),
-        mkEdge2(2, 0, 0),
+        kit.mkEdge(0, 0, 1),
+        kit.mkEdge(1, 0, 2),
+        kit.mkEdge(2, 0, 0),
     };
-    const g = sg.SemGraph{
-        .direction = .TD,
-        .nodes = &nodes,
-        .edges = &edges,
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
+    const g = kit.mkGraph(.TD, &nodes, &edges);
 
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    var s = try coords.layout(arena.allocator(), g, .{});
-    defer deinitSketch2(&s, arena.allocator());
+    var s = try coords.layout(kit.arena(), g, .{});
+    defer deinitSketch2(&s, kit.arena());
 
     const p = findById2(s.nodes, 0);
     try testing.expect(p.rect.y > 0);
@@ -75,9 +60,7 @@ test "fan_rail.blocked rejects a built rail whose tap drop touches a foreign nod
     };
     const resolved = fan_rail.Resolved{ .pivot = p, .peers = &peers };
 
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const built = try fan_rail.build(arena.allocator(), resolved, 0);
+    const built = try fan_rail.build(kit.arena(), resolved, 0);
 
     try testing.expect(fan_rail.blocked(built, p.id, &placements));
 
@@ -85,22 +68,16 @@ test "fan_rail.blocked rejects a built rail whose tap drop touches a foreign nod
     try testing.expect(!fan_rail.blocked(built, p.id, &clean_placements));
 }
 
-fn mkPlace(id: sketch.NodeId, x: i32, y: i32, w: u16, h: u16) sketch.NodePlacement {
-    return .{ .id = id, .rect = .{ .x = x, .y = y, .w = w, .h = h }, .shape = .rect, .lines = &.{}, .cluster_id = null };
-}
-
 test "formal base approach: rail lifts one row when the gap admits it, holds at a gap of 2" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     {
-        const pivot = mkPlace(0, 20, 0, 10, 3);
-        const q = mkPlace(1, 10, 6, 6, 3);
-        const r = mkPlace(2, 30, 6, 6, 3);
+        const pivot = kit.mkPlacement(0, .{ .x = 20, .y = 0, .w = 10, .h = 3 });
+        const q = kit.mkPlacement(1, .{ .x = 10, .y = 6, .w = 6, .h = 3 });
+        const r = kit.mkPlacement(2, .{ .x = 30, .y = 6, .w = 6, .h = 3 });
         var peers = [_]fan_rail.Peer{
-            fan_rail.nearPeer(mkEdge2(0, 0, 1), q, null, .out),
-            fan_rail.nearPeer(mkEdge2(1, 0, 2), r, null, .out),
+            fan_rail.nearPeer(kit.mkEdge(0, 0, 1), q, null, .out),
+            fan_rail.nearPeer(kit.mkEdge(1, 0, 2), r, null, .out),
         };
         const resolved = fan_rail.Resolved{ .pivot = pivot, .direction = .out, .peers = &peers };
         const built = try fan_rail.build(a, resolved, 0);
@@ -112,12 +89,12 @@ test "formal base approach: rail lifts one row when the gap admits it, holds at 
     }
 
     {
-        const pivot = mkPlace(0, 20, 0, 10, 3);
-        const q = mkPlace(1, 10, 5, 6, 3);
-        const r = mkPlace(2, 30, 5, 6, 3);
+        const pivot = kit.mkPlacement(0, .{ .x = 20, .y = 0, .w = 10, .h = 3 });
+        const q = kit.mkPlacement(1, .{ .x = 10, .y = 5, .w = 6, .h = 3 });
+        const r = kit.mkPlacement(2, .{ .x = 30, .y = 5, .w = 6, .h = 3 });
         var peers = [_]fan_rail.Peer{
-            fan_rail.nearPeer(mkEdge2(0, 0, 1), q, null, .out),
-            fan_rail.nearPeer(mkEdge2(1, 0, 2), r, null, .out),
+            fan_rail.nearPeer(kit.mkEdge(0, 0, 1), q, null, .out),
+            fan_rail.nearPeer(kit.mkEdge(1, 0, 2), r, null, .out),
         };
         const resolved = fan_rail.Resolved{ .pivot = pivot, .direction = .out, .peers = &peers };
         const built = try fan_rail.build(a, resolved, 0);
@@ -126,12 +103,12 @@ test "formal base approach: rail lifts one row when the gap admits it, holds at 
     }
 
     {
-        const pivot = mkPlace(0, 20, 0, 10, 3);
-        const q = mkPlace(1, 10, 4, 6, 3);
-        const r = mkPlace(2, 30, 4, 6, 3);
+        const pivot = kit.mkPlacement(0, .{ .x = 20, .y = 0, .w = 10, .h = 3 });
+        const q = kit.mkPlacement(1, .{ .x = 10, .y = 4, .w = 6, .h = 3 });
+        const r = kit.mkPlacement(2, .{ .x = 30, .y = 4, .w = 6, .h = 3 });
         var peers = [_]fan_rail.Peer{
-            fan_rail.nearPeer(mkEdge2(0, 0, 1), q, null, .out),
-            fan_rail.nearPeer(mkEdge2(1, 0, 2), r, null, .out),
+            fan_rail.nearPeer(kit.mkEdge(0, 0, 1), q, null, .out),
+            fan_rail.nearPeer(kit.mkEdge(1, 0, 2), r, null, .out),
         };
         const resolved = fan_rail.Resolved{ .pivot = pivot, .direction = .out, .peers = &peers };
         const built = try fan_rail.build(a, resolved, 0);
@@ -139,12 +116,12 @@ test "formal base approach: rail lifts one row when the gap admits it, holds at 
     }
 
     {
-        const sink = mkPlace(0, 20, 10, 10, 3);
-        const s1 = mkPlace(1, 10, 0, 6, 3);
-        const s2 = mkPlace(2, 30, 0, 6, 3);
+        const sink = kit.mkPlacement(0, .{ .x = 20, .y = 10, .w = 10, .h = 3 });
+        const s1 = kit.mkPlacement(1, .{ .x = 10, .y = 0, .w = 6, .h = 3 });
+        const s2 = kit.mkPlacement(2, .{ .x = 30, .y = 0, .w = 6, .h = 3 });
         var peers = [_]fan_rail.Peer{
-            fan_rail.nearPeer(mkEdge2(0, 1, 0), s1, null, .out),
-            fan_rail.nearPeer(mkEdge2(1, 2, 0), s2, null, .out),
+            fan_rail.nearPeer(kit.mkEdge(0, 1, 0), s1, null, .out),
+            fan_rail.nearPeer(kit.mkEdge(1, 2, 0), s2, null, .out),
         };
         const resolved = fan_rail.Resolved{ .pivot = sink, .direction = .in, .peers = &peers };
         const built = try fan_rail.build(a, resolved, 0);
@@ -155,12 +132,12 @@ test "formal base approach: rail lifts one row when the gap admits it, holds at 
     }
 
     {
-        const sink = mkPlace(0, 20, 5, 10, 3);
-        const s1 = mkPlace(1, 10, 0, 6, 3);
-        const s2 = mkPlace(2, 30, 0, 6, 3);
+        const sink = kit.mkPlacement(0, .{ .x = 20, .y = 5, .w = 10, .h = 3 });
+        const s1 = kit.mkPlacement(1, .{ .x = 10, .y = 0, .w = 6, .h = 3 });
+        const s2 = kit.mkPlacement(2, .{ .x = 30, .y = 0, .w = 6, .h = 3 });
         var peers = [_]fan_rail.Peer{
-            fan_rail.nearPeer(mkEdge2(0, 1, 0), s1, null, .in),
-            fan_rail.nearPeer(mkEdge2(1, 2, 0), s2, null, .out),
+            fan_rail.nearPeer(kit.mkEdge(0, 1, 0), s1, null, .in),
+            fan_rail.nearPeer(kit.mkEdge(1, 2, 0), s2, null, .out),
         };
         const resolved = fan_rail.Resolved{ .pivot = sink, .direction = .in, .peers = &peers };
         const built = try fan_rail.build(a, resolved, 0);
@@ -170,19 +147,17 @@ test "formal base approach: rail lifts one row when the gap admits it, holds at 
 }
 
 test "labeled fan-OUT rail lifts the crossbar for a 4-cell dropper when the gap admits it" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
-    var lbl_edge_a = mkEdge2(0, 0, 1);
+    var lbl_edge_a = kit.mkEdge(0, 0, 1);
     lbl_edge_a.label = "yes";
-    var lbl_edge_b = mkEdge2(1, 0, 2);
+    var lbl_edge_b = kit.mkEdge(1, 0, 2);
     lbl_edge_b.label = "no";
 
     {
-        const pivot = mkPlace(0, 20, 0, 10, 3);
-        const q = mkPlace(1, 10, 8, 6, 3);
-        const r = mkPlace(2, 30, 8, 6, 3);
+        const pivot = kit.mkPlacement(0, .{ .x = 20, .y = 0, .w = 10, .h = 3 });
+        const q = kit.mkPlacement(1, .{ .x = 10, .y = 8, .w = 6, .h = 3 });
+        const r = kit.mkPlacement(2, .{ .x = 30, .y = 8, .w = 6, .h = 3 });
         var peers = [_]fan_rail.Peer{
             fan_rail.nearPeer(lbl_edge_a, q, null, .out),
             fan_rail.nearPeer(lbl_edge_b, r, null, .out),
@@ -196,9 +171,9 @@ test "labeled fan-OUT rail lifts the crossbar for a 4-cell dropper when the gap 
     }
 
     {
-        const pivot = mkPlace(0, 20, 0, 10, 3);
-        const q = mkPlace(1, 10, 6, 6, 3);
-        const r = mkPlace(2, 30, 6, 6, 3);
+        const pivot = kit.mkPlacement(0, .{ .x = 20, .y = 0, .w = 10, .h = 3 });
+        const q = kit.mkPlacement(1, .{ .x = 10, .y = 6, .w = 6, .h = 3 });
+        const r = kit.mkPlacement(2, .{ .x = 30, .y = 6, .w = 6, .h = 3 });
         var peers = [_]fan_rail.Peer{
             fan_rail.nearPeer(lbl_edge_a, q, null, .out),
             fan_rail.nearPeer(lbl_edge_b, r, null, .out),
@@ -210,21 +185,12 @@ test "labeled fan-OUT rail lifts the crossbar for a 4-cell dropper when the gap 
 }
 
 test "a fan whose peers were lifted onto separate lanes builds no rail" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
-    const nodes = [_]sg.Node{ mkNode(0, "Z"), mkNode(1, "A"), mkNode(2, "B") };
-    var edges = [_]sg.Edge{ mkEdge2(10, 0, 1), mkEdge2(11, 0, 2) };
+    const nodes = [_]sg.Node{ kit.mkNode(0, "Z"), kit.mkNode(1, "A"), kit.mkNode(2, "B") };
+    var edges = [_]sg.Edge{ kit.mkEdge(10, 0, 1), kit.mkEdge(11, 0, 2) };
     for (&edges) |*e| e.arrow_to = .none;
-    const graph: sg.SemGraph = .{
-        .direction = .TD,
-        .nodes = &nodes,
-        .edges = &edges,
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
+    const graph= kit.mkGraph(.TD, &nodes, &edges);
     const placements = [_]sketch.NodePlacement{
         .{ .id = 0, .rect = .{ .x = 6, .y = 0, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
         .{ .id = 1, .rect = .{ .x = 0, .y = 8, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
@@ -249,15 +215,13 @@ test "a fan whose peers were lifted onto separate lanes builds no rail" {
 }
 
 test "a long member gets a one-cell drop whose tap continues" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const pivot = mkPlace(0, 20, 0, 10, 3);
-    const near = mkPlace(1, 10, 6, 6, 3);
-    const far = mkPlace(2, 30, 14, 6, 3);
+    const a = kit.arena();
+    const pivot = kit.mkPlacement(0, .{ .x = 20, .y = 0, .w = 10, .h = 3 });
+    const near = kit.mkPlacement(1, .{ .x = 10, .y = 6, .w = 6, .h = 3 });
+    const far = kit.mkPlacement(2, .{ .x = 30, .y = 14, .w = 6, .h = 3 });
     var peers = [_]fan_rail.Peer{
-        fan_rail.nearPeer(mkEdge2(0, 0, 1), near, null, .out),
-        fan_rail.nearPeer(mkEdge2(1, 0, 2), far, null, .out),
+        fan_rail.nearPeer(kit.mkEdge(0, 0, 1), near, null, .out),
+        fan_rail.nearPeer(kit.mkEdge(1, 0, 2), far, null, .out),
     };
     peers[1].long = true;
     peers[1].column = 33;
@@ -275,27 +239,25 @@ test "a long member gets a one-cell drop whose tap continues" {
 }
 
 test "a long member's tap column slides off an intermediate box" {
-    const pivot = mkPlace(0, 15, 20, 20, 3);
-    const between = mkPlace(1, 20, 10, 10, 3);
-    const leaf = mkPlace(2, 22, 0, 6, 3);
+    const pivot = kit.mkPlacement(0, .{ .x = 15, .y = 20, .w = 20, .h = 3 });
+    const between = kit.mkPlacement(1, .{ .x = 20, .y = 10, .w = 10, .h = 3 });
+    const leaf = kit.mkPlacement(2, .{ .x = 22, .y = 0, .w = 6, .h = 3 });
     const placements = [_]sketch.NodePlacement{ pivot, between, leaf };
     const slid = fan_rail.longColumn(25, .in, pivot, leaf, &placements);
     try testing.expect(slid == 19 or slid == 30);
     try testing.expectEqual(@as(i32, 32), fan_rail.longColumn(32, .in, pivot, leaf, &placements));
-    const pivot_top = mkPlace(0, 15, 0, 20, 3);
-    const leaf_bottom = mkPlace(2, 22, 20, 6, 3);
+    const pivot_top = kit.mkPlacement(0, .{ .x = 15, .y = 0, .w = 20, .h = 3 });
+    const leaf_bottom = kit.mkPlacement(2, .{ .x = 22, .y = 20, .w = 6, .h = 3 });
     const out_placements = [_]sketch.NodePlacement{ pivot_top, between, leaf_bottom };
     const slid_out = fan_rail.longColumn(25, .out, pivot_top, leaf_bottom, &out_placements);
     try testing.expect(slid_out == 19 or slid_out == 30);
 }
 
 test "a fan rail keeps plain cells at its decorations only where the Graph states the plain-base rule and the plain member base" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
-    const nodes = [_]sg.Node{ mkNode(0, "Z"), mkNode(1, "A"), mkNode(2, "B") };
-    var edges = [_]sg.Edge{ mkEdge2(10, 0, 1), mkEdge2(11, 0, 2) };
+    const nodes = [_]sg.Node{ kit.mkNode(0, "Z"), kit.mkNode(1, "A"), kit.mkNode(2, "B") };
+    var edges = [_]sg.Edge{ kit.mkEdge(10, 0, 1), kit.mkEdge(11, 0, 2) };
     for (&edges) |*e| e.arrow_from = .filled;
     var graph: sg.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &.{}, .classes = &.{}, .arena = null };
     const placements = [_]sketch.NodePlacement{

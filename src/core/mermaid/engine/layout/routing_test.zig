@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");
 const coords = @import("../layout.zig");
@@ -10,17 +11,6 @@ const back_edges = @import("back_edges.zig");
 const route_clearance = @import("route_clearance.zig");
 
 const testing = std.testing;
-
-fn mkNode(id: sg.NodeId, raw: []const u8, cluster: ?sg.ClusterId) sg.Node {
-    return .{
-        .id = id,
-        .raw_id = raw,
-        .label = raw,
-        .shape = .rect,
-        .classes = &.{},
-        .cluster = cluster,
-    };
-}
 
 fn mkBareEdge(id: sg.EdgeId, from: sg.NodeId, to: sg.NodeId) sg.Edge {
     return .{ .id = id, .from = from, .to = to, .kind = .solid, .arrow_from = .none, .arrow_to = .none, .label = null };
@@ -39,13 +29,11 @@ fn mkPlainEdge(id: sg.EdgeId, from: sg.NodeId, to: sg.NodeId) sg.Edge {
 }
 
 test "a placement edge routes last and uncontested" {
-    const nodes = [_]sg.Node{ mkNode(0, "A", null), mkNode(1, "B", null), mkNode(2, "C", null), mkNode(3, "S", null) };
+    const nodes = [_]sg.Node{ kit.mkNodeIn(0, "A", null), kit.mkNodeIn(1, "B", null), kit.mkNodeIn(2, "C", null), kit.mkNodeIn(3, "S", null) };
     const edges = [_]sg.Edge{ mkPlainEdge(0, 0, 3), mkPlainEdge(1, 1, 3), mkPlainEdge(2, 2, 3) };
     const graph: sg.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &.{}, .classes = &.{}, .arena = null };
     const fixed = [_]coords.FixedSize{.{ .node = 3, .w = 13, .h = 8 }};
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const s = try coords.layout(arena.allocator(), graph, .{ .fixed_sizes = &fixed });
+    const s = try coords.layout(kit.arena(), graph, .{ .fixed_sizes = &fixed });
     try testing.expectEqual(@as(usize, 3), s.edges.len);
     for (s.edges) |e| {
         try testing.expect(e.polyline.len >= 2);
@@ -55,11 +43,9 @@ test "a placement edge routes last and uncontested" {
 }
 
 test "a discharged edge is withheld from routing entirely" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
-    const nodes = [_]sg.Node{ mkNode(0, "A", null), mkNode(1, "B", null), mkNode(2, "Z", null) };
+    const nodes = [_]sg.Node{ kit.mkNodeIn(0, "A", null), kit.mkNodeIn(1, "B", null), kit.mkNodeIn(2, "Z", null) };
     const edges = [_]sg.Edge{ mkBareEdge(0, 0, 2), mkBareEdge(1, 1, 2), mkBareEdge(2, 0, 1) };
     const g = sg.SemGraph{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &.{}, .classes = &.{}, .arena = null };
 
@@ -116,9 +102,7 @@ test "the lane ladder climbs from the planned lane, then descends to lane 0, the
 }
 
 test "the base-approach grow is reverted when it would bend a decorated departure cell" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const placements = [_]sketch.NodePlacement{
         .{ .id = 0, .rect = .{ .x = 3, .y = 0, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
         .{ .id = 1, .rect = .{ .x = 7, .y = 6, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
@@ -140,9 +124,7 @@ test "the base-approach grow is reverted when it would bend a decorated departur
 }
 
 test "a back edge's stub hop keeps off a foreign decorated arrival cell" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const placements = [_]sketch.NodePlacement{
         .{ .id = 0, .rect = .{ .x = 0, .y = 10, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
         .{ .id = 1, .rect = .{ .x = 0, .y = 0, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
@@ -167,9 +149,7 @@ fn inkRun(id: sg.EdgeId, from: sketch.Point, to: sketch.Point, points: []sketch.
 }
 
 test "the detour ladder pushes a port run past a foreign jog row, and is null when every row is taken" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const placements = [_]sketch.NodePlacement{
         .{ .id = 0, .rect = .{ .x = 10, .y = 0, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
         .{ .id = 1, .rect = .{ .x = 10, .y = 20, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
@@ -196,9 +176,7 @@ test "the detour ladder pushes a port run past a foreign jog row, and is null wh
 }
 
 test "a self loop lifts past foreign ink instead of lying along it" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const node_p = sketch.NodePlacement{ .id = 0, .rect = .{ .x = 10, .y = 10, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
     const placements = [_]sketch.NodePlacement{node_p};
     const edge = sg.Edge{ .id = 0, .from = 0, .to = 0, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null };
@@ -219,9 +197,7 @@ test "a self loop lifts past foreign ink instead of lying along it" {
 }
 
 test "an unshared self loop on a top-row box rises above the top; a shared one stays unrouted" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const node_p = sketch.NodePlacement{ .id = 0, .rect = .{ .x = 0, .y = 0, .w = 8, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
     const placements = [_]sketch.NodePlacement{node_p};
     const edge = sg.Edge{ .id = 0, .from = 0, .to = 0, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null };
@@ -238,9 +214,7 @@ test "an unshared self loop on a top-row box rises above the top; a shared one s
 }
 
 test "an unshared self loop never runs its end leg through a box above it, as a shared one may" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const node_p = sketch.NodePlacement{ .id = 0, .rect = .{ .x = 8, .y = 10, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
     const above = sketch.NodePlacement{ .id = 1, .rect = .{ .x = 7, .y = 5, .w = 8, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null };
     const placements = [_]sketch.NodePlacement{ node_p, above };

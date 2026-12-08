@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
 const bridge_fans = @import("bridge_fans.zig");
 const types = @import("bridge_types.zig");
@@ -8,9 +9,7 @@ fn crossing(id: u32, from: u32, to: u32, kind: sketch.EdgeKind) types.Crossing {
 }
 
 test "groups are the pivot's crossings in input order, two or more, without self-loops or invisible ones" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const crossings = [_]types.Crossing{
         crossing(0, 1, 5, .solid),
@@ -32,9 +31,7 @@ test "groups are the pivot's crossings in input order, two or more, without self
 }
 
 test "a fan groups crossings of one sharing group, and a crossing in none joins no fan" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     var crossings = [_]types.Crossing{
         crossing(0, 1, 5, .solid),

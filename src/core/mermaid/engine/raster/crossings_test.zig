@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
 const lattice = @import("../lattice.zig");
 const ledger = @import("../base/ledger.zig");
@@ -6,25 +7,8 @@ const edges = @import("edges.zig");
 
 const testing = std.testing;
 
-fn makeLattice(a: std.mem.Allocator, w: u32, h: u32) !lattice.Lattice {
-    const cells = try a.alloc(lattice.Cell, @as(usize, w) * @as(usize, h));
-    for (cells) |*c| c.* = lattice.Cell.empty;
-    return .{ .width = w, .height = h, .cells = cells };
-}
-
 fn edge(id: u32, pts: []const sketch.Point, arrow_to: sketch.ArrowKind) sketch.EdgePath {
-    return .{
-        .id = id,
-        .from = id,
-        .to = id + 100,
-        .polyline = pts,
-        .port_from = .{ .node = id, .side = .south, .offset = 0 },
-        .port_to = .{ .node = id + 100, .side = .north, .offset = 0 },
-        .arrow_from = .none,
-        .arrow_to = arrow_to,
-        .label = null,
-        .kind = .solid,
-    };
+    return kit.makeEdge(id, pts, .{ .from = id, .to = id + 100, .sides = .{ .south, .north }, .arrow_to = arrow_to });
 }
 
 fn sketchWith(es: []const sketch.EdgePath, bundles: ledger.RealizedBundles) sketch.Sketch {
@@ -50,7 +34,7 @@ const mask_cross = (lattice.Neighbours{ .n = true, .e = true, .s = true, .w = tr
 
 test "V-D-CROSS-01: two independent perpendicular edges cross as a transversal" {
     const a = testing.allocator;
-    var lat = try makeLattice(a, 11, 11);
+    var lat = try kit.makeLattice(a, 11, 11);
     defer a.free(lat.cells);
 
     const h = [_]sketch.Point{ .{ .x = 0, .y = 5 }, .{ .x = 10, .y = 5 } };
@@ -74,7 +58,7 @@ test "V-D-CROSS-01: two independent perpendicular edges cross as a transversal" 
     try testing.expectEqual(mask_ns, lat.atConst(5, 4).neighbours.toMask());
     try testing.expectEqual(mask_ns, lat.atConst(5, 6).neighbours.toMask());
 
-    var lat_v = try makeLattice(a, 11, 11);
+    var lat_v = try kit.makeLattice(a, 11, 11);
     defer a.free(lat_v.cells);
     const es_v = [_]sketch.EdgePath{ edge(1, &v, .none), edge(0, &h, .none) };
     _ = edges.rasterizeEdges(&lat_v, sketchWith(&es_v, independentPlan(&mems)), .bridge);
@@ -83,7 +67,7 @@ test "V-D-CROSS-01: two independent perpendicular edges cross as a transversal" 
 
 test "V-D-CROSS-01 companion: same-group perpendicular crossing keeps the ┼ (no event)" {
     const a = testing.allocator;
-    var lat = try makeLattice(a, 11, 11);
+    var lat = try kit.makeLattice(a, 11, 11);
     defer a.free(lat.cells);
 
     const h = [_]sketch.Point{ .{ .x = 0, .y = 5 }, .{ .x = 10, .y = 5 } };
@@ -99,7 +83,7 @@ test "V-D-CROSS-01 companion: same-group perpendicular crossing keeps the ┼ (n
 
 test "V-D-CROSS-02: a foreign run through an arrowhead cell is refused (arrowhead sanctity)" {
     const a = testing.allocator;
-    var lat = try makeLattice(a, 11, 11);
+    var lat = try kit.makeLattice(a, 11, 11);
     defer a.free(lat.cells);
 
     const v = [_]sketch.Point{ .{ .x = 5, .y = 2 }, .{ .x = 5, .y = 6 } };
@@ -121,7 +105,7 @@ test "V-D-CROSS-02: a foreign run through an arrowhead cell is refused (arrowhea
 
 test "transversal-violation shape: a foreign collinear/corner overlap keeps first-writer bits (no tee)" {
     const a = testing.allocator;
-    var lat = try makeLattice(a, 12, 12);
+    var lat = try kit.makeLattice(a, 12, 12);
     defer a.free(lat.cells);
 
     const h = [_]sketch.Point{ .{ .x = 0, .y = 5 }, .{ .x = 10, .y = 5 } };

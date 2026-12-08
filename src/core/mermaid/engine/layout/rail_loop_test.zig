@@ -1,5 +1,5 @@
 const std = @import("std");
-const parse = @import("../../flowchart/parse.zig").parse;
+const kit = @import("../../kit_test.zig");
 const permits = @import("../ledger/permits.zig");
 const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");
@@ -20,7 +20,7 @@ const source =
 const Laid = struct { graph: sg.SemGraph, sketch: sketch.Sketch };
 
 fn laidOut(a: std.mem.Allocator, h_spacing: u32) !Laid {
-    const graph = try parse(a, source);
+    const graph = try kit.graph(source);
     const built = try permits.build(a, graph, .joined);
     return .{
         .graph = graph,
@@ -49,9 +49,7 @@ fn railAt(s: sketch.Sketch, pivot: sg.NodeId) ?sketch.Rail {
 }
 
 test "a long member whose stroke clears nowhere is cut from its fan, and a fan left with one peer draws no rail" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const laid = try laidOut(arena.allocator(), 2);
+    const laid = try laidOut(kit.arena(), 2);
     const s = laid.sketch;
 
     try std.testing.expect(railAt(s, nodeId(laid.graph, "log")) == null);

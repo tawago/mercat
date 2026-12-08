@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const crossing = @import("crossing.zig");
 const sg = @import("../sem_graph.zig");
 const sugiyama = @import("sugiyama.zig");
@@ -10,44 +11,8 @@ fn key(v: u32, sum: u64, count: u64, prev: u32) Key {
     return .{ .v = v, .sum = sum, .count = count, .back = false, .prev = prev };
 }
 
-fn mkNode(id: sg.NodeId, raw: []const u8) sg.Node {
-    return .{
-        .id = id,
-        .raw_id = raw,
-        .label = raw,
-        .shape = .rect,
-        .classes = &.{},
-        .cluster = null,
-    };
-}
-
-fn mkEdge(id: sg.EdgeId, from: sg.NodeId, to: sg.NodeId) sg.Edge {
-    return .{
-        .id = id,
-        .from = from,
-        .to = to,
-        .kind = .solid,
-        .arrow_from = .none,
-        .arrow_to = .filled,
-        .label = null,
-    };
-}
-
-fn graphOf(nodes: []const sg.Node, edges: []const sg.Edge) sg.SemGraph {
-    return .{
-        .direction = .TD,
-        .nodes = nodes,
-        .edges = edges,
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
-}
-
 fn crossingsOf(lg: sugiyama.LayeredGraph) !u64 {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const order = try crossing.Order.init(arena.allocator(), lg);
+    const order = try crossing.Order.init(kit.arena(), lg);
     return order.crossings(lg.layers);
 }
 
@@ -67,18 +32,16 @@ test "Key.less orders by exact barycenter fraction, then back-edge bias, then or
 }
 
 test "reduceCrossings parks a back-edge endpoint at the last within-layer index even when crossings are minimal" {
-    const nodes = [_]sg.Node{ mkNode(0, "P"), mkNode(1, "A"), mkNode(2, "B") };
+    const nodes = [_]sg.Node{ kit.mkNode(0, "P"), kit.mkNode(1, "A"), kit.mkNode(2, "B") };
     const edges = [_]sg.Edge{
-        mkEdge(0, 0, 1),
-        mkEdge(1, 0, 2),
-        mkEdge(2, 1, 0),
+        kit.mkEdge(0, 0, 1),
+        kit.mkEdge(1, 0, 2),
+        kit.mkEdge(2, 1, 0),
     };
-    var lg = try sugiyama.assignLayers(testing.allocator, graphOf(&nodes, &edges));
+    var lg = try sugiyama.assignLayers(testing.allocator, kit.mkGraph(.TD, &nodes, &edges));
     defer lg.deinit(testing.allocator);
 
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const order = try crossing.Order.init(arena.allocator(), lg);
+    const order = try crossing.Order.init(kit.arena(), lg);
     try testing.expect(order.back[1]);
     try testing.expect(!order.back[2]);
 
@@ -101,9 +64,9 @@ test "reduceCrossings parks a back-edge endpoint at the last within-layer index 
 }
 
 test "two-layer X pattern reduces from 1 to 0" {
-    const nodes = [_]sg.Node{ mkNode(0, "A"), mkNode(1, "B"), mkNode(2, "C"), mkNode(3, "D") };
-    const edges = [_]sg.Edge{ mkEdge(0, 0, 3), mkEdge(1, 1, 2) };
-    var lg = try sugiyama.assignLayers(testing.allocator, graphOf(&nodes, &edges));
+    const nodes = [_]sg.Node{ kit.mkNode(0, "A"), kit.mkNode(1, "B"), kit.mkNode(2, "C"), kit.mkNode(3, "D") };
+    const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 3), kit.mkEdge(1, 1, 2) };
+    var lg = try sugiyama.assignLayers(testing.allocator, kit.mkGraph(.TD, &nodes, &edges));
     defer lg.deinit(testing.allocator);
 
     try testing.expectEqual(@as(usize, 2), lg.layers.len);
@@ -124,22 +87,22 @@ test "two-layer X pattern reduces from 1 to 0" {
 
 test "best-of rollback never increases crossings" {
     const nodes = [_]sg.Node{
-        mkNode(0, "A"),
-        mkNode(1, "B"),
-        mkNode(2, "C"),
-        mkNode(3, "D"),
-        mkNode(4, "E"),
-        mkNode(5, "F"),
+        kit.mkNode(0, "A"),
+        kit.mkNode(1, "B"),
+        kit.mkNode(2, "C"),
+        kit.mkNode(3, "D"),
+        kit.mkNode(4, "E"),
+        kit.mkNode(5, "F"),
     };
     const edges = [_]sg.Edge{
-        mkEdge(0, 0, 4),
-        mkEdge(1, 0, 5),
-        mkEdge(2, 1, 3),
-        mkEdge(3, 1, 5),
-        mkEdge(4, 2, 3),
-        mkEdge(5, 2, 4),
+        kit.mkEdge(0, 0, 4),
+        kit.mkEdge(1, 0, 5),
+        kit.mkEdge(2, 1, 3),
+        kit.mkEdge(3, 1, 5),
+        kit.mkEdge(4, 2, 3),
+        kit.mkEdge(5, 2, 4),
     };
-    var lg = try sugiyama.assignLayers(testing.allocator, graphOf(&nodes, &edges));
+    var lg = try sugiyama.assignLayers(testing.allocator, kit.mkGraph(.TD, &nodes, &edges));
     defer lg.deinit(testing.allocator);
 
     const before = try crossingsOf(lg);

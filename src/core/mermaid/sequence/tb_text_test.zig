@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../kit_test.zig");
 const tb_text = @import("tb_text.zig");
 
 const testing = std.testing;
@@ -10,9 +11,7 @@ fn expectLines(texts: *const tb_text.Texts, t: u32, want: []const []const u8) !v
 }
 
 test "a break splits the widest line at the space nearest its middle, the left one on a tie" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    var texts = try tb_text.Texts.init(arena.allocator(), &.{ "upload a very large file", "ab cd ef", "one<br>two words here", "nospace" });
+    var texts = try tb_text.Texts.init(kit.arena(), &.{ "upload a very large file", "ab cd ef", "one<br>two words here", "nospace" });
     try testing.expect(try texts.breakOnce(0));
     try expectLines(&texts, 0, &.{ "upload a very", "large file" });
     try testing.expect(try texts.breakOnce(1));
@@ -25,9 +24,7 @@ test "a break splits the widest line at the space nearest its middle, the left o
 }
 
 test "breaks repeat until the widest line has no space, and no word is ever split" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    var texts = try tb_text.Texts.init(arena.allocator(), &.{"Commit normalized value + Domain event"});
+    var texts = try tb_text.Texts.init(kit.arena(), &.{"Commit normalized value + Domain event"});
     while (try texts.breakOnce(0)) {}
     try testing.expectEqual(@as(u32, 10), texts.widest(0));
     try testing.expect(!texts.canBreak(0));
@@ -41,9 +38,7 @@ test "breaks repeat until the widest line has no space, and no word is ever spli
 }
 
 test "an empty text has no lines; br tags force lines; widths are display columns" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const texts = try tb_text.Texts.init(arena.allocator(), &.{ "", "a<br/>b", "日本 語" });
+    const texts = try tb_text.Texts.init(kit.arena(), &.{ "", "a<br/>b", "日本 語" });
     try testing.expectEqual(@as(u32, 0), texts.count(0));
     try testing.expectEqual(@as(u32, 2), texts.count(1));
     try testing.expectEqual(@as(u32, 7), texts.widest(2));

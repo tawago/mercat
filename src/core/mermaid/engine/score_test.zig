@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../kit_test.zig");
 const sketch = @import("sketch.zig");
 const score = @import("score.zig");
 const geom = @import("score_geom.zig");
@@ -12,10 +13,6 @@ const bends = geom.bends;
 const countCrossings = geom.countCrossings;
 
 const t = std.testing;
-
-fn testNode(id: u32, rect: sketch.Rect, cluster_id: ?u32) sketch.NodePlacement {
-    return .{ .id = id, .rect = rect, .shape = .rect, .lines = &.{}, .cluster_id = cluster_id };
-}
 
 fn testEdge(id: u32, polyline: []const sketch.Point) sketch.EdgePath {
     return .{
@@ -99,9 +96,9 @@ test "eval: integrity is a large priced cost, not a veto" {
     const a = arena.allocator();
 
     const dirty_nodes = [_]sketch.NodePlacement{
-        testNode(0, .{ .x = 0, .y = 0, .w = 5, .h = 5 }, null),
-        testNode(1, .{ .x = 20, .y = 0, .w = 5, .h = 5 }, null),
-        testNode(2, .{ .x = 10, .y = 0, .w = 5, .h = 5 }, null),
+        kit.mkPlacementIn(0, .{ .x = 0, .y = 0, .w = 5, .h = 5 }, null),
+        kit.mkPlacementIn(1, .{ .x = 20, .y = 0, .w = 5, .h = 5 }, null),
+        kit.mkPlacementIn(2, .{ .x = 10, .y = 0, .w = 5, .h = 5 }, null),
     };
     const through = [_]sketch.Point{ .{ .x = 5, .y = 2 }, .{ .x = 20, .y = 2 } };
     const dirty_edges = [_]sketch.EdgePath{testEdge(0, &through)};
@@ -110,7 +107,7 @@ test "eval: integrity is a large priced cost, not a veto" {
     try t.expect(s_dirty.t1_integrity >= 1);
 
     const clean_nodes = [_]sketch.NodePlacement{
-        testNode(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }, null),
+        kit.mkPlacementIn(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }, null),
     };
     const modest = testSketch(.{ .x = 0, .y = 0, .w = 10, .h = 5 }, &clean_nodes, &.{}, &.{});
     const s_modest = try eval(a, modest, .TD, 5, .{});
@@ -128,7 +125,7 @@ test "eval: a shipped lateral arm is a fabrication priced into the composite" {
     const a = arena.allocator();
 
     const nodes = [_]sketch.NodePlacement{
-        testNode(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }, null),
+        kit.mkPlacementIn(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }, null),
     };
     const sk = testSketch(.{ .x = 0, .y = 0, .w = 7, .h = 4 }, &nodes, &.{}, &.{});
     const base = try eval(a, sk, .TD, 0, .{});
@@ -142,7 +139,7 @@ test "eval: rung multiplier is a fitted degradation prior" {
     defer arena.deinit();
     const a = arena.allocator();
     const nodes = [_]sketch.NodePlacement{
-        testNode(0, .{ .x = 0, .y = 0, .w = 4, .h = 3 }, null),
+        kit.mkPlacementIn(0, .{ .x = 0, .y = 0, .w = 4, .h = 3 }, null),
     };
     var s = testSketch(.{ .x = 0, .y = 0, .w = 8, .h = 3 }, &nodes, &.{}, &.{});
     s.budget.rung = 4;
@@ -159,7 +156,7 @@ test "eval: direction infidelity pays the direction-matched switch scale" {
     defer arena.deinit();
     const a = arena.allocator();
     const nodes = [_]sketch.NodePlacement{
-        testNode(0, .{ .x = 0, .y = 0, .w = 4, .h = 3 }, null),
+        kit.mkPlacementIn(0, .{ .x = 0, .y = 0, .w = 4, .h = 3 }, null),
     };
     var s = testSketch(.{ .x = 0, .y = 0, .w = 8, .h = 3 }, &nodes, &.{}, &.{});
     const faithful = try eval(a, s, .TD, 0, .{});
@@ -176,7 +173,7 @@ test "fit severity is overflow magnitude, not presence" {
     defer arena.deinit();
     const a = arena.allocator();
     const nodes = [_]sketch.NodePlacement{
-        testNode(0, .{ .x = 0, .y = 0, .w = 4, .h = 3 }, null),
+        kit.mkPlacementIn(0, .{ .x = 0, .y = 0, .w = 4, .h = 3 }, null),
     };
     var mild = testSketch(.{ .x = 0, .y = 0, .w = 8, .h = 3 }, &nodes, &.{}, &.{});
     mild.budget.max_width = 6;
@@ -215,7 +212,7 @@ test "dead_space does not double-count cluster frames vs member nodes" {
         .{ .id = 0, .rect = .{ .x = 0, .y = 0, .w = 10, .h = 5 }, .parent_id = null, .label = "c", .depth = 0 },
     };
     const nodes = [_]sketch.NodePlacement{
-        testNode(0, .{ .x = 2, .y = 1, .w = 4, .h = 3 }, 0),
+        kit.mkPlacementIn(0, .{ .x = 2, .y = 1, .w = 4, .h = 3 }, 0),
     };
     const covered = testSketch(.{ .x = 0, .y = 0, .w = 10, .h = 5 }, &nodes, &.{}, &clusters);
     try t.expectEqual(@as(u64, 0), try deadSpace(a, covered, &.{}));

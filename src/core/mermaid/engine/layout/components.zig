@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const Sets = @import("prim").geom.Sets;
 const sg = @import("../sem_graph.zig");
 const sugiyama = @import("sugiyama.zig");
@@ -101,31 +102,17 @@ const SortCtx = struct {
 
 const testing = std.testing;
 
-fn mkNode(id: sg.NodeId, raw: []const u8) sg.Node {
-    return .{ .id = id, .raw_id = raw, .label = raw, .shape = .rect, .classes = &.{}, .cluster = null };
-}
-fn mkEdge(id: sg.EdgeId, from: sg.NodeId, to: sg.NodeId) sg.Edge {
-    return .{ .id = id, .from = from, .to = to, .kind = .solid, .arrow_from = .none, .arrow_to = .filled, .label = null };
-}
-
 test "packComponents: virtual-node geometry cannot widen a component's span" {
     const nodes = [_]sg.Node{
-        mkNode(20, "PA"),
-        mkNode(21, "PB"),
-        mkNode(10, "QA"),
-        mkNode(11, "QB"),
+        kit.mkNode(20, "PA"),
+        kit.mkNode(21, "PB"),
+        kit.mkNode(10, "QA"),
+        kit.mkNode(11, "QB"),
     };
     const edges = [_]sg.Edge{
-        mkEdge(100, 20, 21),
+        kit.mkEdge(100, 20, 21),
     };
-    const graph = sg.SemGraph{
-        .direction = .TD,
-        .nodes = &nodes,
-        .edges = &edges,
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
+    const graph = kit.mkGraph(.TD, &nodes, &edges);
 
     var real_index: std.AutoHashMapUnmanaged(sg.NodeId, u32) = .empty;
     defer real_index.deinit(testing.allocator);
@@ -167,23 +154,16 @@ test "packComponents: virtual-node geometry cannot widen a component's span" {
 
 test "packComponents: equal-min_x components tiebreak by ascending root index" {
     const nodes = [_]sg.Node{
-        mkNode(10, "QA"),
-        mkNode(11, "QB"),
-        mkNode(20, "PA"),
-        mkNode(21, "PB"),
+        kit.mkNode(10, "QA"),
+        kit.mkNode(11, "QB"),
+        kit.mkNode(20, "PA"),
+        kit.mkNode(21, "PB"),
     };
     const edges = [_]sg.Edge{
-        mkEdge(200, 10, 11),
-        mkEdge(100, 20, 21),
+        kit.mkEdge(200, 10, 11),
+        kit.mkEdge(100, 20, 21),
     };
-    const graph = sg.SemGraph{
-        .direction = .TD,
-        .nodes = &nodes,
-        .edges = &edges,
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
+    const graph = kit.mkGraph(.TD, &nodes, &edges);
 
     var real_index: std.AutoHashMapUnmanaged(sg.NodeId, u32) = .empty;
     defer real_index.deinit(testing.allocator);
@@ -224,18 +204,11 @@ test "packComponents: equal-min_x components tiebreak by ascending root index" {
 
 test "packComponents: packed components are contiguous with exactly COMPONENT_GAP between them" {
     const nodes = [_]sg.Node{
-        mkNode(0, "A"),
-        mkNode(1, "B"),
-        mkNode(2, "C"),
+        kit.mkNode(0, "A"),
+        kit.mkNode(1, "B"),
+        kit.mkNode(2, "C"),
     };
-    const graph = sg.SemGraph{
-        .direction = .TD,
-        .nodes = &nodes,
-        .edges = &.{},
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
+    const graph = kit.mkGraph(.TD, &nodes, &.{});
 
     var real_index: std.AutoHashMapUnmanaged(sg.NodeId, u32) = .empty;
     defer real_index.deinit(testing.allocator);
@@ -279,16 +252,9 @@ test "packComponents: packed components are contiguous with exactly COMPONENT_GA
 }
 
 test "packComponents leaves node geometry unchanged for a single connected component" {
-    const nodes = [_]sg.Node{ mkNode(0, "A"), mkNode(1, "B"), mkNode(2, "C") };
-    const edges = [_]sg.Edge{ mkEdge(0, 0, 1), mkEdge(1, 1, 2) };
-    const g = sg.SemGraph{
-        .direction = .TD,
-        .nodes = &nodes,
-        .edges = &edges,
-        .clusters = &.{},
-        .classes = &.{},
-        .arena = null,
-    };
+    const nodes = [_]sg.Node{ kit.mkNode(0, "A"), kit.mkNode(1, "B"), kit.mkNode(2, "C") };
+    const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 1, 2) };
+    const g = kit.mkGraph(.TD, &nodes, &edges);
 
     var lg = try sugiyama.assignLayers(testing.allocator, g);
     defer lg.deinit(testing.allocator);

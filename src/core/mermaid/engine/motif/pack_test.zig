@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sg = @import("../sem_graph.zig");
 const pack = @import("pack.zig");
 const motif = @import("../motif.zig");
@@ -22,9 +23,7 @@ fn parallelEdges() [4]sg.Edge {
 }
 
 test "parallel TD graph: one synthetic cluster per branch, members reassigned" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const nodes = parallelNodes();
     const edges = parallelEdges();
@@ -48,9 +47,7 @@ test "parallel TD graph: one synthetic cluster per branch, members reassigned" {
 }
 
 test "parallel nested in a real cluster: parent wiring correct (microservices shape)" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     var nodes = parallelNodes();
     for (nodes[1..]) |*n| n.cluster = 7;

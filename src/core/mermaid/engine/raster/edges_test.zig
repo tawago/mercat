@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
 const lattice = @import("../lattice.zig");
 const edges = @import("edges.zig");
@@ -6,54 +7,16 @@ const prim = @import("prim");
 
 const testing = std.testing;
 
-fn makeLattice(allocator: std.mem.Allocator, w: u32, h: u32) !lattice.Lattice {
-    const cells = try allocator.alloc(lattice.Cell, @as(usize, w) * @as(usize, h));
-    for (cells) |*c| c.* = lattice.Cell.empty;
-    return .{ .width = w, .height = h, .cells = cells };
-}
-
-fn makeSketch(es: []const sketch.EdgePath) sketch.Sketch {
-    return .{
-        .bbox = .{ .x = 0, .y = 0, .w = 16, .h = 16 },
-        .direction = .TD,
-        .nodes = &.{},
-        .clusters = &.{},
-        .edges = es,
-        .diagnostics = &.{},
-        .budget = .{ .max_width = 80, .rung = 0 },
-    };
-}
-
-fn makeEdge(
-    id: u32,
-    pts: []const sketch.Point,
-    arrow_from: sketch.ArrowKind,
-    arrow_to: sketch.ArrowKind,
-) sketch.EdgePath {
-    return .{
-        .id = id,
-        .from = 0,
-        .to = 1,
-        .polyline = pts,
-        .port_from = .{ .node = 0, .side = .east, .offset = 0 },
-        .port_to = .{ .node = 1, .side = .west, .offset = 0 },
-        .arrow_from = arrow_from,
-        .arrow_to = arrow_to,
-        .label = null,
-        .kind = .solid,
-    };
-}
-
 test "single horizontal segment writes interior cells with E+W bits" {
     const a = testing.allocator;
-    var lat = try makeLattice(a, 10, 10);
+    var lat = try kit.makeLattice(a, 10, 10);
     defer a.free(lat.cells);
 
     const pts = [_]sketch.Point{ .{ .x = 2, .y = 2 }, .{ .x = 6, .y = 2 } };
-    var e = makeEdge(1, &pts, .none, .none);
+    var e = kit.makeEdge(1, &pts, .{ .arrow_from = .none, .arrow_to = .none });
     e.role = .back_edge;
     const es = [_]sketch.EdgePath{e};
-    const report = edges.rasterizeEdges(&lat, makeSketch(&es), .bridge);
+    const report = edges.rasterizeEdges(&lat, kit.makeSketch(&es), .bridge);
     try testing.expectEqual(@as(u32, 0), report.cells_lost);
 
     try testing.expect(switch (lat.atConst(2, 2).occupant) {
@@ -81,12 +44,12 @@ test "single horizontal segment writes interior cells with E+W bits" {
 
 test "arrowhead at end of polyline" {
     const a = testing.allocator;
-    var lat = try makeLattice(a, 10, 4);
+    var lat = try kit.makeLattice(a, 10, 4);
     defer a.free(lat.cells);
 
     const pts = [_]sketch.Point{ .{ .x = 0, .y = 0 }, .{ .x = 5, .y = 0 } };
-    const es = [_]sketch.EdgePath{makeEdge(42, &pts, .none, .filled)};
-    _ = edges.rasterizeEdges(&lat, makeSketch(&es), .bridge);
+    const es = [_]sketch.EdgePath{kit.makeEdge(42, &pts, .{ .arrow_from = .none, .arrow_to = .filled })};
+    _ = edges.rasterizeEdges(&lat, kit.makeSketch(&es), .bridge);
 
     const cell = lat.atConst(4, 0);
     try testing.expect(switch (cell.occupant) {
@@ -101,12 +64,12 @@ test "arrowhead at end of polyline" {
 
 test "length-1 final segment after a corner points the terminal arrowhead into the port" {
     const a = testing.allocator;
-    var lat = try makeLattice(a, 8, 5);
+    var lat = try kit.makeLattice(a, 8, 5);
     defer a.free(lat.cells);
 
     const pts = [_]sketch.Point{ .{ .x = 0, .y = 0 }, .{ .x = 5, .y = 0 }, .{ .x = 5, .y = 1 } };
-    const es = [_]sketch.EdgePath{makeEdge(11, &pts, .none, .filled)};
-    _ = edges.rasterizeEdges(&lat, makeSketch(&es), .bridge);
+    const es = [_]sketch.EdgePath{kit.makeEdge(11, &pts, .{ .arrow_from = .none, .arrow_to = .filled })};
+    _ = edges.rasterizeEdges(&lat, kit.makeSketch(&es), .bridge);
 
     const cell = lat.atConst(5, 0);
     try testing.expect(switch (cell.occupant) {
@@ -118,19 +81,19 @@ test "length-1 final segment after a corner points the terminal arrowhead into t
 test "a co-member's corner arm into a head is refused" {
     const a = testing.allocator;
     const members = [_]u32{ 1, 2 };
-    const Bundle = @typeInfo(@TypeOf((makeSketch(&.{})).sharing.bundles)).pointer.child;
+    const Bundle = @typeInfo(@TypeOf((kit.makeSketch(&.{})).sharing.bundles)).pointer.child;
     const mates = [_]Bundle{.{ .origin = .fan_rail, .members = &members }};
 
     for ([2]bool{ true, false }) |co_member| {
-        var lat = try makeLattice(a, 12, 10);
+        var lat = try kit.makeLattice(a, 12, 10);
         defer a.free(lat.cells);
         const pts_v = [_]sketch.Point{ .{ .x = 5, .y = 1 }, .{ .x = 5, .y = 6 } };
         const pts_turn = [_]sketch.Point{ .{ .x = 1, .y = 5 }, .{ .x = 5, .y = 5 }, .{ .x = 5, .y = 3 } };
         const es = [_]sketch.EdgePath{
-            makeEdge(1, &pts_v, .none, .filled),
-            makeEdge(2, &pts_turn, .none, .none),
+            kit.makeEdge(1, &pts_v, .{ .arrow_from = .none, .arrow_to = .filled }),
+            kit.makeEdge(2, &pts_turn, .{ .arrow_from = .none, .arrow_to = .none }),
         };
-        var s = makeSketch(&es);
+        var s = kit.makeSketch(&es);
         if (co_member) s.sharing.bundles = &mates;
         const report = edges.rasterizeEdges(&lat, s, .bridge);
 
@@ -149,10 +112,10 @@ test "degenerate polylines: a lone point and an all-duplicate run paint nothing;
     const dups = [_]sketch.Point{ .{ .x = 1, .y = 1 }, .{ .x = 1, .y = 1 } };
     const mid = [_]sketch.Point{ .{ .x = 1, .y = 1 }, .{ .x = 1, .y = 1 }, .{ .x = 5, .y = 1 } };
     for ([_][]const sketch.Point{ &lone, &dups, &mid }) |pts| {
-        var lat = try makeLattice(a, 10, 4);
+        var lat = try kit.makeLattice(a, 10, 4);
         defer a.free(lat.cells);
-        const es = [_]sketch.EdgePath{makeEdge(3, pts, .none, .none)};
-        _ = edges.rasterizeEdges(&lat, makeSketch(&es), .bridge);
+        const es = [_]sketch.EdgePath{kit.makeEdge(3, pts, .{ .arrow_from = .none, .arrow_to = .none })};
+        _ = edges.rasterizeEdges(&lat, kit.makeSketch(&es), .bridge);
         var painted: u32 = 0;
         for (lat.cells) |c| painted += @intFromBool(c.occupant != .empty);
         try testing.expectEqual(@as(u32, if (pts.len == 3) 3 else 0), painted);
@@ -165,7 +128,7 @@ test "degenerate polylines: a lone point and an all-duplicate run paint nothing;
 
 test "edge cells colliding with node-owned cells are counted as lost" {
     const a = testing.allocator;
-    var lat = try makeLattice(a, 10, 10);
+    var lat = try kit.makeLattice(a, 10, 10);
     defer a.free(lat.cells);
 
     var x: u32 = 3;
@@ -177,8 +140,8 @@ test "edge cells colliding with node-owned cells are counted as lost" {
     }
 
     const pts = [_]sketch.Point{ .{ .x = 2, .y = 2 }, .{ .x = 8, .y = 2 } };
-    const es = [_]sketch.EdgePath{makeEdge(1, &pts, .none, .none)};
-    const report = edges.rasterizeEdges(&lat, makeSketch(&es), .bridge);
+    const es = [_]sketch.EdgePath{kit.makeEdge(1, &pts, .{ .arrow_from = .none, .arrow_to = .none })};
+    const report = edges.rasterizeEdges(&lat, kit.makeSketch(&es), .bridge);
 
     try testing.expectEqual(@as(u32, 3), report.cells_lost);
     try testing.expect(lat.atConst(4, 2).occupant == .node_interior);
@@ -204,11 +167,11 @@ test "a subgraph frame border: bridge mode keeps it under a through-crossing and
         .{ .mode = .cross, .pts = &corner, .bx = 6, .border = .{ .n = true, .s = true }, .welded = true, .want = .{ .w = true, .s = true } },
     };
     for (rows) |r| {
-        var lat = try makeLattice(a, 12, 12);
+        var lat = try kit.makeLattice(a, 12, 12);
         defer a.free(lat.cells);
         stampBorder(&lat, r.bx, 5, r.border);
-        const es = [_]sketch.EdgePath{makeEdge(1, r.pts, .none, .none)};
-        _ = edges.rasterizeEdges(&lat, makeSketch(&es), r.mode);
+        const es = [_]sketch.EdgePath{kit.makeEdge(1, r.pts, .{ .arrow_from = .none, .arrow_to = .none })};
+        _ = edges.rasterizeEdges(&lat, kit.makeSketch(&es), r.mode);
         const cell = lat.atConst(r.bx, 5).*;
         if (r.welded) {
             try testing.expectEqual(@as(u32, 1), cell.occupant.edge_segment.edge);
@@ -225,13 +188,13 @@ test "a subgraph frame border: bridge mode keeps it under a through-crossing and
 
 test "terminal segment cell on a frame border keeps today's merge" {
     const a = testing.allocator;
-    var lat = try makeLattice(a, 12, 12);
+    var lat = try kit.makeLattice(a, 12, 12);
     defer a.free(lat.cells);
 
     stampBorder(&lat, 5, 6, .{ .e = true, .w = true });
     const pts = [_]sketch.Point{ .{ .x = 5, .y = 3 }, .{ .x = 5, .y = 7 } };
-    const es = [_]sketch.EdgePath{makeEdge(9, &pts, .none, .none)};
-    _ = edges.rasterizeEdges(&lat, makeSketch(&es), .bridge);
+    const es = [_]sketch.EdgePath{kit.makeEdge(9, &pts, .{ .arrow_from = .none, .arrow_to = .none })};
+    _ = edges.rasterizeEdges(&lat, kit.makeSketch(&es), .bridge);
 
     const cell = lat.atConst(5, 6).*;
     try testing.expect(switch (cell.occupant) {
@@ -246,13 +209,13 @@ test "terminal segment cell on a frame border keeps today's merge" {
 
 test "an arrowhead terminating on a frame border is stamped (arrival AT the cluster)" {
     const a = testing.allocator;
-    var lat = try makeLattice(a, 12, 12);
+    var lat = try kit.makeLattice(a, 12, 12);
     defer a.free(lat.cells);
 
     stampBorder(&lat, 5, 6, .{ .e = true, .w = true });
     const pts = [_]sketch.Point{ .{ .x = 5, .y = 3 }, .{ .x = 5, .y = 7 } };
-    const es = [_]sketch.EdgePath{makeEdge(9, &pts, .none, .filled)};
-    _ = edges.rasterizeEdges(&lat, makeSketch(&es), .bridge);
+    const es = [_]sketch.EdgePath{kit.makeEdge(9, &pts, .{ .arrow_from = .none, .arrow_to = .filled })};
+    _ = edges.rasterizeEdges(&lat, kit.makeSketch(&es), .bridge);
 
     const cell = lat.atConst(5, 6).*;
     try testing.expect(switch (cell.occupant) {
@@ -263,7 +226,7 @@ test "an arrowhead terminating on a frame border is stamped (arrival AT the clus
 
 test "a member stroke paints neither port nor head at its rail end and both at a private end" {
     const a = testing.allocator;
-    var lat = try makeLattice(a, 12, 12);
+    var lat = try kit.makeLattice(a, 12, 12);
     defer a.free(lat.cells);
 
     const stem = [_]sketch.Point{ .{ .x = 4, .y = 2 }, .{ .x = 4, .y = 4 } };
@@ -273,12 +236,12 @@ test "a member stroke paints neither port nor head at its rail end and both at a
     };
     const rails = [_]sketch.Rail{.{ .pivot = 0, .stem = &stem, .crossbar = .{ .{ .x = 4, .y = 4 }, .{ .x = 8, .y = 4 } }, .taps = &taps, .kind = .solid }};
     const pts = [_]sketch.Point{ .{ .x = 8, .y = 4 }, .{ .x = 8, .y = 10 } };
-    var stroke = makeEdge(7, &pts, .none, .filled);
+    var stroke = kit.makeEdge(7, &pts, .{ .arrow_from = .none, .arrow_to = .filled });
     stroke.role = .member_stroke;
     stroke.port_from = .{ .node = 0, .side = .south, .offset = 0 };
     stroke.port_to = .{ .node = 1, .side = .north, .offset = 2 };
     const es = [_]sketch.EdgePath{stroke};
-    var s = makeSketch(&es);
+    var s = kit.makeSketch(&es);
     s.rails = &rails;
     var x: u32 = 6;
     while (x <= 10) : (x += 1) lat.at(x, 10).* = .{

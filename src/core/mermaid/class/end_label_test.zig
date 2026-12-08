@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../kit_test.zig");
 const render = @import("render.zig");
 const parse = @import("parse.zig");
 const graph = @import("graph.zig");
@@ -6,9 +7,7 @@ const entry = @import("../engine/render.zig");
 const select = @import("../engine/select.zig");
 
 fn expectGrid(source: []const u8, want: []const u8) !void {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const result = try render.render(arena.allocator(), source, .{ .max_width = 80 });
+    const result = try render.render(kit.arena(), source, .{ .max_width = 80 });
     try std.testing.expect(!result.is_fallback);
     try std.testing.expectEqualStrings(want, std.mem.trimEnd(u8, result.output, "\n"));
 }
@@ -18,8 +17,7 @@ fn omissions(a: std.mem.Allocator, source: []const u8) ![]const u8 {
 }
 
 fn omissionsAt(a: std.mem.Allocator, source: []const u8, width: u32) ![]const u8 {
-    const d = try parse.parse(a, source);
-    const g = try graph.build(a, &d);
+    const g = try kit.classGraph(source);
     const settled = try select.settle(a, g, width, .bridge);
     var out: std.Io.Writer.Allocating = .init(a);
     try entry.writeOmissions(&out.writer, settled.graph, settled.chosen.cand.sketch, settled.chosen.report.label_plan);
@@ -80,9 +78,7 @@ test "a multiplicity keeps off the diamond and its base and stays on its own rel
 }
 
 test "a plain relation and a plain self relation leave no end label out" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     try std.testing.expectEqualStrings("", try omissions(a, "classDiagram\n    Customer \"1\" --> \"*\" Order : places\n"));
     try std.testing.expectEqualStrings("", try omissions(a, "classDiagram\n    Node \"1\" --> \"*\" Node : next\n"));
 }
@@ -116,9 +112,7 @@ test "for now a self relation's loop grows as far as its two end labels need" {
 }
 
 test "a self relation whose labels' growth the width would cut keeps the loop it is drawn with without them" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const cases = [_]struct { source: []const u8, width: u32, middle: []const u8 }{
         .{ .source = "classDiagram\n    Employee \"0..1 manager\" --> \"0..* reports\" Employee : manages\n", .width = 20, .middle = "manages" },
         .{ .source = "classDiagram\n    Node \"abcdefghijklmnopqrstuvwx\" --> \"ABCDEFGHIJKLMNOPQRSTUVWX\" Node : link\n", .width = 30, .middle = "link" },
@@ -187,9 +181,7 @@ test "a self relation keeps each multiplicity at the end it was written at" {
 }
 
 test "a horizontal end run too short for an ordinary slot holds its label under the tip" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const result = try render.render(arena.allocator(),
+    const result = try render.render(kit.arena(),
         \\classDiagram
         \\  direction LR
         \\  Alpha "1" --> "*" Beta
@@ -357,9 +349,7 @@ test "a fanned relation keeps room for the head, its base and the multiplicity" 
 }
 
 test "layout claims a slot for each end label of a relation inside one namespace, and none yet across a boundary" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     std.testing.log_level = .err;
     const source =
         \\classDiagram
@@ -370,7 +360,7 @@ test "layout claims a slot for each end label of a relation inside one namespace
         \\    Customer "1" --> "*" Order
         \\    Order "*" --> "1" Product
     ;
-    const g = try graph.build(a, &try parse.parse(a, source));
+    const g = try kit.classGraph(source);
     const settled = try select.settle(a, g, 80, .bridge);
     const slots = settled.chosen.cand.sketch.slots;
     try std.testing.expectEqual(@as(usize, 2), slots.len);
@@ -378,8 +368,6 @@ test "layout claims a slot for each end label of a relation inside one namespace
 }
 
 test "a route that ends at the tip still holds its end label under the tip, unreported" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
     const source =
         \\classDiagram
         \\    K0 <|-- K1
@@ -387,12 +375,10 @@ test "a route that ends at the tip still holds its end label under the tip, unre
         \\    K1 <--> "e1" K0
         \\    K1 "x" --> K0
     ;
-    try std.testing.expectEqualStrings("", try omissions(arena.allocator(), source));
+    try std.testing.expectEqualStrings("", try omissions(kit.arena(), source));
 }
 
 test "a drawing that leaves an end label out never beats one that draws them all, whatever its direction" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
     const source =
         \\classDiagram
         \\  direction RL
@@ -411,106 +397,69 @@ test "a drawing that leaves an end label out never beats one that draws them all
         \\  K0 *-- "c0..1" K3
         \\  K0 "d" -- "e" K3
     ;
-    const out = try omissionsAt(arena.allocator(), source, 60);
+    const out = try omissionsAt(kit.arena(), source, 60);
     try std.testing.expect(std.mem.indexOf(u8, out, "is not drawn") == null);
 }
 
-fn find(lines: []const []const u21, mark: u21) ?[2]usize {
-    for (lines, 0..) |l, r| for (l, 0..) |c, x| if (c == mark) return .{ r, x };
-    return null;
-}
-
-fn cellsOf(a: std.mem.Allocator, source: []const u8) ![]const []const u21 {
-    const result = try render.render(a, source, .{ .max_width = 80 });
-    var rows: std.ArrayListUnmanaged([]const u21) = .empty;
-    var it = std.mem.splitScalar(u8, result.output, '\n');
-    while (it.next()) |line| {
-        var cells: std.ArrayListUnmanaged(u21) = .empty;
-        var view = try std.unicode.Utf8View.init(line);
-        var cps = view.iterator();
-        while (cps.nextCodepoint()) |c| try cells.append(a, c);
-        try rows.append(a, cells.items);
-    }
-    return rows.items;
-}
-
-fn at(lines: []const []const u21, row: usize, col: usize) u21 {
-    if (row >= lines.len or col >= lines[row].len) return ' ';
-    return lines[row][col];
-}
-
 test "at a decorated end the label stands beside the decoration's base, touching the line" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const source =
         \\classDiagram
         \\    Customer "1" --> "1..*" Order
     ;
-    const lines = try cellsOf(a, source);
-    const head = find(lines, '▼') orelse return error.NoHead;
-    try std.testing.expectEqual(@as(u21, '│'), at(lines, head[0] - 1, head[1]));
-    try std.testing.expectEqual(@as(u21, '1'), at(lines, head[0] - 1, head[1] + 1));
-    try std.testing.expectEqual(@as(u21, ' '), at(lines, head[0], head[1] + 1));
+    const lines = try kit.Grid.of((try render.render(a, source, .{ .max_width = 80 })).output);
+    const head = lines.mark('▼') orelse return error.NoHead;
+    try std.testing.expectEqual(@as(u21, '│'), lines.at(head.x, head.y - 1));
+    try std.testing.expectEqual(@as(u21, '1'), lines.at(head.x + 1, head.y - 1));
+    try std.testing.expectEqual(@as(u21, ' '), lines.at(head.x + 1, head.y));
     try std.testing.expectEqualStrings("", try omissions(a, source));
 }
 
 test "every decoration's base is its label's first host: triangle, diamonds and circle alike" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const ops = [_][]const u8{ "<|--", "*--", "o--", "()--" };
     const marks = [_]u21{ '△', '◆', '◇', '○' };
     for (ops, marks) |op, mark| {
         const source = try std.fmt.allocPrint(a, "classDiagram\n    Customer \"1\" {s} \"*\" Order\n", .{op});
-        const lines = try cellsOf(a, source);
-        const deco = find(lines, mark) orelse return error.NoDecoration;
-        try std.testing.expectEqual(@as(u21, '1'), at(lines, deco[0] + 1, deco[1] + 1));
-        try std.testing.expectEqual(@as(u21, ' '), at(lines, deco[0], deco[1] + 1));
+        const lines = try kit.Grid.of((try render.render(a, source, .{ .max_width = 80 })).output);
+        const deco = lines.mark(mark) orelse return error.NoDecoration;
+        try std.testing.expectEqual(@as(u21, '1'), lines.at(deco.x + 1, deco.y + 1));
+        try std.testing.expectEqual(@as(u21, ' '), lines.at(deco.x + 1, deco.y));
         try std.testing.expectEqualStrings("", try omissions(a, source));
     }
 }
 
 test "below a horizontal decorated end the label starts under the base, not under the decoration" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const source =
         \\classDiagram
         \\    direction LR
         \\    Customer "1" *--> "1..*" Order
     ;
-    const lines = try cellsOf(a, source);
-    const diamond = find(lines, '◆') orelse return error.NoDiamond;
-    try std.testing.expectEqual(@as(u21, ' '), at(lines, diamond[0] + 1, diamond[1]));
-    try std.testing.expectEqual(@as(u21, '1'), at(lines, diamond[0] + 1, diamond[1] + 1));
-    const head = find(lines, '▶') orelse return error.NoHead;
-    try std.testing.expectEqual(@as(u21, ' '), at(lines, head[0] + 1, head[1]));
-    try std.testing.expectEqual(@as(u21, '*'), at(lines, head[0] + 1, head[1] - 1));
+    const lines = try kit.Grid.of((try render.render(a, source, .{ .max_width = 80 })).output);
+    const diamond = lines.mark('◆') orelse return error.NoDiamond;
+    try std.testing.expectEqual(@as(u21, ' '), lines.at(diamond.x, diamond.y + 1));
+    try std.testing.expectEqual(@as(u21, '1'), lines.at(diamond.x + 1, diamond.y + 1));
+    const head = lines.mark('▶') orelse return error.NoHead;
+    try std.testing.expectEqual(@as(u21, ' '), lines.at(head.x, head.y + 1));
+    try std.testing.expectEqual(@as(u21, '*'), lines.at(head.x - 1, head.y + 1));
     try std.testing.expectEqualStrings("", try omissions(a, source));
 }
 
 test "at an undecorated end the label starts at the first run cell past the port" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const lines = try cellsOf(a,
-        \\classDiagram
-        \\    Customer "1" --> "*" Order
-    );
-    const port = find(lines, '┬') orelse return error.NoPort;
-    try std.testing.expectEqual(@as(u21, '│'), at(lines, port[0] + 1, port[1]));
-    try std.testing.expectEqual(@as(u21, '1'), at(lines, port[0] + 1, port[1] + 1));
+    const a = kit.arena();
+    const lines = try kit.Grid.of((try render.render(a, "classDiagram\n    Customer \"1\" --> \"*\" Order", .{ .max_width = 80 })).output);
+    const port = lines.mark('┬') orelse return error.NoPort;
+    try std.testing.expectEqual(@as(u21, '│'), lines.at(port.x, port.y + 1));
+    try std.testing.expectEqual(@as(u21, '1'), lines.at(port.x + 1, port.y + 1));
 }
 
 test "a squeezed width never takes an end label: an end the column gaps cannot hold stands under its tip" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const source = "classDiagram\n  direction LR\n  Alpha \"1\" --> \"*\" Beta\n  Beta \"1\" --> \"0..5\" Gamma\n  Gamma \"1..*\" --> \"1\" Delta\n";
     var under_tip: [2]u32 = .{ 0, 0 };
     for ([_]u32{ 58, 50 }, &under_tip) |w, *n| {
-        const g = try graph.build(a, &try parse.parse(a, source));
+        const g = try kit.classGraph(source);
         const settled = try select.settle(a, g, w, .bridge);
         const s = settled.chosen.cand.sketch;
         try std.testing.expectEqual(.LR, s.direction);
@@ -522,11 +471,9 @@ test "a squeezed width never takes an end label: an end the column gaps cannot h
 }
 
 test "a vertical end run keeps its rows however short the width" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const source = "classDiagram\n  Alpha \"1\" --> \"0..many\" Beta\n  Alpha \"1\" --> \"0..many\" Gamma\n  Alpha \"1\" --> \"0..many\" Delta\n";
-    const g = try graph.build(a, &try parse.parse(a, source));
+    const g = try kit.classGraph(source);
     const settled = try select.settle(a, g, 30, .bridge);
     const s = settled.chosen.cand.sketch;
     try std.testing.expectEqual(.TD, s.direction);
@@ -535,9 +482,7 @@ test "a vertical end run keeps its rows however short the width" {
 }
 
 test "a self relation the width would cut is still drawn" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const source =
         \\classDiagram
         \\    class Node {
@@ -546,7 +491,7 @@ test "a self relation the width would cut is still drawn" {
         \\    Node --> Node : next
         \\    Node --> A
     ;
-    const g = try graph.build(a, &try parse.parse(a, source));
+    const g = try kit.classGraph(source);
     const settled = try select.settle(a, g, 50, .bridge);
     var loops: u32 = 0;
     for (settled.chosen.cand.sketch.edges) |e| loops += @intFromBool(e.from == e.to and e.polyline.len >= 2);
@@ -554,11 +499,9 @@ test "a self relation the width would cut is still drawn" {
 }
 
 test "making room keeps a multiplicity whose end run grew too short: a drawing that omits its claim is not taken" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const source = "classDiagram\n  class K5 {\n    +ID INT\n    +RUN() VOID\n  }\n  K4 --|> K1\n  K0 -- K2 : REFERS TO IT\n  K2 \"a\" .. \"bmany\" K1 : REFERS TO IT\n  K4 ..|> \"c\" K0\n  K4 \"d0..1\" --> \"e\" K0 : X\n  K1 .. K0\n  K5 ..> K1\n";
-    const g = try graph.build(a, &try parse.parse(a, source));
+    const g = try kit.classGraph(source);
     const settled = try select.settle(a, g, 64, .bridge);
     try std.testing.expectEqual(@as(u32, 0), settled.chosen.cand.sketch.slots_omitted);
     try std.testing.expect(std.mem.indexOf(u8, try omissionsAt(a, source, 64), "d0..1") == null);

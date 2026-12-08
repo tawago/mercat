@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
 const validate_mod = @import("validate.zig");
 const validate = validate_mod.validate;
@@ -22,30 +23,8 @@ fn makeNode(
     };
 }
 
-fn makeEdge(
-    id: sketch.EdgeId,
-    from: sketch.NodeId,
-    to: sketch.NodeId,
-    poly: []const sketch.Point,
-) sketch.EdgePath {
-    return .{
-        .id = id,
-        .from = from,
-        .to = to,
-        .polyline = poly,
-        .port_from = .{ .node = from, .side = .east, .offset = 0 },
-        .port_to = .{ .node = to, .side = .west, .offset = 0 },
-        .arrow_from = .none,
-        .arrow_to = .filled,
-        .label = null,
-        .kind = .solid,
-    };
-}
-
 test "ok sketch passes all validators and tallies all-zero" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const nodes = [_]sketch.NodePlacement{
         makeNode(1, 0, 0, 5, 3, null),
@@ -55,7 +34,7 @@ test "ok sketch passes all validators and tallies all-zero" {
         .{ .x = 5, .y = 1 },
         .{ .x = 10, .y = 1 },
     };
-    const edges = [_]sketch.EdgePath{makeEdge(1, 1, 2, &poly)};
+    const edges = [_]sketch.EdgePath{kit.makeEdge(1, &poly, .{ .from = 1, .to = 2 })};
 
     const s: sketch.Sketch = .{
         .bbox = .{ .x = 0, .y = 0, .w = 15, .h = 3 },
@@ -73,9 +52,7 @@ test "ok sketch passes all validators and tallies all-zero" {
 }
 
 test "edge through node interior is flagged and tallied under its own kind" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const nodes = [_]sketch.NodePlacement{
         makeNode(1, 0, 0, 5, 5, null),
@@ -86,7 +63,7 @@ test "edge through node interior is flagged and tallied under its own kind" {
         .{ .x = 5, .y = 2 },
         .{ .x = 20, .y = 2 },
     };
-    const edges = [_]sketch.EdgePath{makeEdge(1, 1, 2, &poly)};
+    const edges = [_]sketch.EdgePath{kit.makeEdge(1, &poly, .{ .from = 1, .to = 2 })};
 
     const s: sketch.Sketch = .{
         .bbox = .{ .x = 0, .y = 0, .w = 25, .h = 5 },
@@ -111,14 +88,12 @@ test "edge through node interior is flagged and tallied under its own kind" {
 }
 
 test "checkPathInteriors exempts a segment adjacent to its own edge's endpoint but flags a genuine cross by an unrelated edge" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
 
     const node_a = [_]sketch.NodePlacement{makeNode(1, 0, 0, 5, 5, null)};
 
     const poly_own = [_]sketch.Point{ .{ .x = 2, .y = 2 }, .{ .x = 2, .y = 20 } };
-    const edge_own = [_]sketch.EdgePath{makeEdge(10, 1, 99, &poly_own)};
+    const edge_own = [_]sketch.EdgePath{kit.makeEdge(10, &poly_own, .{ .from = 1, .to = 99 })};
     var v_own: std.ArrayList(validate_mod.Violation) = .empty;
     try validate_mod.checkPathInteriors(a, .{
         .bbox = .{ .x = -10, .y = 0, .w = 40, .h = 20 },
@@ -132,7 +107,7 @@ test "checkPathInteriors exempts a segment adjacent to its own edge's endpoint b
     try testing.expectEqual(@as(usize, 0), v_own.items.len);
 
     const poly_foreign = [_]sketch.Point{ .{ .x = -8, .y = 2 }, .{ .x = 13, .y = 2 } };
-    const edge_foreign = [_]sketch.EdgePath{makeEdge(11, 3, 4, &poly_foreign)};
+    const edge_foreign = [_]sketch.EdgePath{kit.makeEdge(11, &poly_foreign, .{ .from = 3, .to = 4 })};
     var v_foreign: std.ArrayList(validate_mod.Violation) = .empty;
     try validate_mod.checkPathInteriors(a, .{
         .bbox = .{ .x = -10, .y = 0, .w = 40, .h = 20 },
@@ -148,12 +123,10 @@ test "checkPathInteriors exempts a segment adjacent to its own edge's endpoint b
 }
 
 test "an edge with no polyline counts as unrouted" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    const a = kit.arena();
     const nodes = [_]sketch.NodePlacement{ makeNode(1, 0, 0, 5, 3, null), makeNode(2, 20, 0, 5, 3, null) };
-    const unrouted = makeEdge(1, 1, 2, &.{});
-    var invisible = makeEdge(2, 1, 2, &.{});
+    const unrouted = kit.makeEdge(1, &.{}, .{ .from = 1, .to = 2 });
+    var invisible = kit.makeEdge(2, &.{}, .{ .from = 1, .to = 2 });
     invisible.kind = .invisible;
     const edges = [_]sketch.EdgePath{ unrouted, invisible };
     const s: sketch.Sketch = .{

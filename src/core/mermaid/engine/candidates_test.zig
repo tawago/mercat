@@ -1,7 +1,7 @@
 const std = @import("std");
+const kit = @import("../kit_test.zig");
 const prim = @import("prim");
 const entry = @import("../flowchart/entry.zig");
-const parse = @import("../flowchart/parse.zig").parse;
 const candidates = @import("candidates.zig");
 
 const sources = [_][]const u8{
@@ -15,11 +15,9 @@ const modes = [_]prim.SubgraphEdges{ .bridge, .cross };
 
 test "the chosen candidate paints the text the render returns" {
     for (sources) |source| for (widths) |width| for (modes) |mode| {
-        var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-        defer arena.deinit();
-        const a = arena.allocator();
+        const a = kit.arena();
 
-        const graph = try parse(a, source);
+        const graph = try kit.graph(source);
         const listed = try candidates.list(a, graph, width);
         try std.testing.expect(listed.len > 0);
         const chosen = try candidates.choose(a, graph, listed, mode);

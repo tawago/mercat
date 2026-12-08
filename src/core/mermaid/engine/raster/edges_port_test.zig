@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit = @import("../../kit_test.zig");
 const sketch = @import("../sketch.zig");
 const lattice = @import("../lattice.zig");
 const edges = @import("edges.zig");
@@ -7,8 +8,7 @@ const prims = @import("geometry.zig");
 const testing = std.testing;
 
 fn sourceBorderLattice(a: std.mem.Allocator, border_y: u32) !lattice.Lattice {
-    const cells = try a.alloc(lattice.Cell, 2);
-    for (cells) |*c| c.* = lattice.Cell.empty;
+    const cells = (try kit.makeLattice(a, 1, 2)).cells;
     cells[border_y] = .{
         .occupant = .{ .node_border = .{ .node = 0, .role = .edge_s } },
         .neighbours = .{ .e = true, .w = true },
@@ -19,8 +19,7 @@ fn sourceBorderLattice(a: std.mem.Allocator, border_y: u32) !lattice.Lattice {
 }
 
 fn borderLattice3(a: std.mem.Allocator, bx: u32, by: u32, mask: lattice.Neighbours) !lattice.Lattice {
-    const cells = try a.alloc(lattice.Cell, 9);
-    for (cells) |*c| c.* = lattice.Cell.empty;
+    const cells = (try kit.makeLattice(a, 3, 3)).cells;
     cells[by * 3 + bx] = .{
         .occupant = .{ .node_border = .{ .node = 0, .role = .edge_n } },
         .neighbours = mask,
