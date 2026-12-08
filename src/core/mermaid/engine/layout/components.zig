@@ -11,9 +11,7 @@ pub fn packComponents(a: std.mem.Allocator, graph: sg.SemGraph, geom: []NodeGeom
     if (n == 0) return;
     const sets = try Sets.init(a, n);
     defer a.free(sets.parent);
-    for (graph.edges) |e| {
-        _ = sets.join(lg.real_index.get(e.from) orelse continue, lg.real_index.get(e.to) orelse continue, .lower);
-    }
+    for (graph.edges) |e| _ = sets.join(lg.real_index.get(e.from) orelse continue, lg.real_index.get(e.to) orelse continue, .lower);
     for (lg.nodes, 0..) |ln, i| switch (ln) {
         .virtual => |v| if (graph.edgeById(v.edge)) |e| {
             if (lg.real_index.get(e.from)) |fi| _ = sets.join(@intCast(i), fi, .lower);

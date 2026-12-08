@@ -186,9 +186,7 @@ fn anySelected(fan: Fan, bundles: pb.RealizedBundles) bool {
         if (!peer.shared) continue;
         const membership = membershipFor(bundles.memberships, peer.edge_id) orelse continue;
         const disposition = if (fan.direction == .out) membership.source else membership.target;
-        if (disposition) |value| {
-            if (value == .selected) return true;
-        }
+        if (disposition) |value| if (value == .selected) return true;
     }
     return false;
 }
@@ -227,9 +225,7 @@ fn processGap(a: std.mem.Allocator, rails: []const Rail, members: []const u32, f
     defer a.free(parent.parent);
     for (0..n) |i| {
         for (i + 1..n) |j| {
-            if (spansTouch(rails[members[i]], rails[members[j]])) {
-                _ = parent.join(@intCast(i), @intCast(j), .first);
-            }
+            if (spansTouch(rails[members[i]], rails[members[j]])) _ = parent.join(@intCast(i), @intCast(j), .first);
         }
     }
     var seen: std.ArrayListUnmanaged(u32) = .empty;
@@ -290,9 +286,7 @@ fn laneAssignGroup(a: std.mem.Allocator, rails: []const Rail, members: []const u
     }
     var asg = try lanes.assign(a, demands, 1);
     defer asg.deinit(a);
-    for (runs.items, claim_of) |gi, c| {
-        fans[rails[members[gi]].fan_idx].lane = asg.lane_of[c];
-    }
+    for (runs.items, claim_of) |gi, c| fans[rails[members[gi]].fan_idx].lane = asg.lane_of[c];
 }
 
 fn sameFusionClass(rails: []const Rail, members: []const u32, fans: []const Fan, x_gi: u32, y_gi: u32) bool {

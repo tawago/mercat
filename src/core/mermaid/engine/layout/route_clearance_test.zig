@@ -106,18 +106,12 @@ test "a decorated terminal's lateral neighbours refuse a foreign arm toward the 
 }
 
 test "two edges the plan attached to one port do not reserve that port's cell against each other" {
-    const sc = scene(B(&.{ .{ 0, 0, 5, 3 }, .{ 0, 10, 5, 3 }, .{ 10, 10, 5, 3 } }), &.{
-        .{ .edge = 0, .source = S2, .target = N2, .source_decorated = true },
-        .{ .edge = 1, .source = S2, .target = port(2, .north, 2), .source_decorated = true },
-    });
+    const sc = scene(B(&.{ .{ 0, 0, 5, 3 }, .{ 0, 10, 5, 3 }, .{ 10, 10, 5, 3 } }), &.{ .{ .edge = 0, .source = S2, .target = N2, .source_decorated = true }, .{ .edge = 1, .source = S2, .target = port(2, .north, 2), .source_decorated = true } });
     try expect(!try sc.reserved(1, P(&.{ .{ 2, 2 }, .{ 2, 6 }, .{ 12, 6 }, .{ 12, 10 } })));
 }
 
 test "a rail honours a foreign decorated terminal's reservation and ignores its own members'" {
-    const rail: sk.Rail = .{ .pivot = 0, .stem = P(&.{ .{ 12, 2 }, .{ 12, 7 } }), .crossbar = .{ lk.pt(2, 7), lk.pt(22, 7) }, .taps = &.{
-        .{ .edge = 0, .node = 1, .at = lk.pt(2, 7), .landing = lk.pt(2, 10) },
-        .{ .edge = 1, .node = 2, .at = lk.pt(22, 7), .landing = lk.pt(22, 10) },
-    }, .kind = .solid };
+    const rail: sk.Rail = .{ .pivot = 0, .stem = P(&.{ .{ 12, 2 }, .{ 12, 7 } }), .crossbar = .{ lk.pt(2, 7), lk.pt(22, 7) }, .taps = &.{ .{ .edge = 0, .node = 1, .at = lk.pt(2, 7), .landing = lk.pt(2, 10) }, .{ .edge = 1, .node = 2, .at = lk.pt(22, 7), .landing = lk.pt(22, 10) } }, .kind = .solid };
     const flat = B(&.{ .{ 10, 0, 5, 3 }, .{ 0, 10, 5, 3 }, .{ 20, 10, 5, 3 }, .{ 10, 10, 5, 3 } });
     const tall = B(&.{ .{ 10, 0, 5, 3 }, .{ 0, 10, 5, 3 }, .{ 20, 10, 5, 3 }, .{ 14, 8, 5, 3 } });
     try expect(!try scene(flat, &.{ .{ .edge = 0, .source = S2, .target = N2, .target_decorated = true }, .{ .edge = 1, .source = S2, .target = port(2, .north, 2), .target_decorated = true } }).railReserved(rail));
@@ -183,10 +177,7 @@ test "in a graph that refuses shared ink, a decoration's base cell refuses any o
     const b = B(&.{ .{ 0, 0, 9, 3 }, .{ 0, 9, 9, 3 } });
     const stacked = B(&.{ .{ 0, 0, 5, 3 }, .{ 2, 6, 5, 3 }, .{ 0, 14, 5, 3 } });
     for ([_]bool{ false, true }) |unshared| {
-        const sc = scene(b, &.{
-            .{ .edge = 0, .source = port(0, .south, 6), .target = port(1, .north, 1), .unshared = unshared },
-            .{ .edge = 1, .source = port(0, .south, 3), .target = port(1, .north, 3), .source_decorated = true, .unshared = unshared },
-        });
+        const sc = scene(b, &.{ .{ .edge = 0, .source = port(0, .south, 6), .target = port(1, .north, 1), .unshared = unshared }, .{ .edge = 1, .source = port(0, .south, 3), .target = port(1, .north, 3), .source_decorated = true, .unshared = unshared } });
         try eq(unshared, try sc.reserved(0, P(&.{ .{ 6, 2 }, .{ 6, 4 }, .{ 1, 4 }, .{ 1, 9 } })));
         try expect(!try sc.reserved(0, P(&.{ .{ 6, 2 }, .{ 6, 5 }, .{ 1, 5 }, .{ 1, 9 } })));
         const down = scene(stacked, &.{.{ .edge = 0, .source = S2, .target = port(2, .north, 3), .unshared = unshared }});

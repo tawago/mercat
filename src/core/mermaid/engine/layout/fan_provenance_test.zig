@@ -153,18 +153,7 @@ test "fan provenance: missing artifact stays unresolved and a private singleton 
         .{ .id = 3, .rect = .{ .x = 16, .y = 6, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{}, .cluster_id = null },
     };
     const line = [_]sketch.Point{ .{ .x = 6, .y = 2 }, .{ .x = 2, .y = 6 } };
-    const paths = [_]sketch.EdgePath{.{
-        .id = 0,
-        .from = 0,
-        .to = 1,
-        .polyline = &line,
-        .port_from = .{ .node = 0, .side = .south, .offset = 2 },
-        .port_to = .{ .node = 1, .side = .north, .offset = 2 },
-        .arrow_from = .none,
-        .arrow_to = .filled,
-        .label = null,
-        .kind = .solid,
-    }};
+    const paths = [_]sketch.EdgePath{.{ .id = 0, .from = 0, .to = 1, .polyline = &line, .port_from = .{ .node = 0, .side = .south, .offset = 2 }, .port_to = .{ .node = 1, .side = .north, .offset = 2 }, .arrow_from = .none, .arrow_to = .filled, .label = null, .kind = .solid }};
     var peers = [_]fan.FanEdge{
         .{ .edge_id = 0, .peer_idx = 1, .role = .leftmost },
         .{ .edge_id = 1, .peer_idx = 2, .role = .rightmost },

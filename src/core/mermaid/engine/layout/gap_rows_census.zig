@@ -27,18 +27,7 @@ pub const Census = struct {
     ngaps: usize,
 
     pub fn init(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGraph, geom: []const NodeGeom, plan: port_plan.Plan, supers: []const Super, departures: []const sg.NodeId, room_denied: []const sg.EdgeId, ngaps: usize) error{OutOfMemory}!Census {
-        return .{
-            .graph = graph,
-            .lg = lg,
-            .geom = geom,
-            .plan = plan,
-            .sub_gaps = try stackedGaps(a, lg, geom, @intCast(ngaps)),
-            .supers = supers,
-            .departures = departures,
-            .room_denied = room_denied,
-            .flow_down = graph.direction != .RL,
-            .ngaps = ngaps,
-        };
+        return .{ .graph = graph, .lg = lg, .geom = geom, .plan = plan, .sub_gaps = try stackedGaps(a, lg, geom, @intCast(ngaps)), .supers = supers, .departures = departures, .room_denied = room_denied, .flow_down = graph.direction != .RL, .ngaps = ngaps };
     }
 
     pub fn layerOfNode(self: Census, id: sg.NodeId) ?u32 {

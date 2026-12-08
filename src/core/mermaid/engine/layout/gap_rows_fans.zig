@@ -99,17 +99,7 @@ pub fn fanClaims(a: std.mem.Allocator, c: Census, fans: []const fan_mod.Fan, eli
             try g.taps.append(a, tap);
             try g.label_widths.append(a, p.label_width);
         }
-        for (dodges.items) |*d| try claims.append(a, .{
-            .gap = d.gap,
-            .lo = d.lo,
-            .hi = d.hi,
-            .height = 1 + @as(u32, @intFromBool(d.decorated_source)),
-            .kind = .grid_dodge,
-            .end = .entry,
-            .edges = try d.edges.toOwnedSlice(a),
-            .stems = try d.stems.toOwnedSlice(a),
-            .taps = try d.taps.toOwnedSlice(a),
-        });
+        for (dodges.items) |*d| try claims.append(a, .{ .gap = d.gap, .lo = d.lo, .hi = d.hi, .height = 1 + @as(u32, @intFromBool(d.decorated_source)), .kind = .grid_dodge, .end = .entry, .edges = try d.edges.toOwnedSlice(a), .stems = try d.stems.toOwnedSlice(a), .taps = try d.taps.toOwnedSlice(a) });
         for (groups.items) |*g| {
             if (g.lo == g.hi and !g.labeled and g.end_rows <= 1) {
                 if (g.two_headed) {

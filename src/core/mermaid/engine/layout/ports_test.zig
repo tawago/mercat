@@ -1,337 +1,155 @@
 const std = @import("std");
 const kit = @import("../../kit_test.zig");
+const lk = @import("kit_test.zig");
 const ports = @import("ports.zig");
 const pb = @import("../base/ledger.zig");
-const sg = @import("../sem_graph.zig");
 const sk = @import("../sketch.zig");
+
+const eq = lk.eq;
+const expect = lk.expect;
+const joined: pb.BundlePermits = .{ .policy = .joined };
 
 fn att(opposite: []const u8, es: pb.EndpointSide, edge_id: u32, center: i32) ports.Attachment {
     return .{ .key = .{ .opposite = opposite, .endpoint_side = es, .kind = 0, .arrow_from = 0, .arrow_to = 2, .label = null }, .edge = edge_id, .opposite_center = center };
 }
 
-fn assigned(result: ports.Allocation) ![]const ports.Assignment {
-    return switch (result) {
-        .assigned => |s| s,
-        .key_collision, .capacity_exceeded => error.TestUnexpectedResult,
-    };
-}
-
-const names = [_][]const u8{ "a", "b", "c", "d", "e", "f" };
-
-test "V-D-PORT-03: offsets follow o_i = m-(p-1)+2i with pitch 2 and corners excluded on odd and even faces" {
-    const a = kit.arena();
-    var side_len: u32 = 3;
-    while (side_len <= 13) : (side_len += 1) {
-        const m = ports.midpoint(side_len);
-        var p: u32 = 1;
-        while (p <= (side_len -| 1) / 2 and p <= names.len) : (p += 1) {
-            var atts: std.ArrayListUnmanaged(ports.Attachment) = .empty;
-            for (names[0..p], 0..) |name, i|
-                try atts.append(a, att(name, .source_exit, @intCast(i), 0));
-            const out = try assigned(try ports.allocateRuled(a, side_len, &.{}, atts.items));
-            try std.testing.expectEqual(@as(usize, p), out.len);
-            var sum: u32 = 0;
-            for (out, 0..) |assignment, i| {
-                try std.testing.expectEqual(@as(u32, @intCast(i)), assignment.ordinal);
-                try std.testing.expectEqual(m - (p - 1) + 2 * @as(u32, @intCast(i)), assignment.offset);
-                try std.testing.expect(assignment.offset >= 1);
-                try std.testing.expect(assignment.offset <= side_len - 2);
-                if (i > 0) try std.testing.expectEqual(out[i - 1].offset + 2, assignment.offset);
-                sum += assignment.offset;
-            }
-            try std.testing.expectEqual(p * m, sum);
-        }
-    }
-}
-
-test "demandDims needs 2*max+1 cells per axis, so p=3 does not fit a w=5 face" {
-    const t = std.testing;
-    try t.expect(!ports.satisfiable(5, 3));
-    const empty = ports.demandDims(.{});
-    try t.expectEqual(@as(u32, 1), empty.w_min);
-    try t.expectEqual(@as(u32, 1), empty.h_min);
-    const dims = ports.demandDims(.{ .north = 2, .south = 3, .east = 1 });
-    try t.expectEqual(@as(u32, 7), dims.w_min);
-    try t.expectEqual(@as(u32, 3), dims.h_min);
-}
-
-test "V-D-PORT-04: capacity boundary L=2p+1 allocates and L=2p fails typed" {
-    const a = kit.arena();
-    var p: u32 = 1;
-    while (p <= 4) : (p += 1) {
-        var atts: std.ArrayListUnmanaged(ports.Attachment) = .empty;
-        for (names[0..p], 0..) |name, i|
-            try atts.append(a, att(name, .source_exit, @intCast(i), 0));
-        const ok = try assigned(try ports.allocateRuled(a, 2 * p + 1, &.{}, atts.items));
-        try std.testing.expectEqual(@as(usize, p), ok.len);
-        try std.testing.expect(try ports.allocateRuled(a, 2 * p, &.{}, atts.items) == .capacity_exceeded);
-    }
-}
-
-test "attachments whose keys are byte-identical collide whatever order they arrive in" {
-    const a = kit.arena();
-    const twin_a = att("B", .source_exit, 9, 0);
-    const twin_b = att("B", .source_exit, 4, 0);
-    try std.testing.expect(try ports.allocateRuled(a, 9, &.{}, &.{ twin_a, twin_b }) == .key_collision);
-    try std.testing.expect(try ports.allocateRuled(a, 9, &.{}, &.{ twin_b, twin_a }) == .key_collision);
-}
-
-test "V-D-PORT-02: attachment input permutation yields byte-identical assignments" {
-    const a = kit.arena();
-    const base = [_]ports.Attachment{
-        att("a", .source_exit, 0, 1),
-        att("b", .source_exit, 1, 1),
-        att("c", .target_entry, 2, 5),
-        att("d", .source_exit, 3, 9),
-    };
-    const perms = [_][4]usize{
-        .{ 0, 1, 2, 3 },
-        .{ 3, 2, 1, 0 },
-        .{ 2, 0, 3, 1 },
-    };
-    const reference = try assigned(try ports.allocateRuled(a, 9, &.{}, &base));
-    for (perms) |perm| {
-        var shuffled: [4]ports.Attachment = undefined;
-        for (perm, 0..) |src, i| shuffled[i] = base[src];
-        const out = try assigned(try ports.allocateRuled(a, 9, &.{}, &shuffled));
-        try std.testing.expectEqual(reference.len, out.len);
-        for (reference, out) |want, got| {
-            try std.testing.expectEqual(want.attachment.edge, got.attachment.edge);
-            try std.testing.expectEqual(want.ordinal, got.ordinal);
-            try std.testing.expectEqual(want.offset, got.offset);
-        }
-    }
-}
-
-test "clause-6 order: opposite center is primary, K breaks ties with no-label first and pinned ordinals" {
-    const a = kit.arena();
-    var far_labeled = att("n", .source_exit, 0, 10);
-    far_labeled.key.label = "z";
-    var near_dotted = att("n", .source_exit, 1, 2);
-    near_dotted.key.kind = 1;
-    const far_plain = att("n", .source_exit, 2, 10);
-    var far_thick = att("n", .source_exit, 3, 10);
-    far_thick.key.kind = 2;
-    const far_entry = att("n", .target_entry, 4, 10);
-
-    const atts = [_]ports.Attachment{ far_labeled, near_dotted, far_plain, far_thick, far_entry };
-    const out = try assigned(try ports.allocateRuled(a, 11, &.{}, &atts));
-    const want_edges = [_]pb.EdgeId{ 1, 2, 0, 3, 4 };
-    for (want_edges, out) |edge, assignment|
-        try std.testing.expectEqual(@as(?pb.EdgeId, edge), assignment.attachment.edge);
-    for (out, 0..) |assignment, i|
-        try std.testing.expectEqual(@as(u32, 1 + 2 * @as(u32, @intCast(i))), assignment.offset);
-}
-
-test "V-D-PORT-12: a TD self-loop derives two typed terminals (east exit, north entry)" {
-    const a = kit.arena();
-    const nodes = [_]sg.Node{kit.mkNode(0, "X")};
-    const edges = [_]sg.Edge{kit.mkEdge(0, 0, 0)};
-    const graph = kit.mkGraph(.TD, &nodes, &edges);
-    const derived = try ports.derive(a, graph, .{ .policy = .joined }, .{}, .TD, &.{}, &.{});
-    try std.testing.expectEqual(@as(usize, 2), derived.len);
-    const exit = derived[0];
-    const entry = derived[1];
-    try std.testing.expectEqual(sk.Dir4.east, exit.side);
-    try std.testing.expectEqual(pb.EndpointSide.source_exit, exit.attachment.key.endpoint_side);
-    try std.testing.expectEqual(sk.Dir4.north, entry.side);
-    try std.testing.expectEqual(pb.EndpointSide.target_entry, entry.attachment.key.endpoint_side);
-    for (derived) |item| {
-        try std.testing.expectEqual(@as(pb.NodeId, 0), item.node);
-        try std.testing.expectEqualStrings("X", item.attachment.key.opposite);
-        try std.testing.expectEqual(@as(?pb.EdgeId, 0), item.attachment.edge);
-    }
-    const lr = try ports.derive(a, graph, .{ .policy = .joined }, .{}, .LR, &.{}, &.{});
-    try std.testing.expectEqual(sk.Dir4.south, lr[0].side);
-    try std.testing.expectEqual(sk.Dir4.south, lr[1].side);
-    try std.testing.expectEqual(@as(u32, 2), ports.sideDemand(lr, 0).south);
-}
-
-test "V-D-PORT-09: reversed exit and entry both derive to east in TD and get distinct offsets" {
-    const a = kit.arena();
-    const nodes = [_]sg.Node{ kit.mkNode(0, "M"), kit.mkNode(1, "X"), kit.mkNode(2, "Y") };
-    const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 2, 0) };
-    const graph = kit.mkGraph(.TD, &nodes, &edges);
-    const derived = try ports.derive(a, graph, .{ .policy = .joined }, .{}, .TD, &.{ 0, 1 }, &.{});
-    const demand = ports.sideDemand(derived, 0);
-    try std.testing.expectEqual(@as(u32, 2), demand.east);
-    try std.testing.expectEqual(@as(u32, 5), ports.demandDims(demand).h_min);
-    const east = try ports.forSide(a, derived, 0, .east);
-    const out = try assigned(try ports.allocateRuled(a, 5, &.{}, east));
-    try std.testing.expectEqual(@as(usize, 2), out.len);
-    try std.testing.expectEqual(pb.EndpointSide.source_exit, out[0].attachment.key.endpoint_side);
-    try std.testing.expectEqual(pb.EndpointSide.target_entry, out[1].attachment.key.endpoint_side);
-    try std.testing.expectEqual(@as(u32, 1), out[0].offset);
-    try std.testing.expectEqual(@as(u32, 3), out[1].offset);
-}
-
-test "derivation: a committed group consumes one rail pivot attachment keyed by its smallest member K" {
-    const a = kit.arena();
-    const nodes = [_]sg.Node{ kit.mkNode(0, "S"), kit.mkNode(1, "A"), kit.mkNode(2, "B") };
-    const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 0, 2) };
-    const graph = kit.mkGraph(.TD, &nodes, &edges);
-    const groups = [_]pb.CandidateBundle{.{ .id = 0, .direction = .out, .pivot = 0, .members = &.{ 0, 1 } }};
-    const plan: pb.BundlePermits = .{ .policy = .joined, .groups = &groups, .memberships = &.{ .{ .edge = 0, .source_group = 0, .target_group = null }, .{ .edge = 1, .source_group = 0, .target_group = null } } };
-    const bundles: pb.RealizedBundles = .{
-        .selected_bundles = &.{.{ .id = 0, .candidate_bundle = 0, .members = &.{ 0, 1 } }},
-        .memberships = &.{ .{ .edge = 0, .source = .{ .selected = 0 }, .target = null }, .{ .edge = 1, .source = .{ .selected = 0 }, .target = null } },
-    };
-    const derived = try ports.derive(a, graph, plan, bundles, .TD, &.{}, &.{});
-    const south = try ports.forSide(a, derived, 0, .south);
-    try std.testing.expectEqual(@as(usize, 1), south.len);
-    try std.testing.expectEqual(ports.AttachmentClass.rail_pivot, south[0].class);
-    try std.testing.expectEqualStrings("A", south[0].key.opposite);
-    try std.testing.expectEqual(@as(?pb.EdgeId, 0), south[0].edge);
-    try std.testing.expectEqual(@as(?pb.CandidateBundleId, 0), south[0].group);
-    try std.testing.expectEqual(@as(usize, 2), south[0].members.len);
-    try std.testing.expectEqual(@as(u32, 1), ports.sideDemand(derived, 1).north);
-    try std.testing.expectEqual(@as(u32, 1), ports.sideDemand(derived, 2).north);
-    const out = try assigned(try ports.allocateRuled(a, 7, &.{}, south));
-    try std.testing.expectEqual(@as(u32, 3), out[0].offset);
-}
-
-test "a fused union's leaf node exits through one shared attachment" {
-    const a = kit.arena();
-    const nodes = [_]sg.Node{ kit.mkNode(0, "A"), kit.mkNode(1, "B"), kit.mkNode(2, "X"), kit.mkNode(3, "Y") };
-    const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 2), kit.mkEdge(1, 0, 3), kit.mkEdge(2, 1, 2), kit.mkEdge(3, 1, 3) };
-    const graph = kit.mkGraph(.TD, &nodes, &edges);
-    const groups = [_]pb.CandidateBundle{
-        .{ .id = 0, .direction = .in, .pivot = 2, .members = &.{ 0, 2 } },
-        .{ .id = 1, .direction = .in, .pivot = 3, .members = &.{ 1, 3 } },
-    };
-    const plan: pb.BundlePermits = .{ .policy = .joined, .groups = &groups, .memberships = &.{
-        .{ .edge = 0, .source_group = null, .target_group = 0 },
-        .{ .edge = 1, .source_group = null, .target_group = 1 },
-        .{ .edge = 2, .source_group = null, .target_group = 0 },
-        .{ .edge = 3, .source_group = null, .target_group = 1 },
-    } };
-    const bundles: pb.RealizedBundles = .{
-        .selected_bundles = &.{ .{ .id = 0, .candidate_bundle = 0, .members = &.{ 0, 2 } }, .{ .id = 1, .candidate_bundle = 1, .members = &.{ 1, 3 } } },
-        .memberships = &.{
-            .{ .edge = 0, .source = null, .target = .{ .selected = 0 } },
-            .{ .edge = 1, .source = null, .target = .{ .selected = 1 } },
-            .{ .edge = 2, .source = null, .target = .{ .selected = 0 } },
-            .{ .edge = 3, .source = null, .target = .{ .selected = 1 } },
-        },
-        .fused = &.{&.{ 0, 1, 2, 3 }},
-    };
-    const derived = try ports.derive(a, graph, plan, bundles, .TD, &.{}, &.{});
-    for ([2]u32{ 0, 1 }) |src| {
-        const south = try ports.forSide(a, derived, src, .south);
-        try std.testing.expectEqual(@as(usize, 1), south.len);
-        try std.testing.expectEqual(ports.AttachmentClass.rail_pivot, south[0].class);
-        try std.testing.expectEqualStrings("X", south[0].key.opposite);
-        try std.testing.expectEqual(@as(usize, 2), south[0].members.len);
-    }
-    try std.testing.expectEqual(@as(u32, 1), ports.sideDemand(derived, 2).north);
-    var lapsed = bundles;
-    lapsed.fused = &.{};
-    const per_edge = try ports.derive(a, graph, plan, lapsed, .TD, &.{}, &.{});
-    try std.testing.expectEqual(@as(usize, 2), (try ports.forSide(a, per_edge, 0, .south)).len);
-}
-
-test "a plain forward arrival co-located with a self-loop terminal joins the side allocation" {
-    const a = kit.arena();
-    const nodes = [_]sg.Node{ kit.mkNode(0, "D"), kit.mkNode(1, "Z") };
-    const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 1, 1) };
-    const graph: sg.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &.{}, .classes = &.{}, .arena = null };
-    const derived = try ports.derive(a, graph, .{ .policy = .joined }, .{}, .TD, &.{}, &.{});
-    try std.testing.expectEqual(@as(u32, 2), ports.sideDemand(derived, 1).north);
-    const north = try ports.forSide(a, derived, 1, .north);
-    var saw_arrival = false;
-    var saw_self = false;
-    for (north) |attachment| {
-        if (attachment.edge == 0) saw_arrival = true;
-        if (attachment.edge == 1) saw_self = true;
-    }
-    try std.testing.expect(saw_arrival and saw_self);
-    const out = try assigned(try ports.allocateRuled(a, 7, &.{}, north));
-    try std.testing.expect(out[0].offset != out[1].offset);
-    try std.testing.expectEqual(@as(u32, 0), ports.sideDemand(derived, 0).south);
-    const plain_edges = [_]sg.Edge{kit.mkEdge(0, 0, 1)};
-    const plain: sg.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &plain_edges, .clusters = &.{}, .classes = &.{}, .arena = null };
-    const plain_derived = try ports.derive(a, plain, .{ .policy = .joined }, .{}, .TD, &.{}, &.{});
-    try std.testing.expectEqual(@as(usize, 0), plain_derived.len);
-}
-
-test "V-D-PORT-06: realized Km1 fan-IN derives one north pivot attachment and keeps the merged terminal" {
-    const a = kit.arena();
-    const nodes = [_]sg.Node{ kit.mkNode(0, "A"), kit.mkNode(1, "B"), kit.mkNode(2, "T") };
-    const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 2), kit.mkEdge(1, 1, 2) };
-    const graph: sg.SemGraph = .{ .direction = .TD, .nodes = &nodes, .edges = &edges, .clusters = &.{}, .classes = &.{}, .arena = null };
-    const groups = [_]pb.CandidateBundle{.{ .id = 0, .direction = .in, .pivot = 2, .members = &.{ 0, 1 } }};
-    const permit_memberships = [_]pb.BundleMembership{
-        .{ .edge = 0, .source_group = null, .target_group = 0 }, .{ .edge = 1, .source_group = null, .target_group = 0 },
-    };
-    const permit: pb.BundlePermits = .{ .policy = .joined, .groups = &groups, .memberships = &permit_memberships };
-    const memberships = [_]pb.RealizedEdgeMembership{
-        .{ .edge = 0, .source = null, .target = .{ .selected = 0 } }, .{ .edge = 1, .source = null, .target = .{ .selected = 0 } },
-    };
-    const bundles: pb.RealizedBundles = .{ .selected_bundles = &.{.{ .id = 0, .candidate_bundle = 0, .members = &.{ 0, 1 } }}, .memberships = &memberships };
-    const derived = try ports.derive(a, graph, permit, bundles, .TD, &.{}, &.{});
-    const target = try ports.forSide(a, derived, 2, .north);
-    try std.testing.expectEqual(@as(usize, 1), target.len);
-    try std.testing.expectEqual(ports.AttachmentClass.rail_pivot, target[0].class);
-    try std.testing.expectEqual(pb.EndpointSide.target_entry, target[0].key.endpoint_side);
-    try std.testing.expectEqual(@as(usize, 2), target[0].members.len);
-    const allocated = try assigned(try ports.allocateRuled(a, 7, &.{}, target));
-    try std.testing.expectEqual(@as(usize, 1), allocated.len);
-    try std.testing.expectEqual(@as(u32, 3), allocated[0].offset);
-    for ([_]u32{ 0, 1 }) |src| {
-        const exits = try ports.forSide(a, derived, src, .south);
-        try std.testing.expectEqual(@as(usize, 1), exits.len);
-        try std.testing.expectEqual(ports.AttachmentClass.independent, exits[0].class);
-        try std.testing.expectEqual(pb.EndpointSide.source_exit, exits[0].key.endpoint_side);
-    }
-}
-
-fn distinctAttachments(a: std.mem.Allocator, n: u32) ![]const ports.Attachment {
-    const out = try a.alloc(ports.Attachment, n);
-    for (out, 0..) |*slot, i| slot.* = att(try std.fmt.allocPrint(a, "n{d:0>3}", .{i}), .source_exit, @intCast(i), 0);
+fn distinct(n: u32) ![]const ports.Attachment {
+    const out = try lk.arena().alloc(ports.Attachment, n);
+    for (out, 0..) |*slot, i| slot.* = att(try std.fmt.allocPrint(lk.arena(), "n{d:0>3}", .{i}), .source_exit, @intCast(i), 0);
     return out;
 }
 
-test "with no rule rows a face allocates exactly the unruled offsets" {
-    const a = kit.arena();
+fn allocate(len: u32, rules: []const u32, atts: []const ports.Attachment) ![]const ports.Assignment {
+    return (try ports.allocateRuled(lk.arena(), len, rules, atts)).assigned;
+}
+
+test "offsets follow o_i = m-(p-1)+2i with pitch 2 and corners excluded on odd and even faces; with no rule rows a face allocates exactly those" {
     var len: u32 = 3;
     while (len <= 40) : (len += 1) {
-        var d: u32 = 1;
-        while (d <= (len - 1) / 2) : (d += 1) {
-            const atts = try distinctAttachments(a, d);
-            const ruled = try assigned(try ports.allocateRuled(a, len, &.{}, atts));
-            const plain = try assigned(try ports.allocateRuled(a, len, &.{}, atts));
-            for (ruled, plain, 0..) |r, p, i| {
-                try std.testing.expectEqual(ports.offsetAt(len, d, @intCast(i)), r.offset);
-                try std.testing.expectEqual(p.offset, r.offset);
+        var p: u32 = 1;
+        while (p <= (len - 1) / 2) : (p += 1) {
+            const out = try allocate(len, &.{}, try distinct(p));
+            try eq(p, out.len);
+            for (out, 0..) |assignment, k| {
+                const i: u32 = @intCast(k);
+                try eq(.{ i, len / 2 - (p - 1) + 2 * i, ports.offsetAt(len, p, i) }, .{ assignment.ordinal, assignment.offset, assignment.offset });
+                try expect(assignment.offset >= 1 and assignment.offset <= len - 2);
             }
         }
     }
 }
 
+test "demandDims needs 2*max+1 cells per axis, so p=3 does not fit a w=5 face; the capacity boundary L=2p+1 allocates and L=2p fails typed" {
+    try expect(!ports.satisfiable(5, 3));
+    try eq(ports.MinDims{ .w_min = 1, .h_min = 1 }, ports.demandDims(.{}));
+    try eq(ports.MinDims{ .w_min = 7, .h_min = 3 }, ports.demandDims(.{ .north = 2, .south = 3, .east = 1 }));
+    for (1..5) |k| {
+        const p: u32 = @intCast(k);
+        try eq(p, (try allocate(2 * p + 1, &.{}, try distinct(p))).len);
+        try expect(try ports.allocateRuled(lk.arena(), 2 * p, &.{}, try distinct(p)) == .capacity_exceeded);
+    }
+}
+
+test "attachments whose keys are byte-identical collide whatever order they arrive in; any other permutation yields the same assignments" {
+    const twins = [_]ports.Attachment{ att("B", .source_exit, 9, 0), att("B", .source_exit, 4, 0) };
+    try expect(try ports.allocateRuled(lk.arena(), 9, &.{}, &twins) == .key_collision);
+    try expect(try ports.allocateRuled(lk.arena(), 9, &.{}, &.{ twins[1], twins[0] }) == .key_collision);
+    const base = [_]ports.Attachment{ att("a", .source_exit, 0, 1), att("b", .source_exit, 1, 1), att("c", .target_entry, 2, 5), att("d", .source_exit, 3, 9) };
+    const reference = try allocate(9, &.{}, &base);
+    for ([_][4]usize{ .{ 3, 2, 1, 0 }, .{ 2, 0, 3, 1 } }) |perm| {
+        var shuffled: [4]ports.Attachment = undefined;
+        for (perm, &shuffled) |src, *s| s.* = base[src];
+        for (reference, try allocate(9, &.{}, &shuffled)) |want, got| try eq(.{ want.attachment.edge, want.ordinal, want.offset }, .{ got.attachment.edge, got.ordinal, got.offset });
+    }
+}
+
+test "the face order: opposite center is primary, the key breaks ties with no-label first and pinned ordinals" {
+    var atts = [_]ports.Attachment{ att("n", .source_exit, 0, 10), att("n", .source_exit, 1, 2), att("n", .source_exit, 2, 10), att("n", .source_exit, 3, 10), att("n", .target_entry, 4, 10) };
+    atts[0].key.label = "z";
+    atts[1].key.kind = 1;
+    atts[3].key.kind = 2;
+    for (try allocate(11, &.{}, &atts), [_]pb.EdgeId{ 1, 2, 0, 3, 4 }, 0..) |assignment, edge, i| try eq(.{ @as(?pb.EdgeId, edge), 1 + 2 * @as(u32, @intCast(i)) }, .{ assignment.attachment.edge, assignment.offset });
+}
+
 test "a ruled face keeps every port off its rule rows, apart and inside the corners, up to its free capacity" {
-    const a = kit.arena();
     var len: u32 = 8;
-    while (len <= 30) : (len += 1) {
-        const rule_sets = [_][]const u32{
-            &.{2},
-            &.{ 2, 5 },
-            &.{len - 3},
-            &.{ len - 3, len - 6 },
-            &.{ 1, len - 2 },
-        };
-        for (rule_sets) |rules| {
-            if (std.mem.max(u32, rules) >= len - 1) continue;
-            const free = ports.freeLen(len, rules);
-            var d: u32 = 1;
-            while (ports.satisfiable(free, d)) : (d += 1) {
-                const out = try assigned(try ports.allocateRuled(a, len, rules, try distinctAttachments(a, d)));
-                for (out, 0..) |assignment, i| {
-                    try std.testing.expect(std.mem.indexOfScalar(u32, rules, assignment.offset) == null);
-                    try std.testing.expect(assignment.offset >= 1 and assignment.offset <= len - 2);
-                    if (i > 0) try std.testing.expect(assignment.offset >= out[i - 1].offset + 2);
-                }
+    while (len <= 30) : (len += 1) for ([_][]const u32{ &.{2}, &.{ 2, 5 }, &.{len - 3}, &.{ len - 3, len - 6 }, &.{ 1, len - 2 } }) |rules| {
+        if (std.mem.max(u32, rules) >= len - 1) continue;
+        var d: u32 = 1;
+        while (ports.satisfiable(ports.freeLen(len, rules), d)) : (d += 1) {
+            const out = try allocate(len, rules, try distinct(d));
+            for (out, 0..) |assignment, i| {
+                try expect(std.mem.indexOfScalar(u32, rules, assignment.offset) == null and assignment.offset >= 1 and assignment.offset <= len - 2);
+                if (i > 0) try expect(assignment.offset >= out[i - 1].offset + 2);
             }
-            try std.testing.expect(try ports.allocateRuled(a, len, rules, try distinctAttachments(a, d)) == .capacity_exceeded);
+        }
+        try expect(try ports.allocateRuled(lk.arena(), len, rules, try distinct(d)) == .capacity_exceeded);
+    };
+}
+
+test "a TD self-loop derives two typed terminals (east exit, north entry); a plain forward arrival beside one joins the side allocation" {
+    const a = lk.arena();
+    const loop = try kit.graph("graph TD\nX-->X");
+    const derived = try ports.derive(a, loop, joined, .{}, .TD, &.{}, &.{});
+    try eq(2, derived.len);
+    for (derived, [_]sk.Dir4{ .east, .north }, [_]pb.EndpointSide{ .source_exit, .target_entry }) |item, side, end| {
+        try eq(.{ side, end, 0, @as(?pb.EdgeId, 0) }, .{ item.side, item.attachment.key.endpoint_side, item.node, item.attachment.edge });
+        try std.testing.expectEqualStrings("X", item.attachment.key.opposite);
+    }
+    const lr = try ports.derive(a, loop, joined, .{}, .LR, &.{}, &.{});
+    try eq(.{ sk.Dir4.south, sk.Dir4.south, 2 }, .{ lr[0].side, lr[1].side, ports.sideDemand(lr, 0).south });
+    var beside = try kit.graph("graph TD\nD-->Z\nZ-->Z");
+    beside.sharing_by_place = true;
+    const both = try ports.derive(a, beside, joined, .{}, .TD, &.{}, &.{});
+    try eq(.{ 2, 0 }, .{ ports.sideDemand(both, 1).north, ports.sideDemand(both, 0).south });
+    const out = try allocate(7, &.{}, try ports.forSide(a, both, 1, .north));
+    try expect(out[0].offset != out[1].offset and out[0].attachment.edge.? != out[1].attachment.edge.?);
+    var plain = try kit.graph("graph TD\nD-->Z");
+    plain.sharing_by_place = true;
+    try eq(0, (try ports.derive(a, plain, joined, .{}, .TD, &.{}, &.{})).len);
+}
+
+test "reversed exit and entry both derive to east in TD and get distinct offsets" {
+    const a = lk.arena();
+    const derived = try ports.derive(a, try kit.graph("graph TD\nM-->X\nY-->M"), joined, .{}, .TD, &.{ 0, 1 }, &.{});
+    try eq(.{ 2, 5 }, .{ ports.sideDemand(derived, 0).east, ports.demandDims(ports.sideDemand(derived, 0)).h_min });
+    const out = try allocate(5, &.{}, try ports.forSide(a, derived, 0, .east));
+    try eq(.{ 2, pb.EndpointSide.source_exit, pb.EndpointSide.target_entry, 1, 3 }, .{ out.len, out[0].attachment.key.endpoint_side, out[1].attachment.key.endpoint_side, out[0].offset, out[1].offset });
+}
+
+test "a committed group consumes one rail pivot attachment keyed by its smallest member key, out or in, and the leaves keep their own" {
+    const a = lk.arena();
+    for ([_]pb.BundleDirection{ .out, .in }) |direction| {
+        const out = direction == .out;
+        const graph = try kit.graph(if (out) "graph TD\nS-->A\nS-->B" else "graph TD\nA\nB\nT\nA-->T\nB-->T");
+        const pivot: u32 = if (out) 0 else 2;
+        const selected: pb.MembershipDisposition = .{ .selected = 0 };
+        const plan: pb.BundlePermits = .{ .policy = .joined, .groups = &.{.{ .id = 0, .direction = direction, .pivot = pivot, .members = &.{ 0, 1 } }}, .memberships = &.{ .{ .edge = 0, .source_group = if (out) 0 else null, .target_group = if (out) null else 0 }, .{ .edge = 1, .source_group = if (out) 0 else null, .target_group = if (out) null else 0 } } };
+        const bundles: pb.RealizedBundles = .{ .selected_bundles = &.{.{ .id = 0, .candidate_bundle = 0, .members = &.{ 0, 1 } }}, .memberships = &.{ .{ .edge = 0, .source = if (out) selected else null, .target = if (out) null else selected }, .{ .edge = 1, .source = if (out) selected else null, .target = if (out) null else selected } } };
+        const derived = try ports.derive(a, graph, plan, bundles, .TD, &.{}, &.{});
+        const face = try ports.forSide(a, derived, pivot, if (out) .south else .north);
+        try eq(.{ 1, ports.AttachmentClass.rail_pivot, @as(?pb.EdgeId, 0), @as(?pb.CandidateBundleId, 0), 2 }, .{ face.len, face[0].class, face[0].edge, face[0].group, face[0].members.len });
+        try std.testing.expectEqualStrings("A", face[0].key.opposite);
+        try eq(3, (try allocate(7, &.{}, face))[0].offset);
+        for ([_]u32{ if (out) 1 else 0, if (out) 2 else 1 }) |leaf| {
+            const own = try ports.forSide(a, derived, leaf, if (out) .north else .south);
+            try eq(.{ 1, ports.AttachmentClass.independent }, .{ own.len, own[0].class });
         }
     }
+}
+
+test "a fused union's leaf node exits through one shared attachment" {
+    const a = lk.arena();
+    const graph = try kit.graph("graph TD\nA\nB\nX\nY\nA-->X\nA-->Y\nB-->X\nB-->Y");
+    const plan: pb.BundlePermits = .{ .policy = .joined, .groups = &.{ .{ .id = 0, .direction = .in, .pivot = 2, .members = &.{ 0, 2 } }, .{ .id = 1, .direction = .in, .pivot = 3, .members = &.{ 1, 3 } } }, .memberships = &.{ .{ .edge = 0, .source_group = null, .target_group = 0 }, .{ .edge = 1, .source_group = null, .target_group = 1 }, .{ .edge = 2, .source_group = null, .target_group = 0 }, .{ .edge = 3, .source_group = null, .target_group = 1 } } };
+    var bundles: pb.RealizedBundles = .{ .selected_bundles = &.{ .{ .id = 0, .candidate_bundle = 0, .members = &.{ 0, 2 } }, .{ .id = 1, .candidate_bundle = 1, .members = &.{ 1, 3 } } }, .memberships = &.{ .{ .edge = 0, .source = null, .target = .{ .selected = 0 } }, .{ .edge = 1, .source = null, .target = .{ .selected = 1 } }, .{ .edge = 2, .source = null, .target = .{ .selected = 0 } }, .{ .edge = 3, .source = null, .target = .{ .selected = 1 } } }, .fused = &.{&.{ 0, 1, 2, 3 }} };
+    const derived = try ports.derive(a, graph, plan, bundles, .TD, &.{}, &.{});
+    for ([2]u32{ 0, 1 }) |src| {
+        const south = try ports.forSide(a, derived, src, .south);
+        try eq(.{ 1, ports.AttachmentClass.rail_pivot, 2 }, .{ south.len, south[0].class, south[0].members.len });
+        try std.testing.expectEqualStrings("X", south[0].key.opposite);
+    }
+    try eq(1, ports.sideDemand(derived, 2).north);
+    bundles.fused = &.{};
+    try eq(2, (try ports.forSide(a, try ports.derive(a, graph, plan, bundles, .TD, &.{}, &.{}), 0, .south)).len);
 }

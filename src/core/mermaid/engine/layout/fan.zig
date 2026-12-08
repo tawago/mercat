@@ -257,9 +257,7 @@ pub fn assignRoles(fans: []Fan, center_x: []const i32) void {
                 return if (cx[x.peer_idx] != cx[y.peer_idx]) cx[x.peer_idx] < cx[y.peer_idx] else x.edge_id < y.edge_id;
             }
         }.lt);
-        for (f.peers, 0..) |*p, i| {
-            p.role = if (i == 0) .leftmost else if (i == f.peers.len - 1) .rightmost else if (center_x[p.peer_idx] == center_x[f.pivot_idx]) .center else .middle;
-        }
+        for (f.peers, 0..) |*p, i| p.role = if (i == 0) .leftmost else if (i == f.peers.len - 1) .rightmost else if (center_x[p.peer_idx] == center_x[f.pivot_idx]) .center else .middle;
     }
 }
 

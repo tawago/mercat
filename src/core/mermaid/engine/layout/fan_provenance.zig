@@ -43,26 +43,11 @@ fn memberFor(f: fan_mod.Fan, semantic: sg.Edge, placements: []const sketch.NodeP
         member.stands_for = semantic.stands_for;
         return member;
     }
-    return .{
-        .edge = semantic.id,
-        .endpoints = .{ semantic.from, semantic.to },
-        .sites = .{ null, null },
-        .arrows = .{ semantic.arrow_from, semantic.arrow_to },
-        .stands_for = semantic.stands_for,
-        .kind = semantic.kind,
-        .pivot_end = if (f.direction == .out) .source else .target,
-    };
+    return .{ .edge = semantic.id, .endpoints = .{ semantic.from, semantic.to }, .sites = .{ null, null }, .arrows = .{ semantic.arrow_from, semantic.arrow_to }, .stands_for = semantic.stands_for, .kind = semantic.kind, .pivot_end = if (f.direction == .out) .source else .target };
 }
 
 fn memberFromPath(f: fan_mod.Fan, path: sketch.EdgePath) rail_star.RailClaimMember {
-    return .{
-        .edge = path.id,
-        .endpoints = .{ path.from, path.to },
-        .sites = .{ path.port_from.of(path.from), path.port_to.of(path.to) },
-        .arrows = .{ path.arrow_from, path.arrow_to },
-        .kind = path.kind,
-        .pivot_end = if (f.direction == .out) .source else .target,
-    };
+    return .{ .edge = path.id, .endpoints = .{ path.from, path.to }, .sites = .{ path.port_from.of(path.from), path.port_to.of(path.to) }, .arrows = .{ path.arrow_from, path.arrow_to }, .kind = path.kind, .pivot_end = if (f.direction == .out) .source else .target };
 }
 
 fn railMember(f: fan_mod.Fan, semantic: sg.Edge, placements: []const sketch.NodePlacement, paths: []const sketch.EdgePath, rails: []const sketch.Rail) ?rail_star.RailClaimMember {

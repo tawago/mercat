@@ -145,12 +145,8 @@ fn buildSketch(a: std.mem.Allocator, graph: sg.SemGraph, lg: sugiyama.LayeredGra
         (graph.direction == .TD) and !opts.is_direction_rotated;
     const bbox = bounds.computeBbox(placements, edges_out, graph.end_labels, edges_result.polylines, edges_result.rails, slots, rail_lever, opts.max_width);
     var diagnostics: std.ArrayListUnmanaged(sketch.Diagnostic) = .empty;
-    if (bbox.w > opts.max_width) {
-        try diagnostics.append(a, .width_overflow);
-    }
-    if (opts.max_label_width != null) {
-        try diagnostics.appendSlice(a, try sizing.forcedWraps(a, graph, lg, node_lines));
-    }
+    if (bbox.w > opts.max_width) try diagnostics.append(a, .width_overflow);
+    if (opts.max_label_width != null) try diagnostics.appendSlice(a, try sizing.forcedWraps(a, graph, lg, node_lines));
 
     const rails_out = try a.alloc(sketch.Rail, edges_result.rails.len);
     for (edges_result.rails, rails_out) |b, *out| out.* = b.rail;

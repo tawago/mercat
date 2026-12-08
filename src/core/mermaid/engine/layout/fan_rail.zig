@@ -26,13 +26,7 @@ pub const Peer = struct {
 };
 
 pub fn nearPeer(edge: sg.Edge, placement: sketch.NodePlacement, port: ?sketch.Port, direction: fan_mod.Direction) Peer {
-    return .{
-        .edge = edge,
-        .placement = placement,
-        .port = port,
-        .column = placement.rect.x + @as(i32, @intCast(if (port) |pt| pt.offset else placement.rect.w / 2)),
-        .line = if (direction == .out) placement.rect.y else placement.rect.bottom() - 1,
-    };
+    return .{ .edge = edge, .placement = placement, .port = port, .column = placement.rect.x + @as(i32, @intCast(if (port) |pt| pt.offset else placement.rect.w / 2)), .line = if (direction == .out) placement.rect.y else placement.rect.bottom() - 1 };
 }
 
 pub const Resolved = struct {
@@ -139,30 +133,13 @@ pub fn build(a: std.mem.Allocator, resolved: Resolved, lane: u32) error{OutOfMem
     var max_x: i32 = sx;
     for (resolved.peers, taps) |p, *tap| {
         const landing_y: i32 = if (p.long) (if (fan_in) rail_y - 1 else rail_y + 1) else if (fan_in) p.placement.rect.bottom() - 1 else p.placement.rect.y;
-        tap.* = .{
-            .edge = p.edge.id,
-            .node = p.placement.id,
-            .at = .{ .x = p.column, .y = rail_y },
-            .landing = .{ .x = p.column, .y = landing_y },
-            .label = if (p.long) null else p.edge.label,
-            .arrow = if (fan_in) p.edge.arrow_from else p.edge.arrow_to,
-            .continues = p.long,
-            .origin = p.edge.answersAs() orelse sg.SENTINEL,
-        };
+        tap.* = .{ .edge = p.edge.id, .node = p.placement.id, .at = .{ .x = p.column, .y = rail_y }, .landing = .{ .x = p.column, .y = landing_y }, .label = if (p.long) null else p.edge.label, .arrow = if (fan_in) p.edge.arrow_from else p.edge.arrow_to, .continues = p.long, .origin = p.edge.answersAs() orelse sg.SENTINEL };
         min_x = @min(min_x, p.column);
         max_x = @max(max_x, p.column);
     }
     const first = resolved.peers[0].edge;
     return .{
-        .rail = .{
-            .pivot = pivot_p.id,
-            .stem = stem,
-            .crossbar = .{ .{ .x = min_x, .y = rail_y }, .{ .x = max_x, .y = rail_y } },
-            .taps = taps,
-            .kind = first.kind,
-            .role = if (fan_in) .fan_in_dropper else .fan_out_dropper,
-            .pivot_arrow = if (fan_in) first.arrow_to else first.arrow_from,
-        },
+        .rail = .{ .pivot = pivot_p.id, .stem = stem, .crossbar = .{ .{ .x = min_x, .y = rail_y }, .{ .x = max_x, .y = rail_y } }, .taps = taps, .kind = first.kind, .role = if (fan_in) .fan_in_dropper else .fan_out_dropper, .pivot_arrow = if (fan_in) first.arrow_to else first.arrow_from },
         .stem = stem,
         .taps = taps,
         .plain_base = resolved.plain_base,

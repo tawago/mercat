@@ -77,14 +77,7 @@ pub const DeriveError = error{ OutOfMemory, InvalidSemGraph };
 pub fn edgeAttachmentKey(graph: sg.SemGraph, edge: sg.Edge, endpoint_side: pb.EndpointSide) error{InvalidSemGraph}!tie_break.AttachmentKey {
     const opposite_id = if (endpoint_side == .source_exit) edge.to else edge.from;
     const opposite = graph.nodeById(opposite_id) orelse return error.InvalidSemGraph;
-    return .{
-        .opposite = opposite.raw_id,
-        .endpoint_side = endpoint_side,
-        .kind = tie_break.edgeKindOrdinal(edge.kind),
-        .arrow_from = tie_break.arrowEndOrdinal(edge.arrow_from),
-        .arrow_to = tie_break.arrowEndOrdinal(edge.arrow_to),
-        .label = edge.label,
-    };
+    return .{ .opposite = opposite.raw_id, .endpoint_side = endpoint_side, .kind = tie_break.edgeKindOrdinal(edge.kind), .arrow_from = tie_break.arrowEndOrdinal(edge.arrow_from), .arrow_to = tie_break.arrowEndOrdinal(edge.arrow_to), .label = edge.label };
 }
 
 pub fn derive(a: std.mem.Allocator, graph: sg.SemGraph, plan: pb.BundlePermits, bundles: pb.RealizedBundles, direction: sg.Direction, reversed_edges: []const pb.EdgeId, upper_back_edges: []const pb.EdgeId) DeriveError![]const DerivedAttachment {

@@ -72,15 +72,7 @@ pub const Order = struct {
     pub fn init(a: std.mem.Allocator, lg: LayeredGraph) error{OutOfMemory}!Order {
         var widest: usize = 0;
         for (lg.layers) |row| widest = @max(widest, row.len);
-        const order: Order = .{
-            .edges = lg.edges,
-            .back = try a.alloc(bool, lg.nodes.len),
-            .upper = try a.alloc(bool, lg.nodes.len),
-            .forward_leaf = try a.alloc(bool, lg.nodes.len),
-            .layer = try a.alloc(u32, lg.nodes.len),
-            .pos = try a.alloc(u32, lg.nodes.len),
-            .keys = try a.alloc(Key, widest),
-        };
+        const order: Order = .{ .edges = lg.edges, .back = try a.alloc(bool, lg.nodes.len), .upper = try a.alloc(bool, lg.nodes.len), .forward_leaf = try a.alloc(bool, lg.nodes.len), .layer = try a.alloc(u32, lg.nodes.len), .pos = try a.alloc(u32, lg.nodes.len), .keys = try a.alloc(Key, widest) };
         @memset(order.back, false);
         @memset(order.upper, false);
         @memset(order.forward_leaf, true);

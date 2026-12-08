@@ -284,9 +284,7 @@ pub fn pack(a: std.mem.Allocator, raw: []const Claim, posts: []const Post, bases
     const gaps = try a.alloc(GapAccount, bases.len);
     for (gaps, bases, 0..) |*g, base, gi| {
         const gap: u32 = @intCast(gi);
-        if (!try packGap(a, claims, posts, gap, true)) {
-            if (!try packGap(a, claims, posts, gap, false)) unreachable;
-        }
+        if (!try packGap(a, claims, posts, gap, true)) if (!try packGap(a, claims, posts, gap, false)) unreachable;
         var rows_used: u32 = 0;
         var base_used = false;
         for (claims) |c| {
