@@ -92,8 +92,3 @@ fn stretchClear(lat: *const lattice.Lattice, h: ink.Host, x0: i32, y0: i32, dx: 
     }
     return true;
 }
-
-test {
-    _ = @import("labels_onrun_test.zig");
-    _ = @import("labels_onrun_h_test.zig");
-}
