@@ -4,7 +4,7 @@
 
 const std = @import("std");
 const check = @import("check");
-const flowchart = @import("flowchart");
+const flowchart = @import("internals").flowchart;
 const gen = @import("gen.zig");
 const declared = @import("declared.zig").declared;
 

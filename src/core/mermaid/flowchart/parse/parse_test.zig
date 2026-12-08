@@ -1,6 +1,6 @@
 const std = @import("std");
 const parser = @import("../parse.zig");
-const sg = @import("../sem_graph.zig");
+const sg = @import("../../engine/sem_graph.zig");
 
 const parse = parser.parse;
 const Direction = sg.Direction;

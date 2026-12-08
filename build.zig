@@ -64,19 +64,20 @@ pub fn build(b: *std.Build) void {
     });
 
     const prim_mod = b.createModule(.{
-        .root_source_file = b.path("src/core/mermaid/flowchart/base/types.zig"),
+        .root_source_file = b.path("src/core/mermaid/engine/base/types.zig"),
         .target = target,
         .optimize = optimize,
     });
     prim_mod.addImport("unicode", unicode_mod);
 
-    const flowchart_mod = b.createModule(.{
-        .root_source_file = b.path("src/core/mermaid/flowchart/entry.zig"),
+    const internals_mod = b.addModule("internals", .{
+        .root_source_file = b.path("src/core/internals_api.zig"),
         .target = target,
         .optimize = optimize,
     });
-    flowchart_mod.addImport("prim", prim_mod);
-    flowchart_mod.addImport("unicode", unicode_mod);
+    internals_mod.addImport("prim", prim_mod);
+    internals_mod.addImport("text", text_mod);
+    internals_mod.addImport("unicode", unicode_mod);
 
     const root_module = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
@@ -183,7 +184,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     mermaid_props_module.addImport("check", check_mod);
-    mermaid_props_module.addImport("flowchart", flowchart_mod);
+    mermaid_props_module.addImport("internals", internals_mod);
     const mermaid_props = b.addTest(.{ .root_module = mermaid_props_module });
     const mermaid_props_run = b.addRunArtifact(mermaid_props);
     const mermaid_props_step = b.step("test-mermaid-props", "Run readback and property tests on generated flowcharts");
@@ -191,11 +192,12 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&mermaid_props_run.step);
 
     const flowchart_test_module = b.createModule(.{
-        .root_source_file = b.path("src/core/mermaid/flowchart/entry.zig"),
+        .root_source_file = b.path("src/core/internals_api.zig"),
         .target = target,
         .optimize = optimize,
     });
     flowchart_test_module.addImport("prim", prim_mod);
+    flowchart_test_module.addImport("text", text_mod);
     flowchart_test_module.addImport("unicode", unicode_mod);
     const flowchart_tests = b.addTest(.{ .root_module = flowchart_test_module });
     const flowchart_test_run = b.addRunArtifact(flowchart_tests);
@@ -248,7 +250,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
-    visual_samples_module.addImport("flowchart", flowchart_mod);
+    visual_samples_module.addImport("internals", internals_mod);
 
     const visual_samples_exe = b.addExecutable(.{
         .name = "visual-samples",
@@ -261,15 +263,6 @@ pub fn build(b: *std.Build) void {
 
     const visual_samples_step = b.step("visual-samples", "Render curated mermaid samples to docs/visual-samples.html");
     visual_samples_step.dependOn(&visual_samples_cmd.step);
-
-    const internals_mod = b.addModule("internals", .{
-        .root_source_file = b.path("src/core/internals_api.zig"),
-        .target = target,
-        .optimize = optimize,
-    });
-    internals_mod.addImport("prim", prim_mod);
-    internals_mod.addImport("text", text_mod);
-    internals_mod.addImport("unicode", unicode_mod);
 }
 
 fn findLibrary(module: *std.Build.Module, name: []const u8) ?*std.Build.Step.Compile {
@@ -301,7 +294,7 @@ fn addWasmStep(b: *std.Build) void {
     const target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .freestanding });
     const optimize: std.builtin.OptimizeMode = .ReleaseSafe;
     const unicode_mod = b.createModule(.{ .root_source_file = b.path("src/lib/unicode.zig"), .target = target, .optimize = optimize });
-    const prim_mod = b.createModule(.{ .root_source_file = b.path("src/core/mermaid/flowchart/base/types.zig"), .target = target, .optimize = optimize });
+    const prim_mod = b.createModule(.{ .root_source_file = b.path("src/core/mermaid/engine/base/types.zig"), .target = target, .optimize = optimize });
     prim_mod.addImport("unicode", unicode_mod);
     const text_mod = b.createModule(.{ .root_source_file = b.path("src/lib/text.zig"), .target = target, .optimize = optimize });
     const root = b.createModule(.{ .root_source_file = b.path("src/wasm.zig"), .target = target, .optimize = optimize });

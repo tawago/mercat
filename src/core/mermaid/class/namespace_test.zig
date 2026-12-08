@@ -3,10 +3,10 @@ const render = @import("render.zig");
 const parse = @import("parse.zig");
 const graph = @import("graph.zig");
 const check = @import("../check.zig");
-const candidates = @import("../flowchart/candidates.zig");
-const validate = @import("../flowchart/layout/validate.zig");
-const sketch = @import("../flowchart/sketch.zig");
-const sem_graph = @import("../flowchart/sem_graph.zig");
+const candidates = @import("../engine/candidates.zig");
+const validate = @import("../engine/layout/validate.zig");
+const sketch = @import("../engine/sketch.zig");
+const sem_graph = @import("../engine/sem_graph.zig");
 
 fn end(a: sem_graph.ArrowEnd) check.End {
     return switch (a) {

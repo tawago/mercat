@@ -1,6 +1,6 @@
 const std = @import("std");
 const unicode = @import("unicode");
-const entry = @import("entry.zig");
+const entry = @import("../flowchart/entry.zig");
 
 const testing = std.testing;
 
@@ -60,7 +60,7 @@ fn columnRange(line: []const u8, start: usize, end: usize) unicode.MeasureError!
 }
 
 fn renderPlain(source: []const u8) ![]const u8 {
-    const result = try entry.renderFlowchart(testing.allocator, source, .{ .max_width = budget });
+    const result = try entry.render(testing.allocator, source, .{ .max_width = budget });
     if (result.is_fallback) return error.RenderFellBack;
     return result.output;
 }

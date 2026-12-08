@@ -1,5 +1,5 @@
 const std = @import("std");
-const sg = @import("../sem_graph.zig");
+const sg = @import("../../engine/sem_graph.zig");
 const scanner = @import("scanner.zig");
 const token = @import("token.zig");
 

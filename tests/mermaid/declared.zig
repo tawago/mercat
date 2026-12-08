@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const check = @import("check");
-const flowchart = @import("flowchart");
+const flowchart = @import("internals").flowchart;
 
 /// Parses `source` and lists its node labels and drawn edges.
 pub fn declared(arena: std.mem.Allocator, source: []const u8) !check.Declared {

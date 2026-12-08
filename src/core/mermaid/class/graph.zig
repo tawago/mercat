@@ -4,12 +4,11 @@
 //! relations of one kind share ink; each namespace that holds anything is a cluster titled by its name.
 
 const std = @import("std");
-const flowchart = @import("../flowchart/entry.zig");
 const prim = @import("prim");
 const model = @import("model.zig");
 const relation = @import("relation.zig");
 
-const sg = flowchart.sem_graph;
+const sg = @import("../engine/sem_graph.zig");
 
 /// Both classes sit in the same innermost namespace, or in none.
 fn sameNamespace(d: *const model.Diagram, x: usize, y: usize) bool {
@@ -87,7 +86,7 @@ pub fn build(arena: std.mem.Allocator, d: *const model.Diagram) !sg.SemGraph {
         n.* = .{
             .id = @intCast(d.classes.items.len + k),
             .raw_id = try std.fmt.allocPrint(arena, "`note{d}`", .{k}),
-            .label = try flowchart.labelBreaks(arena, note.text),
+            .label = try prim.labelBreaks(arena, note.text),
             .shape = .round,
             .classes = &.{},
             .cluster = null,

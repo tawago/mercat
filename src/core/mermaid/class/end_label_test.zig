@@ -2,8 +2,8 @@ const std = @import("std");
 const render = @import("render.zig");
 const parse = @import("parse.zig");
 const graph = @import("graph.zig");
-const entry = @import("../flowchart/entry.zig");
-const select = @import("../flowchart/select.zig");
+const entry = @import("../engine/render.zig");
+const select = @import("../engine/select.zig");
 
 fn expectGrid(source: []const u8, want: []const u8) !void {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);

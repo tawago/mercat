@@ -1,5 +1,4 @@
 const std = @import("std");
-const prim = @import("prim");
 const scanner = @import("scanner.zig");
 
 const Scanner = scanner.Scanner;
@@ -82,15 +81,4 @@ test "unquote trims blanks and one matching pair of quotes" {
     try t.expectEqualStrings("a b", scanner.unquote("'a b'"));
     try t.expectEqualStrings("\"a'", scanner.unquote("\"a'"));
     try t.expectEqualStrings("\"", scanner.unquote("\""));
-}
-
-test "line breaks become the label line break; a break marker tolerates blanks and a slash" {
-    var arena = std.heap.ArenaAllocator.init(t.allocator);
-    defer arena.deinit();
-    const lb = [_]u8{prim.LINE_BREAK};
-    for ([_][2][]const u8{
-        .{ "a<br>b<BR />c\\nd<br", "a" ++ lb ++ "b" ++ lb ++ "c" ++ lb ++ "d<br" },
-        .{ "a<br  />b<br/>c<br\t>d", "a" ++ lb ++ "b" ++ lb ++ "c" ++ lb ++ "d" },
-        .{ "plain <b> text", "plain <b> text" },
-    }) |c| try t.expectEqualStrings(c[1], try scanner.breaks(arena.allocator(), c[0]));
 }

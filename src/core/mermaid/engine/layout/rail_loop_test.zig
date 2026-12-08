@@ -1,5 +1,5 @@
 const std = @import("std");
-const parse = @import("../parse.zig").parse;
+const parse = @import("../../flowchart/parse.zig").parse;
 const permits = @import("../ledger/permits.zig");
 const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");

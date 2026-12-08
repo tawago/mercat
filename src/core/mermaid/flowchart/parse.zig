@@ -2,7 +2,8 @@
 //! skipped and counted; a failing line with a link operator fails the whole parse.
 
 const std = @import("std");
-const sg = @import("sem_graph.zig");
+const prim = @import("prim");
+const sg = @import("../engine/sem_graph.zig");
 const Builder = @import("parse/builder.zig").Builder;
 const scanner = @import("parse/scanner.zig");
 const shape_reader = @import("parse/shape.zig");
@@ -138,7 +139,7 @@ const Parser = struct {
         const o = p.peek();
         if (o.kind == .open and o.bracket == '[') {
             _ = p.take();
-            label = try scanner.breaks(p.b.a, p.sc.rawUntil(']'));
+            label = try prim.labelBreaks(p.b.a, p.sc.rawUntil(']'));
         }
         p.skipLine();
         try p.b.openCluster(raw_id, label);
@@ -247,7 +248,7 @@ const Parser = struct {
                 _ = p.take();
                 label = p.sc.rawUntil('|');
             }
-            if (label) |text| label = try scanner.breaks(a, text);
+            if (label) |text| label = try prim.labelBreaks(a, text);
             p.targets.clearRetainingCapacity();
             try p.targets.append(a, try p.ref(false));
             while (p.peek().kind == .amp) {
@@ -280,7 +281,7 @@ const Parser = struct {
         const id = try p.b.node(t.text);
         if (after == .open) {
             const shaped = shape_reader.read(&p.sc);
-            const label = if (shaped.label.len > 0) try scanner.breaks(p.b.a, shaped.label) else null;
+            const label = if (shaped.label.len > 0) try prim.labelBreaks(p.b.a, shaped.label) else null;
             p.b.declare(id, shaped.shape, label);
         }
         try p.classSuffix(t.text);

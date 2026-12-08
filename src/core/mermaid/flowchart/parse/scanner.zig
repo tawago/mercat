@@ -2,7 +2,6 @@
 //! punctuation, raw spans and line-break markers. It knows no grammar.
 
 const std = @import("std");
-const prim = @import("prim");
 
 pub const Kind = enum { word, string, open, close, pipe, semicolon, comma, colon, amp, newline, eof, other };
 
@@ -146,39 +145,4 @@ pub fn unquote(text: []const u8) []const u8 {
     const t = std.mem.trimEnd(u8, std.mem.trimStart(u8, text, " \t"), " \t\r");
     if (t.len >= 2 and (t[0] == '"' or t[0] == '\'') and t[t.len - 1] == t[0]) return t[1 .. t.len - 1];
     return t;
-}
-
-/// `text` with every line-break marker (`<br>`, `<br/>`, `<BR />`, literal `\n`) replaced by
-/// the label line break; the same slice when there is none.
-pub fn breaks(a: std.mem.Allocator, text: []const u8) error{OutOfMemory}![]const u8 {
-    var first: usize = 0;
-    while (first < text.len and breakAt(text, first) == null) first += 1;
-    if (first == text.len) return text;
-    var out: std.ArrayList(u8) = .empty;
-    try out.appendSlice(a, text[0..first]);
-    var i = first;
-    while (i < text.len) {
-        if (breakAt(text, i)) |n| {
-            try out.append(a, prim.LINE_BREAK);
-            i += n;
-        } else {
-            try out.append(a, text[i]);
-            i += 1;
-        }
-    }
-    return out.toOwnedSlice(a);
-}
-
-fn breakAt(text: []const u8, i: usize) ?usize {
-    if (i + 1 < text.len and text[i] == '\\' and text[i + 1] == 'n') return 2;
-    if (i + 3 >= text.len or text[i] != '<') return null;
-    if (std.ascii.toLower(text[i + 1]) != 'b' or std.ascii.toLower(text[i + 2]) != 'r') return null;
-    var j = i + 3;
-    while (j < text.len and (text[j] == ' ' or text[j] == '\t')) j += 1;
-    if (j < text.len and text[j] == '/') {
-        j += 1;
-        while (j < text.len and (text[j] == ' ' or text[j] == '\t')) j += 1;
-    }
-    if (j < text.len and text[j] == '>') return j - i + 1;
-    return null;
 }

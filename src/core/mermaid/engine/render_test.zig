@@ -1,9 +1,9 @@
 const std = @import("std");
 const ledger = @import("base/ledger.zig");
 const ladder = @import("budget.zig");
-const entry = @import("entry.zig");
+const entry = @import("../flowchart/entry.zig");
 const select = @import("select.zig");
-const parse = @import("parse.zig").parse;
+const parse = @import("../flowchart/parse.zig").parse;
 const sem_graph = @import("sem_graph.zig");
 
 test "V-D-IR-07: a clustered graph's bundles ride piece plans; the root plan stays skipped" {
@@ -54,7 +54,7 @@ test "cluster unification: a subgraph-internal fan-in realizes a rail and ships 
     try std.testing.expectEqual(@as(usize, 2), laid_out.sketch.sharing.realized.selected_bundles[0].members.len);
 
     // The shipped frame draws both members into one rail tee (└──┬──┘ alone on its row) and one head into C.
-    const rendered = try entry.renderFlowchart(std.testing.allocator, "flowchart TD\nsubgraph S\n  A --> C\n  B --> C\nend\n", .{ .max_width = 80 });
+    const rendered = try entry.render(std.testing.allocator, "flowchart TD\nsubgraph S\n  A --> C\n  B --> C\nend\n", .{ .max_width = 80 });
     defer std.testing.allocator.free(rendered.output);
     try std.testing.expect(!rendered.is_fallback);
     for ([_][]const u8{ "─ S ─", "│ A │", "│ B │", "│ C │" }) |want| try std.testing.expect(std.mem.indexOf(u8, rendered.output, want) != null);
@@ -111,7 +111,7 @@ test "cluster unification: two subgraph rails keep their own members through non
     try std.testing.expect(bundles[0].members[1] != bundles[1].members[1]);
 }
 
-fn rawId(graph: entry.sem_graph.SemGraph, id: entry.NodeId) []const u8 {
+fn rawId(graph: sem_graph.SemGraph, id: sem_graph.NodeId) []const u8 {
     for (graph.nodes) |n| if (n.id == id) return n.raw_id;
     return "?";
 }
@@ -166,7 +166,7 @@ test "omission report: an omitted label is warned once, by its declared edge and
     const chosen = try select.choose(a, graph, &result.plan, 120, .bridge);
 
     var out: std.Io.Writer.Allocating = .init(a);
-    try entry.writeOmissions(&out.writer, graph, chosen.cand.sketch, chosen.report.label_plan);
+    try @import("render.zig").writeOmissions(&out.writer, graph, chosen.cand.sketch, chosen.report.label_plan);
     try std.testing.expectEqualStrings(
         "mermaid: label \"middle-source-label\" on edge 1 (B -> T) has no room and is not drawn\n",
         out.written(),
@@ -528,8 +528,8 @@ test "colour directives change no painted byte and colour the marked node and ed
     for (cases) |case| {
         const tail = "classDef k stroke:#f00\nlinkStyle 0 stroke:#00f\n";
         const coloured_src = try std.mem.concat(a, u8, &.{ case.coloured, tail });
-        const plain = try entry.renderFlowchart(a, case.plain, .{ .max_width = 80 });
-        const coloured = try entry.renderFlowchart(a, coloured_src, .{ .max_width = 80 });
+        const plain = try entry.render(a, case.plain, .{ .max_width = 80 });
+        const coloured = try entry.render(a, coloured_src, .{ .max_width = 80 });
         try std.testing.expect(!coloured.is_fallback);
         try std.testing.expectEqualStrings(plain.output, coloured.output);
         try std.testing.expectEqual(@as(usize, 0), plain.runs.len);
@@ -578,7 +578,7 @@ test "a parsed graph rendered directly paints the same bytes and colour runs as 
     };
     for (sources) |src| {
         for ([_]u32{ 40, 120 }) |w| {
-            const via_source = try entry.renderFlowchart(a, src, .{ .max_width = w });
+            const via_source = try entry.render(a, src, .{ .max_width = w });
             const via_graph = try entry.renderGraph(a, try parse(a, src), .{ .max_width = w });
             try std.testing.expect(!via_graph.is_fallback);
             try std.testing.expectEqualStrings(via_source.output, via_graph.output);

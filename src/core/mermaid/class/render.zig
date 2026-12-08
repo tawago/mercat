@@ -2,12 +2,12 @@
 //! pipeline. Notation not drawn is reported.
 
 const std = @import("std");
-const flowchart = @import("../flowchart/entry.zig");
+const engine = @import("../engine/render.zig");
 const parse = @import("parse.zig");
 const graph = @import("graph.zig");
 const model = @import("model.zig");
 
-pub fn render(allocator: std.mem.Allocator, source: []const u8, options: flowchart.RenderOptions) !flowchart.RenderResult {
+pub fn render(allocator: std.mem.Allocator, source: []const u8, options: engine.RenderOptions) !engine.RenderResult {
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     const aa = arena.allocator();
@@ -20,7 +20,7 @@ pub fn render(allocator: std.mem.Allocator, source: []const u8, options: flowcha
     }
     try warnUndrawn(aa, &d);
 
-    var result = try flowchart.renderGraph(allocator, try graph.build(aa, &d), options);
+    var result = try engine.renderGraph(allocator, try graph.build(aa, &d), options);
     if (result.is_fallback) result.output = source;
     return result;
 }

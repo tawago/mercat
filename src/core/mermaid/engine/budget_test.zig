@@ -2,7 +2,7 @@ const std = @import("std");
 const ledger = @import("base/ledger.zig");
 const budget = @import("budget.zig");
 const sem_graph = @import("sem_graph.zig");
-const parse_mod = @import("parse.zig");
+const parse_mod = @import("../flowchart/parse.zig");
 
 const Rung = budget.Rung;
 const hasWidthOverflow = budget.hasWidthOverflow;

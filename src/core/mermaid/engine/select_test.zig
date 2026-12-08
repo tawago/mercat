@@ -7,7 +7,7 @@ const select = @import("select.zig");
 const permits_mod = @import("ledger/permits.zig");
 const raster = @import("raster.zig");
 const score_mod = @import("score.zig");
-const parse = @import("parse.zig").parse;
+const parse = @import("../flowchart/parse.zig").parse;
 
 const test_bundle_permits: ledger.BundlePermits = .{ .policy = .joined };
 

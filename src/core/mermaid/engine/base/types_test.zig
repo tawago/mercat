@@ -73,3 +73,14 @@ test "wrapAtSpaces breaks only at spaces and keeps a long word whole" {
     try std.testing.expectEqual(want.len, lines.items.len);
     for (want, lines.items) |w, got| try std.testing.expectEqualStrings(w, got);
 }
+
+test "line breaks become the label line break; a break marker tolerates blanks and a slash" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const lb = [_]u8{prim.LINE_BREAK};
+    for ([_][2][]const u8{
+        .{ "a<br>b<BR />c\\nd<br", "a" ++ lb ++ "b" ++ lb ++ "c" ++ lb ++ "d<br" },
+        .{ "a<br  />b<br/>c<br\t>d", "a" ++ lb ++ "b" ++ lb ++ "c" ++ lb ++ "d" },
+        .{ "plain <b> text", "plain <b> text" },
+    }) |c| try std.testing.expectEqualStrings(c[1], try prim.labelBreaks(arena.allocator(), c[0]));
+}

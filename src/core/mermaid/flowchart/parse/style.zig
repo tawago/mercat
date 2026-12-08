@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const prim = @import("prim");
-const sg = @import("../sem_graph.zig");
+const sg = @import("../../engine/sem_graph.zig");
 
 const Rgb = prim.Rgb;
 

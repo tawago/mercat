@@ -252,6 +252,41 @@ pub fn truncateToWidth(text: []const u8, max_w: u32) []const u8 {
 
 pub const LINE_BREAK: u8 = '\n';
 
+/// `text` with every line-break marker (`<br>`, `<br/>`, `<BR />`, literal `\n`) replaced by
+/// the label line break; the same slice when there is none.
+pub fn labelBreaks(a: std.mem.Allocator, text: []const u8) error{OutOfMemory}![]const u8 {
+    var first: usize = 0;
+    while (first < text.len and breakAt(text, first) == null) first += 1;
+    if (first == text.len) return text;
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(a, text[0..first]);
+    var i = first;
+    while (i < text.len) {
+        if (breakAt(text, i)) |n| {
+            try out.append(a, LINE_BREAK);
+            i += n;
+        } else {
+            try out.append(a, text[i]);
+            i += 1;
+        }
+    }
+    return out.toOwnedSlice(a);
+}
+
+fn breakAt(text: []const u8, i: usize) ?usize {
+    if (i + 1 < text.len and text[i] == '\\' and text[i + 1] == 'n') return 2;
+    if (i + 3 >= text.len or text[i] != '<') return null;
+    if (std.ascii.toLower(text[i + 1]) != 'b' or std.ascii.toLower(text[i + 2]) != 'r') return null;
+    var j = i + 3;
+    while (j < text.len and (text[j] == ' ' or text[j] == '\t')) j += 1;
+    if (j < text.len and text[j] == '/') {
+        j += 1;
+        while (j < text.len and (text[j] == ' ' or text[j] == '\t')) j += 1;
+    }
+    if (j < text.len and text[j] == '>') return j - i + 1;
+    return null;
+}
+
 pub fn wrapToWidth(
     allocator: std.mem.Allocator,
     text: []const u8,

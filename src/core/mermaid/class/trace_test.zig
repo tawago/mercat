@@ -3,9 +3,9 @@ const render = @import("render.zig");
 const parse = @import("parse.zig");
 const graph = @import("graph.zig");
 const check = @import("../check.zig");
-const entry = @import("../flowchart/entry.zig");
-const select = @import("../flowchart/select.zig");
-const ink_faults = @import("../flowchart/raster/ink_faults.zig");
+const entry = @import("../engine/render.zig");
+const select = @import("../engine/select.zig");
+const ink_faults = @import("../engine/raster/ink_faults.zig");
 
 fn settled(a: std.mem.Allocator, source: []const u8, width: u32) !select.Settled {
     std.testing.log_level = .err;

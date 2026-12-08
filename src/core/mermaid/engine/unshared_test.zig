@@ -3,7 +3,7 @@ const sketch_mod = @import("sketch.zig");
 const candidates = @import("candidates.zig");
 const raster = @import("raster.zig");
 const select = @import("select.zig");
-const parse = @import("parse.zig").parse;
+const parse = @import("../flowchart/parse.zig").parse;
 
 fn unshare(a: std.mem.Allocator, g: *@import("sem_graph.zig").SemGraph) !void {
     g.sharing_by_place = false;

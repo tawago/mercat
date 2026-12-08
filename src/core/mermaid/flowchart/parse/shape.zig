@@ -1,6 +1,6 @@
 //! A node's bracketed shape and label, read after its id.
 
-const sg = @import("../sem_graph.zig");
+const sg = @import("../../engine/sem_graph.zig");
 const scanner = @import("scanner.zig");
 const token = @import("token.zig");
 

@@ -1,7 +1,7 @@
 const std = @import("std");
 const prim = @import("prim");
-const entry = @import("entry.zig");
-const parse = @import("parse.zig").parse;
+const entry = @import("../flowchart/entry.zig");
+const parse = @import("../flowchart/parse.zig").parse;
 const candidates = @import("candidates.zig");
 
 /// A clustered graph (where .bridge and .cross differ), a fan, and a 12-node LR
@@ -27,7 +27,7 @@ test "the chosen candidate paints the text the render returns" {
         const chosen = try candidates.choose(a, graph, listed, mode);
         const drawn = try candidates.draw(a, listed[chosen], mode);
 
-        const rendered = try entry.renderFlowchart(std.testing.allocator, source, .{ .max_width = width, .subgraph_edges = mode });
+        const rendered = try entry.render(std.testing.allocator, source, .{ .max_width = width, .subgraph_edges = mode });
         defer std.testing.allocator.free(rendered.output);
         try std.testing.expect(!rendered.is_fallback);
         try std.testing.expectEqualStrings(rendered.output, drawn.text);

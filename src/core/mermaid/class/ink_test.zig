@@ -2,8 +2,8 @@ const std = @import("std");
 const parse = @import("parse.zig");
 const graph = @import("graph.zig");
 const check = @import("../check.zig");
-const candidates = @import("../flowchart/candidates.zig");
-const sem_graph = @import("../flowchart/sem_graph.zig");
+const candidates = @import("../engine/candidates.zig");
+const sem_graph = @import("../engine/sem_graph.zig");
 
 fn end(a: sem_graph.ArrowEnd) check.End {
     return switch (a) {
