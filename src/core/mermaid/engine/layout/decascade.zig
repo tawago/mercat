@@ -1,136 +1,86 @@
 const std = @import("std");
 const sugiyama = @import("sugiyama.zig");
-const node_geom = @import("node_geom.zig");
-
-const NodeGeom = node_geom.NodeGeom;
+const NodeGeom = @import("node_geom.zig").NodeGeom;
 
 const MIN_DRIFT: i32 = 4;
-
 const COLLISION_GAP: i32 = 2;
+const none = std.math.maxInt(i32);
 
 pub const CorridorDrop = struct { gap: u32, rows: u32 };
 
 pub fn deCascade(a: std.mem.Allocator, geom: []NodeGeom, lg: sugiyama.LayeredGraph) error{OutOfMemory}!?CorridorDrop {
-    const nl = lg.layers.len;
-    if (nl < 3) return null;
-    var margin: i32 = std.math.maxInt(i32);
-    for (lg.nodes, 0..) |ln, i| {
-        if (ln == .real and geom[i].x < margin) margin = geom[i].x;
+    if (lg.layers.len < 3) return null;
+    var margin: i32 = none;
+    for (lg.nodes, geom) |ln, g| {
+        if (ln == .real) margin = @min(margin, g.x);
     }
-    if (margin == std.math.maxInt(i32)) return null;
-    var seed_idx: ?u32 = null;
+    if (margin == none) return null;
+    var seed: ?u32 = null;
     var best_drift: i32 = MIN_DRIFT;
-    {
-        var li: usize = 0;
-        while (li < nl) : (li += 1) {
-            const sole = soleRealNode(lg, li) orelse continue;
-            const drift = geom[sole].x - margin;
-            if (drift > best_drift) {
-                best_drift = drift;
-                seed_idx = sole;
-            }
-        }
+    for (0..lg.layers.len) |li| {
+        const only = soleReal(lg, li) orelse continue;
+        if (geom[only].x - margin <= best_drift) continue;
+        best_drift = geom[only].x - margin;
+        seed = only;
     }
-    const seed = seed_idx orelse return null;
-    var head = seed;
-    while (true) {
-        const p = soleForwardParent(lg, head) orelse break;
-        if (geom[p].layer + 1 != geom[head].layer) break;
-        if (soleRealNode(lg, geom[p].layer) == null) break;
-        if (soleForwardChild(lg, p) == null) break;
+    var head = seed orelse return null;
+    while (sole(lg, head, .parent)) |p| {
+        if (geom[p].layer + 1 != geom[head].layer or soleReal(lg, geom[p].layer) == null or sole(lg, p, .child) == null) break;
         head = p;
     }
-    if (soleForwardParent(lg, head) == null) return null;
-    const lo: usize = geom[head].layer;
-    var hi = lo;
-    var cur = head;
-    while (true) {
-        const next = soleForwardChild(lg, cur) orelse break;
-        if (soleRealNode(lg, geom[next].layer) == null) break;
-        if (geom[next].layer != geom[cur].layer + 1) break;
-        hi = geom[next].layer;
-        cur = next;
-    }
-    if (hi <= lo) return null;
-
-    const n = lg.nodes.len;
-    const in_unit = try a.alloc(bool, n);
+    if (sole(lg, head, .parent) == null) return null;
+    const lo = geom[head].layer;
+    const in_unit = try a.alloc(bool, lg.nodes.len);
     defer a.free(in_unit);
     @memset(in_unit, false);
     var stack: std.ArrayListUnmanaged(u32) = .empty;
     defer stack.deinit(a);
-    {
-        var c = head;
-        in_unit[c] = true;
-        try stack.append(a, c);
-        while (true) {
-            const next = soleForwardChild(lg, c) orelse break;
-            if (soleRealNode(lg, geom[next].layer) == null) break;
-            if (geom[next].layer != geom[c].layer + 1) break;
-            if (geom[next].layer > hi) break;
-            in_unit[next] = true;
-            try stack.append(a, next);
-            c = next;
-        }
+    var cur = head;
+    while (true) {
+        in_unit[cur] = true;
+        try stack.append(a, cur);
+        const next = sole(lg, cur, .child) orelse break;
+        if (soleReal(lg, geom[next].layer) == null or geom[next].layer != geom[cur].layer + 1) break;
+        cur = next;
     }
-    while (stack.pop()) |node| {
-        for (lg.edges) |e| {
-            if (e.from != node) continue;
-            if (e.reversed) continue;
-            const t = e.to;
-            if (in_unit[t]) continue;
-            if (geom[t].layer < lo) continue;
-            in_unit[t] = true;
-            try stack.append(a, t);
-        }
+    if (geom[cur].layer <= lo) return null;
+    while (stack.pop()) |node| for (lg.edges) |e| {
+        if (e.from != node or e.reversed or in_unit[e.to] or geom[e.to].layer < lo) continue;
+        in_unit[e.to] = true;
+        try stack.append(a, e.to);
+    };
+    var unit_min: i32 = none;
+    for (lg.nodes, geom, in_unit) |ln, g, in| {
+        if (ln == .real and in) unit_min = @min(unit_min, g.x);
     }
-    var unit_min: i32 = std.math.maxInt(i32);
-    for (lg.nodes, 0..) |ln, i| {
-        if (ln == .real and in_unit[i] and geom[i].x < unit_min) unit_min = geom[i].x;
-    }
-    if (unit_min == std.math.maxInt(i32)) return null;
+    if (unit_min == none) return null;
     var delta = margin - unit_min;
     if (delta >= 0) return null;
     var floor: i32 = std.math.minInt(i32);
-    for (lg.nodes, 0..) |ln, i| {
-        if (ln != .real or !in_unit[i]) continue;
-        const layer = geom[i].layer;
-        var rail: i32 = std.math.minInt(i32);
-        for (lg.layers[layer]) |j| {
-            if (lg.nodes[j] != .real or in_unit[j]) continue;
-            if (geom[j].x >= geom[i].x) continue;
-            const r = geom[j].right();
-            if (r > rail) rail = r;
+    for (lg.nodes, geom, in_unit) |ln, g, in| {
+        if (ln != .real or !in) continue;
+        for (lg.layers[g.layer]) |j| {
+            if (lg.nodes[j] == .real and !in_unit[j] and geom[j].x < g.x) floor = @max(floor, geom[j].right() + COLLISION_GAP - g.x);
         }
-        if (rail == std.math.minInt(i32)) continue;
-        const node_floor = (rail + COLLISION_GAP) - geom[i].x;
-        if (node_floor > floor) floor = node_floor;
     }
-    if (floor != std.math.minInt(i32) and delta < floor) delta = floor;
+    delta = @max(delta, floor);
     if (delta >= 0) return null;
-    for (lg.nodes, 0..) |_, i| {
-        if (in_unit[i]) geom[i].x += delta;
+    for (geom, in_unit) |*g, in| {
+        if (in) g.x += delta;
     }
-
+    if (lo == 0) return null;
     const head_port = geom[head].centerX();
     var needs_corridor = false;
-    var fork_layer_h: i32 = 0;
-    if (lo > 0) {
-        for (lg.layers[lo - 1]) |idx| {
-            if (lg.nodes[idx] != .real or in_unit[idx]) continue;
-            const r = geom[idx].right();
-            if (geom[idx].x <= head_port and head_port <= r) {
-                needs_corridor = true;
-            }
-            const h: i32 = @intCast(geom[idx].h);
-            if (h > fork_layer_h) fork_layer_h = h;
-        }
+    var fork_layer_h: u32 = 0;
+    for (lg.layers[lo - 1]) |idx| {
+        if (lg.nodes[idx] != .real or in_unit[idx]) continue;
+        if (geom[idx].x <= head_port and head_port <= geom[idx].right()) needs_corridor = true;
+        fork_layer_h = @max(fork_layer_h, geom[idx].h);
     }
-    if (needs_corridor and fork_layer_h > 0) return .{ .gap = @intCast(lo - 1), .rows = @intCast(fork_layer_h) };
-    return null;
+    return if (needs_corridor and fork_layer_h > 0) .{ .gap = lo - 1, .rows = fork_layer_h } else null;
 }
 
-fn soleRealNode(lg: sugiyama.LayeredGraph, li: usize) ?u32 {
+fn soleReal(lg: sugiyama.LayeredGraph, li: usize) ?u32 {
     if (li >= lg.layers.len) return null;
     var found: ?u32 = null;
     for (lg.layers[li]) |idx| {
@@ -141,24 +91,12 @@ fn soleRealNode(lg: sugiyama.LayeredGraph, li: usize) ?u32 {
     return found;
 }
 
-fn soleForwardParent(lg: sugiyama.LayeredGraph, idx: u32) ?u32 {
+fn sole(lg: sugiyama.LayeredGraph, idx: u32, side: enum { parent, child }) ?u32 {
     var found: ?u32 = null;
     for (lg.edges) |e| {
-        if (e.to != idx) continue;
-        if (e.reversed) continue;
+        if ((if (side == .parent) e.to else e.from) != idx or e.reversed) continue;
         if (found != null) return null;
-        found = e.from;
-    }
-    return found;
-}
-
-fn soleForwardChild(lg: sugiyama.LayeredGraph, idx: u32) ?u32 {
-    var found: ?u32 = null;
-    for (lg.edges) |e| {
-        if (e.from != idx) continue;
-        if (e.reversed) continue;
-        if (found != null) return null;
-        found = e.to;
+        found = if (side == .parent) e.from else e.to;
     }
     return found;
 }

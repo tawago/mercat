@@ -2,76 +2,67 @@ const prim = @import("prim");
 const sketch = @import("../sketch.zig");
 const fan_rail = @import("fan_rail.zig");
 
+const Extent = struct {
+    min_x: i32,
+    min_y: i32,
+    max_x: i32,
+    max_y: i32,
+
+    fn span(e: *Extent, x: i32, y: i32, right: i32, below: i32) void {
+        e.min_x = @min(e.min_x, x);
+        e.min_y = @min(e.min_y, y);
+        e.max_x = @max(e.max_x, right);
+        e.max_y = @max(e.max_y, below);
+    }
+
+    fn point(e: *Extent, pt: sketch.Point) void {
+        e.span(pt.x, pt.y, pt.x + 1, pt.y + 1);
+    }
+
+    fn label(e: *Extent, fp: LabelFootprint) void {
+        e.span(fp.lx, fp.ly, fp.lend_x, fp.ly + 1);
+    }
+};
+
 pub fn computeBbox(placements: []sketch.NodePlacement, edges: []sketch.EdgePath, end_labels: []const prim.EndLabels, polylines: [][]sketch.Point, rails: []fan_rail.Built, slots: []sketch.Slot, pressure: bool, max_width: u32) sketch.Rect {
-    if (placements.len == 0) {
-        return .{ .x = 0, .y = 0, .w = 0, .h = 0 };
-    }
-    var min_x: i32 = placements[0].rect.x;
-    var min_y: i32 = placements[0].rect.y;
-    var max_x: i32 = placements[0].rect.right();
-    var max_y: i32 = placements[0].rect.bottom();
-    for (placements) |p| {
-        if (p.rect.x < min_x) min_x = p.rect.x;
-        if (p.rect.y < min_y) min_y = p.rect.y;
-        if (p.rect.right() > max_x) max_x = p.rect.right();
-        if (p.rect.bottom() > max_y) max_y = p.rect.bottom();
-    }
-    for (edges) |e| {
-        for (e.polyline) |pt| {
-            if (pt.x < min_x) min_x = pt.x;
-            if (pt.y < min_y) min_y = pt.y;
-            if (pt.x + 1 > max_x) max_x = pt.x + 1;
-            if (pt.y + 1 > max_y) max_y = pt.y + 1;
-        }
-        endLabelReach(placements, e, end_labels, slots, min_x, max_width, &max_x, &max_y);
-        const relocatable = pressure and e.role == .back_edge;
-        if (relocatable) continue;
-        if (labelFootprint(e, false, max_width, 0)) |fp| {
-            if (fp.lx < min_x) min_x = fp.lx;
-            if (fp.ly < min_y) min_y = fp.ly;
-            if (fp.lend_x > max_x) max_x = fp.lend_x;
-            if (fp.ly + 1 > max_y) max_y = fp.ly + 1;
-        }
+    if (placements.len == 0) return .{ .x = 0, .y = 0, .w = 0, .h = 0 };
+    const first = placements[0].rect;
+    var e: Extent = .{ .min_x = first.x, .min_y = first.y, .max_x = first.right(), .max_y = first.bottom() };
+    for (placements) |p| e.span(p.rect.x, p.rect.y, p.rect.right(), p.rect.bottom());
+    for (edges) |edge| {
+        for (edge.polyline) |pt| e.point(pt);
+        endLabelReach(placements, edge, end_labels, slots, e.min_x, max_width, &e.max_x, &e.max_y);
+        if (pressure and edge.role == .back_edge) continue;
+        if (labelFootprint(edge, false, max_width, 0)) |fp| e.label(fp);
     }
     for (slots) |sl| {
-        min_y = @min(min_y, sl.row);
-        max_y = @max(max_y, sl.row + 1);
-        max_x = @max(max_x, @min(sl.last + 1, min_x + @as(i32, @intCast(max_width))));
+        e.min_y = @min(e.min_y, sl.row);
+        e.max_y = @max(e.max_y, sl.row + 1);
+        e.max_x = @max(e.max_x, @min(sl.last + 1, e.min_x + @as(i32, @intCast(max_width))));
     }
     for (rails) |b| {
         const rail = b.rail;
-        for (rail.stem) |pt| extendPoint(&min_x, &min_y, &max_x, &max_y, pt);
-        extendPoint(&min_x, &min_y, &max_x, &max_y, rail.crossbar[0]);
-        extendPoint(&min_x, &min_y, &max_x, &max_y, rail.crossbar[1]);
+        for (rail.stem) |pt| e.point(pt);
+        for (rail.crossbar) |pt| e.point(pt);
         for (rail.taps) |tap| {
-            extendPoint(&min_x, &min_y, &max_x, &max_y, tap.at);
-            extendPoint(&min_x, &min_y, &max_x, &max_y, tap.landing);
+            e.point(tap.at);
+            e.point(tap.landing);
             const lbl = tap.label orelse continue;
             if (lbl.len == 0) continue;
             const seg = rail.tapLabelSeg(tap);
             const lbl_w = prim.displayWidth(lbl);
             const anchor = prim.edgeLabelAnchor(seg[0].x, seg[0].y, seg[1].x, seg[1].y, lbl_w, .{});
-            if (anchor.x < min_x) min_x = anchor.x;
-            if (anchor.y < min_y) min_y = anchor.y;
-            if (anchor.x + @as(i32, @intCast(lbl_w)) > max_x) max_x = anchor.x + @as(i32, @intCast(lbl_w));
-            if (anchor.y + 1 > max_y) max_y = anchor.y + 1;
+            e.span(anchor.x, anchor.y, anchor.x + @as(i32, @intCast(lbl_w)), anchor.y + 1);
         }
     }
-    for (edges) |*e| {
-        if (!(pressure and e.role == .back_edge)) continue;
-        if (labelFootprint(e.*, true, max_width, max_x)) |fp| {
-            e.label_left_of_run = fp.left_of_run;
-            if (fp.lx < min_x) min_x = fp.lx;
-            if (fp.ly < min_y) min_y = fp.ly;
-            if (fp.lend_x > max_x) max_x = fp.lend_x;
-            if (fp.ly + 1 > max_y) max_y = fp.ly + 1;
-        }
+    for (edges) |*edge| {
+        if (!(pressure and edge.role == .back_edge)) continue;
+        const fp = labelFootprint(edge.*, true, max_width, e.max_x) orelse continue;
+        edge.label_left_of_run = fp.left_of_run;
+        e.label(fp);
     }
-
-    const dx: i32 = -min_x;
-    const dy: i32 = -min_y;
-    if (dx != 0 or dy != 0) {
-        const m: sketch.Motion = .{ .dx = dx, .dy = dy };
+    if (e.min_x != 0 or e.min_y != 0) {
+        const m: sketch.Motion = .{ .dx = -e.min_x, .dy = -e.min_y };
         for (placements) |*p| p.rect = m.rect(p.rect);
         for (polylines) |pts| for (pts) |*pt| {
             pt.* = m.point(pt.*);
@@ -85,20 +76,15 @@ pub fn computeBbox(placements: []sketch.NodePlacement, edges: []sketch.EdgePath,
         }
         for (slots) |*sl| sl.* = sl.moved(m);
     }
-    return .{
-        .x = 0,
-        .y = 0,
-        .w = @intCast(max_x - min_x),
-        .h = @intCast(max_y - min_y),
-    };
+    return .{ .x = 0, .y = 0, .w = @intCast(e.max_x - e.min_x), .h = @intCast(e.max_y - e.min_y) };
 }
 
 fn endLabelReach(placements: []const sketch.NodePlacement, e: sketch.EdgePath, end_labels: []const prim.EndLabels, slots: []const sketch.Slot, min_x: i32, max_width: u32, max_x: *i32, max_y: *i32) void {
     if (e.origin >= end_labels.len or e.polyline.len < 2 or e.from == e.to) return;
     const pts = e.polyline;
-    for (end_labels[e.origin], 0..) |maybe, k| {
+    labels: for (end_labels[e.origin], 0..) |maybe, k| {
         const el = maybe orelse continue;
-        if (claimed(slots, e.origin, @intCast(k))) continue;
+        for (slots) |sl| if (sl.edge == e.origin and sl.end == k) continue :labels;
         if (el.node != e.from and el.node != e.to) continue;
         const np = sketch.placementById(placements, el.node) orelse continue;
         const first = gap(np.rect, pts[0]) <= gap(np.rect, pts[pts.len - 1]);
@@ -111,66 +97,34 @@ fn endLabelReach(placements: []const sketch.NodePlacement, e: sketch.EdgePath, e
     }
 }
 
-fn claimed(slots: []const sketch.Slot, edge: sketch.EdgeId, end: u1) bool {
-    for (slots) |sl| if (sl.edge == edge and sl.end == end) return true;
-    return false;
-}
-
 fn gap(r: sketch.Rect, p: sketch.Point) i32 {
     return @max(@max(r.x - p.x, p.x - (r.right() - 1), 0), @max(r.y - p.y, p.y - (r.bottom() - 1), 0));
 }
 
-fn extendPoint(min_x: *i32, min_y: *i32, max_x: *i32, max_y: *i32, pt: sketch.Point) void {
-    if (pt.x < min_x.*) min_x.* = pt.x;
-    if (pt.y < min_y.*) min_y.* = pt.y;
-    if (pt.x + 1 > max_x.*) max_x.* = pt.x + 1;
-    if (pt.y + 1 > max_y.*) max_y.* = pt.y + 1;
-}
-
-const LabelFootprint = struct {
-    lx: i32,
-    ly: i32,
-    lend_x: i32,
-    left_of_run: bool,
-};
+const LabelFootprint = struct { lx: i32, ly: i32, lend_x: i32, left_of_run: bool };
 
 fn labelFootprint(e: sketch.EdgePath, back_ctx: bool, max_width: u32, others_right: i32) ?LabelFootprint {
     const lbl = e.label orelse return null;
     if (lbl.len == 0 or e.polyline.len < 2) return null;
-    const seg = pickMidSegmentBbox(e.polyline) orelse return null;
+    const seg = midSegment(e.polyline) orelse return null;
+    const a = seg[0];
+    const b = seg[1];
     const lbl_w = prim.displayWidth(lbl);
-    const ctx: prim.BackRailCtx = if (back_ctx) .{
-        .active = true,
-        .max_width = max_width,
-        .others_right = others_right,
-    } else .{};
-    const anchor = prim.edgeLabelAnchor(seg.a.x, seg.a.y, seg.b.x, seg.b.y, lbl_w, ctx);
-    const mid_x: i32 = @divTrunc(seg.a.x + seg.b.x, 2);
-    const roomed = !back_ctx and seg.a.x == seg.b.x and @abs(seg.b.y - seg.a.y) >= 4;
-    const lx = if (roomed) seg.a.x - @divTrunc(@as(i32, @intCast(lbl_w)) - 1, 2) else anchor.x;
-    return .{
-        .lx = lx,
-        .ly = anchor.y,
-        .lend_x = lx + @as(i32, @intCast(lbl_w)),
-        .left_of_run = anchor.x < mid_x + 2,
-    };
+    const anchor = prim.edgeLabelAnchor(a.x, a.y, b.x, b.y, lbl_w, if (back_ctx) .{ .active = true, .max_width = max_width, .others_right = others_right } else .{});
+    const roomed = !back_ctx and a.x == b.x and @abs(b.y - a.y) >= 4;
+    const lx = if (roomed) a.x - @divTrunc(@as(i32, @intCast(lbl_w)) - 1, 2) else anchor.x;
+    return .{ .lx = lx, .ly = anchor.y, .lend_x = lx + @as(i32, @intCast(lbl_w)), .left_of_run = anchor.x < @divTrunc(a.x + b.x, 2) + 2 };
 }
 
-const SegPair = struct { a: sketch.Point, b: sketch.Point };
-
-fn pickMidSegmentBbox(poly: []const sketch.Point) ?SegPair {
+fn midSegment(poly: []const sketch.Point) ?[2]sketch.Point {
     var count: usize = 0;
-    for (poly[0 .. poly.len - 1], 0..) |p, i| {
-        const q = poly[i + 1];
-        if (p.x != q.x or p.y != q.y) count += 1;
-    }
-    if (count == 0) return null;
-    const target = count / 2;
+    var legs = sketch.geom.runs(poly);
+    while (legs.next()) |leg| count += @intFromBool(!leg[0].eql(leg[1]));
+    legs = sketch.geom.runs(poly);
     var seen: usize = 0;
-    for (poly[0 .. poly.len - 1], 0..) |p, i| {
-        const q = poly[i + 1];
-        if (p.x == q.x and p.y == q.y) continue;
-        if (seen == target) return .{ .a = p, .b = q };
+    while (legs.next()) |leg| {
+        if (leg[0].eql(leg[1])) continue;
+        if (seen == count / 2) return leg;
         seen += 1;
     }
     return null;
