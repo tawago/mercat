@@ -1,13 +1,10 @@
 const std = @import("std");
 const kit = @import("../kit_test.zig");
 const render = @import("render.zig");
-const parse = @import("parse.zig");
-const graph = @import("graph.zig");
 const check = @import("../check.zig");
 const candidates = @import("../engine/candidates.zig");
 const validate = @import("../engine/layout/validate.zig");
 const sketch = @import("../engine/sketch.zig");
-const sem_graph = @import("../engine/sem_graph.zig");
 
 fn expectDrawn(source: []const u8, width: u32, want: []const u8) !void {
     const a = kit.arena();

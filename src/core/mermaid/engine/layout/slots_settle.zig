@@ -1,6 +1,5 @@
 const std = @import("std");
 const sketch = @import("../sketch.zig");
-const rp = @import("routing_polyline.zig");
 const slots = @import("slots.zig");
 const border = @import("slots_border.zig");
 
@@ -233,7 +232,6 @@ fn inkLength(edge: sketch.EdgeId, edges: []const sketch.EdgePath) i32 {
     }
     return total;
 }
-
 
 test {
     _ = @import("slots_settle_test.zig");

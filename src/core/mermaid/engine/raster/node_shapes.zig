@@ -1,4 +1,3 @@
-const std = @import("std");
 const sketch = @import("../sketch.zig");
 const lattice = @import("../lattice.zig");
 const geo = @import("geometry.zig");
@@ -116,8 +115,6 @@ fn writeInnerWall(
         else => {},
     }
 }
-
-const testing = std.testing;
 
 test {
     _ = @import("node_shapes_test.zig");

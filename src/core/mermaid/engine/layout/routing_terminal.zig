@@ -1,7 +1,6 @@
 const std = @import("std");
 const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");
-const sketch_clearance = @import("../sketch_clearance.zig");
 const sugiyama = @import("sugiyama.zig");
 const rp = @import("routing_polyline.zig");
 

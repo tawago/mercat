@@ -1,6 +1,5 @@
 const std = @import("std");
 const prim = @import("prim");
-const ledger = @import("base/ledger.zig");
 
 pub const BorderRole = enum {
     corner_nw,

@@ -1,4 +1,3 @@
-const std = @import("std");
 const prim = @import("prim");
 const sketch = @import("../sketch.zig");
 const fan_rail = @import("fan_rail.zig");

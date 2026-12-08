@@ -8,7 +8,6 @@ const relation = @import("relation.zig");
 const model = @import("model.zig");
 const check = @import("../check.zig");
 const candidates = @import("../engine/candidates.zig");
-const sem_graph = @import("../engine/sem_graph.zig");
 
 fn expectShared(source: []const u8, want: []const u8) !void {
     const a = kit.arena();

@@ -1,7 +1,5 @@
 const std = @import("std");
 const kit = @import("../kit_test.zig");
-const parse = @import("parse.zig");
-const graph = @import("graph.zig");
 const check = @import("../check.zig");
 const candidates = @import("../engine/candidates.zig");
 const sem_graph = @import("../engine/sem_graph.zig");

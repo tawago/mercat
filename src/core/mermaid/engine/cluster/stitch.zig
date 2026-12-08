@@ -50,7 +50,6 @@ const Stitcher = struct {
     arena: std.mem.Allocator,
     sr: split_mod.SplitResult,
     outer: sketch.Sketch,
-    children: []const Clustered,
     moved: []sketch.Sketch,
     parts: sketch.Parts = .{},
     piece_joins: std.ArrayListUnmanaged(stitch_sharing.PieceBundles) = .empty,
@@ -77,7 +76,6 @@ const Stitcher = struct {
             .arena = arena,
             .sr = sr,
             .outer = outer,
-            .children = children,
             .moved = moved,
             .child_claims = try arena.alloc([]const rail_star.RailClaim, sr.supers.len),
         };

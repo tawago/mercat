@@ -2,7 +2,6 @@ const std = @import("std");
 const kit = @import("../../kit_test.zig");
 const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");
-const sketch_clearance = @import("../sketch_clearance.zig");
 const coords = @import("../layout.zig");
 
 const testing = std.testing;
@@ -17,7 +16,6 @@ test "inter-layer gap is 2 rows for TD but 4 columns for LR (same graph, default
     const edges = [_]sg.Edge{kit.mkEdge(0, 0, 1)};
     const td_g = kit.mkGraph(.TD, &nodes, &edges);
     const lr_g = kit.mkGraph(.LR, &nodes, &edges);
-
 
     const s_td = try coords.layout(kit.arena(), td_g, .{});
     const s_lr = try coords.layout(kit.arena(), lr_g, .{});
@@ -59,7 +57,6 @@ test "drift compaction fires on natural TD but is suppressed by is_direction_rot
         kit.mkEdge(3, 2, 3),
     };
     const td_g = kit.mkGraph(.TD, &td_nodes, &td_edges);
-
 
     {
         const s = try coords.layout(kit.arena(), td_g, .{});

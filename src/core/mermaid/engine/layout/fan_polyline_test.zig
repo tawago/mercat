@@ -4,7 +4,6 @@ const sg = @import("../sem_graph.zig");
 const fan = @import("fan.zig");
 const fan_polyline = @import("fan_polyline.zig");
 const sketch = @import("../sketch.zig");
-const sketch_clearance = @import("../sketch_clearance.zig");
 
 const testing = std.testing;
 

@@ -2,7 +2,6 @@ const std = @import("std");
 const kit = @import("../../kit_test.zig");
 const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");
-const sketch_clearance = @import("../sketch_clearance.zig");
 const self_loops = @import("routing_self_loops.zig");
 const testing = std.testing;
 

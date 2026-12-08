@@ -2,7 +2,6 @@ const std = @import("std");
 const prim = @import("prim");
 const sg = @import("../sem_graph.zig");
 const sketch = @import("../sketch.zig");
-const rp = @import("routing_polyline.zig");
 const border = @import("slots_border.zig");
 
 const Slot = sketch.Slot;
@@ -186,7 +185,6 @@ fn entersClearing(s: Slot, own: bool, p: sketch.Point, q: sketch.Point) bool {
     }
     return false;
 }
-
 
 fn eq(p: sketch.Point, q: sketch.Point) bool {
     return p.x == q.x and p.y == q.y;

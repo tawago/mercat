@@ -1,6 +1,5 @@
 const sketch = @import("sketch.zig");
 
-const Rect = sketch.Rect;
 const NodePlacement = sketch.NodePlacement;
 const NodeId = sketch.NodeId;
 

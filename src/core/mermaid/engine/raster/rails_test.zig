@@ -5,7 +5,6 @@ const sketch = @import("../sketch.zig");
 const lattice = @import("../lattice.zig");
 const nodes_r = @import("nodes.zig");
 const rails_r = @import("rails.zig");
-const raster = @import("../raster.zig");
 
 const Raster = struct { lattice: lattice.Lattice, cells_lost: u32 };
 fn rasterizeForTest(a: std.mem.Allocator, s: sketch.Sketch) !Raster {
