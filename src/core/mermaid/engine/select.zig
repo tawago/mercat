@@ -235,8 +235,8 @@ fn sameEdgeGeometry(a: sketch_mod.Sketch, b: sketch_mod.Sketch) bool {
 }
 
 pub fn packedCandidates(aa: std.mem.Allocator, graph: sem_graph.SemGraph, bundle_permits: *const ledger.BundlePermits, max_width: u32) ![]const Candidate {
-    if (!graph.sharing_by_place or (graph.direction != .TD and graph.direction != .BT)) return &.{};
-    const packed_graph = (try motif_mod.pack.transform(aa, graph, try motif_mod.decompose(aa, graph))) orelse return &.{};
+    if (!graph.sharing_by_place) return &.{};
+    const packed_graph = (try motif_mod.pack(aa, graph)) orelse return &.{};
     const out = try aa.alloc(Candidate, 3);
     for ([_]ladder.Rung{ .natural, .tight, .truncate }, out) |rung, *c| c.* = try ladder.run(aa, packed_graph, bundle_permits, max_width, rung, .{ .pack = true });
     return out;
