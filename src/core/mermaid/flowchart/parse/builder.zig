@@ -1,13 +1,11 @@
-//! The graph under construction: nodes, edges and subgraphs in source order, plus what a subgraph
-//! endpoint needs to name one member. A skipped line is undone with `begin` and `rollback`.
-
 const std = @import("std");
-const sg = @import("../sem_graph.zig");
-const style = @import("style.zig");
+const prim = @import("prim");
+const sg = @import("../../engine/sem_graph.zig");
 const token = @import("token.zig");
 
 const NodeId = sg.NodeId;
 const ClusterId = sg.ClusterId;
+const Rgb = prim.Rgb;
 
 pub const Role = enum { source, target };
 
@@ -16,9 +14,7 @@ const ClusterRec = struct {
     label: []const u8,
     parent: ?ClusterId,
     direction: ?sg.Direction = null,
-    /// Root subgraphs have depth 1.
     depth: u32,
-    /// The last subgraph opened inside this one; null while it is open.
     end: ?ClusterId = null,
     members: std.ArrayList(NodeId) = .empty,
     subs: std.ArrayList(ClusterId) = .empty,
@@ -28,65 +24,34 @@ const Undo = struct { node: NodeId, side: u1, old: u32 };
 
 pub const Mark = struct { nodes: usize, edges: usize, attached: usize };
 
-pub const Built = struct {
-    nodes: []sg.Node,
-    edges: []const sg.Edge,
-    clusters: []const sg.Cluster,
-};
-
 pub const Builder = struct {
     a: std.mem.Allocator,
     nodes: std.ArrayList(sg.Node) = .empty,
-    /// Per node, the depth of the deepest subgraph holding both ends of an edge that leaves it
-    /// (side 0) or enters it (side 1); 0 when there is none.
     links: std.ArrayList([2]u32) = .empty,
     edges: std.ArrayList(sg.Edge) = .empty,
     clusters: std.ArrayList(ClusterRec) = .empty,
     node_ids: std.StringHashMapUnmanaged(NodeId) = .empty,
     cluster_ids: std.StringHashMapUnmanaged(ClusterId) = .empty,
-    /// The innermost open subgraph.
     open: ?ClusterId = null,
     undo: std.ArrayList(Undo) = .empty,
-    styles: style.Styles = .{},
+    classes: std.StringHashMapUnmanaged(?Rgb) = .empty,
+    attached: std.ArrayList([2][]const u8) = .empty,
+    node_strokes: std.ArrayList(struct { []const u8, Rgb }) = .empty,
+    link_strokes: std.ArrayList(struct { ?u32, Rgb }) = .empty,
 
-    pub fn init(a: std.mem.Allocator) Builder {
-        return .{ .a = a };
-    }
-
-    /// The node for `raw_id`, created in the open subgraph when it is new.
     pub fn node(b: *Builder, raw_id: []const u8) error{OutOfMemory}!NodeId {
         if (b.node_ids.get(raw_id)) |id| return id;
         const id: NodeId = @intCast(b.nodes.items.len);
-        try b.nodes.append(b.a, .{
-            .id = id,
-            .raw_id = raw_id,
-            .label = raw_id,
-            .shape = .rect,
-            .classes = &.{},
-            .cluster = b.open,
-        });
+        try b.nodes.append(b.a, .{ .id = id, .raw_id = raw_id, .label = raw_id, .shape = .rect, .classes = &.{}, .cluster = b.open, .named = id });
         try b.links.append(b.a, .{ 0, 0 });
         try b.node_ids.put(b.a, raw_id, id);
         if (b.open) |c| try b.clusters.items[c].members.append(b.a, id);
         return id;
     }
 
-    pub fn declare(b: *Builder, id: NodeId, shape: sg.NodeShape, label: ?[]const u8) void {
-        b.nodes.items[id].shape = shape;
-        if (label) |text| b.nodes.items[id].label = text;
-    }
-
     pub fn addEdge(b: *Builder, from: NodeId, to: NodeId, link: token.Link, label: ?[]const u8) error{OutOfMemory}!void {
         const id: sg.EdgeId = @intCast(b.edges.items.len);
-        try b.edges.append(b.a, .{
-            .id = id,
-            .from = from,
-            .to = to,
-            .kind = link.kind,
-            .arrow_from = link.from,
-            .arrow_to = link.to,
-            .label = label,
-        });
+        try b.edges.append(b.a, .{ .id = id, .from = from, .to = to, .kind = link.kind, .arrow_from = link.from, .arrow_to = link.to, .label = label });
         const depth = b.commonDepth(from, to);
         if (depth == 0) return;
         for ([2]NodeId{ from, to }, 0..) |n, side| {
@@ -106,7 +71,6 @@ pub const Builder = struct {
         b.open = id;
     }
 
-    /// Closes the innermost open subgraph; false when none is open.
     pub fn closeCluster(b: *Builder) bool {
         const id = b.open orelse return false;
         const c = &b.clusters.items[id];
@@ -115,50 +79,21 @@ pub const Builder = struct {
         return true;
     }
 
-    /// The latest subgraph written with this id.
-    pub fn clusterNamed(b: *const Builder, raw_id: []const u8) ?ClusterId {
-        return b.cluster_ids.get(raw_id);
-    }
-
-    pub fn setDirection(b: *Builder, direction: sg.Direction) void {
-        if (b.open) |c| b.clusters.items[c].direction = direction;
-    }
-
-    /// The node a subgraph endpoint stands for, read against the nodes and edges so far. A source
-    /// is the last member with no edge to another member, a target the first member with no edge
-    /// from another member; failing that, the last (source) or first (target) member. Null when
-    /// the subgraph holds no node yet.
     pub fn representative(b: *const Builder, cluster: ClusterId, role: Role) ?NodeId {
         const depth = b.clusters.items[cluster].depth;
-        var fallback: ?NodeId = null;
-        switch (role) {
-            .source => {
-                var i = b.nodes.items.len;
-                while (i > 0) {
-                    i -= 1;
-                    if (!b.inside(i, cluster)) continue;
-                    if (fallback == null) fallback = @intCast(i);
-                    if (b.links.items[i][0] < depth) return @intCast(i);
-                }
-            },
-            .target => for (0..b.nodes.items.len) |i| {
-                if (!b.inside(i, cluster)) continue;
-                if (fallback == null) fallback = @intCast(i);
-                if (b.links.items[i][1] < depth) return @intCast(i);
-            },
-        }
-        return fallback;
-    }
-
-    /// Whether the node is in `cluster` or a subgraph nested anywhere below it. Subgraphs are
-    /// numbered as they open, so the ones below a subgraph are the numbers just after it.
-    fn inside(b: *const Builder, node_index: usize, cluster: ClusterId) bool {
-        const holder = b.nodes.items[node_index].cluster orelse return false;
         const last = b.clusters.items[cluster].end orelse b.clusters.items.len - 1;
-        return cluster <= holder and holder <= last;
+        const count = b.nodes.items.len;
+        var first_inside: ?NodeId = null;
+        for (0..count) |k| {
+            const i = if (role == .source) count - 1 - k else k;
+            const holder = b.nodes.items[i].cluster orelse continue;
+            if (holder < cluster or holder > last) continue;
+            if (first_inside == null) first_inside = @intCast(i);
+            if (b.links.items[i][@intFromEnum(role)] < depth) return @intCast(i);
+        }
+        return first_inside;
     }
 
-    /// Depth of the smallest subgraph holding both nodes; 0 when there is none.
     fn commonDepth(b: *const Builder, a: NodeId, other: NodeId) u32 {
         var x = b.nodes.items[a].cluster orelse return 0;
         var y = b.nodes.items[other].cluster orelse return 0;
@@ -174,14 +109,11 @@ pub const Builder = struct {
         return b.clusters.items[x].depth;
     }
 
-    /// Starts a line that may be undone.
     pub fn begin(b: *Builder) Mark {
         b.undo.clearRetainingCapacity();
-        return .{ .nodes = b.nodes.items.len, .edges = b.edges.items.len, .attached = b.styles.attached.items.len };
+        return .{ .nodes = b.nodes.items.len, .edges = b.edges.items.len, .attached = b.attached.items.len };
     }
 
-    /// Drops the nodes, edges and class attachments added since `begin`. A node that existed before keeps the shape
-    /// and label the line gave it.
     pub fn rollback(b: *Builder, mark: Mark) void {
         while (b.undo.pop()) |u| b.links.items[u.node][u.side] = u.old;
         while (b.nodes.items.len > mark.nodes) {
@@ -191,12 +123,14 @@ pub const Builder = struct {
             if (n.cluster) |c| _ = b.clusters.items[c].members.pop();
         }
         b.edges.shrinkRetainingCapacity(mark.edges);
-        b.styles.attached.shrinkRetainingCapacity(mark.attached);
+        b.attached.shrinkRetainingCapacity(mark.attached);
     }
 
-    /// The finished graph: subgraphs that hold no node, directly or below, are dropped and the
-    /// rest renumbered.
-    pub fn finish(b: *Builder) error{OutOfMemory}!Built {
+    pub fn stroke(b: *const Builder, class: []const u8) ?Rgb {
+        return b.classes.get(class) orelse null;
+    }
+
+    pub fn finish(b: *Builder) error{OutOfMemory}!sg.SemGraph {
         const n = b.clusters.items.len;
         const keep = try b.a.alloc(bool, n);
         var i = n;
@@ -210,7 +144,7 @@ pub const Builder = struct {
         var kept: ClusterId = 0;
         for (keep, renumber) |k, *r| {
             r.* = kept;
-            if (k) kept += 1;
+            kept += @intFromBool(k);
         }
         const clusters = try b.a.alloc(sg.Cluster, kept);
         for (b.clusters.items, keep, renumber) |*c, k, id| {
@@ -221,24 +155,62 @@ pub const Builder = struct {
                 c.subs.items[subs] = renumber[s];
                 subs += 1;
             }
-            c.subs.shrinkRetainingCapacity(subs);
             clusters[id] = .{
                 .id = id,
                 .raw_id = c.raw_id,
                 .label = c.label,
                 .parent = if (c.parent) |p| renumber[p] else null,
-                .members = try c.members.toOwnedSlice(b.a),
-                .sub_clusters = try c.subs.toOwnedSlice(b.a),
+                .members = c.members.items,
+                .sub_clusters = c.subs.items[0..subs],
                 .direction = c.direction,
             };
         }
-        for (b.nodes.items) |*node_rec| {
-            if (node_rec.cluster) |c| node_rec.cluster = renumber[c];
+        const base = b.stroke("node") orelse b.stroke("default");
+        for (b.nodes.items) |*rec| {
+            if (rec.cluster) |c| rec.cluster = renumber[c];
+            rec.outline = base;
+            for (b.attached.items) |at| if (std.mem.eql(u8, at[0], rec.raw_id)) {
+                if (b.stroke(at[1])) |rgb| rec.outline = rgb;
+            };
+            for (b.node_strokes.items) |ns| if (std.mem.eql(u8, ns[0], rec.raw_id)) {
+                rec.outline = ns[1];
+            };
         }
-        return .{
-            .nodes = try b.nodes.toOwnedSlice(b.a),
-            .edges = try b.edges.toOwnedSlice(b.a),
-            .clusters = clusters,
-        };
+        const edges = b.edges.items;
+        var colours: []?Rgb = &.{};
+        if (b.link_strokes.items.len != 0 and edges.len != 0) {
+            colours = try b.a.alloc(?Rgb, edges.len);
+            @memset(colours, null);
+            for (b.link_strokes.items) |l| if (l[0] == null) @memset(colours, l[1]);
+            for (b.link_strokes.items) |l| if (l[0]) |at| if (at < edges.len) {
+                colours[at] = l[1];
+            };
+        }
+        return .{ .direction = .TD, .nodes = b.nodes.items, .edges = edges, .clusters = clusters, .classes = &.{}, .edge_colours = colours, .arena = null };
     }
 };
+
+pub fn strokeOf(text: []const u8) ?Rgb {
+    const flag = "!important";
+    var found: ?Rgb = null;
+    var props = std.mem.splitScalar(u8, text, ',');
+    while (props.next()) |prop| {
+        const colon = std.mem.indexOfScalar(u8, prop, ':') orelse continue;
+        if (!std.mem.eql(u8, std.mem.trim(u8, prop[0..colon], " \t\r"), "stroke")) continue;
+        var value = std.mem.trim(u8, prop[colon + 1 ..], " \t\r;");
+        if (std.mem.endsWith(u8, value, flag)) value = std.mem.trimEnd(u8, value[0 .. value.len - flag.len], " \t");
+        found = if (value.len > 0 and value[0] == '#') Rgb.fromHex(value[1..]) else null;
+    }
+    return found;
+}
+
+pub fn linkProps(text: []const u8) []const u8 {
+    const rest = std.mem.trimStart(u8, text, " \t");
+    const word = "interpolate";
+    if (!std.mem.startsWith(u8, rest, word)) return text;
+    const after = rest[word.len..];
+    if (after.len == 0 or (after[0] != ' ' and after[0] != '\t')) return text;
+    const curve = std.mem.trimStart(u8, after, " \t");
+    const end = std.mem.indexOfAny(u8, curve, " \t") orelse curve.len;
+    return curve[end..];
+}

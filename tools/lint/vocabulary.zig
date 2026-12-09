@@ -36,7 +36,7 @@ pub const table = [_]Row{
     },
     .{
         .token = "lanes.Demand",
-        .why = "renamed lanes.LaneClaim (rename wave A); the qualified old spelling is retired",
+        .why = "renamed lanes.LaneClaim; the qualified old spelling is retired",
     },
     .{
         .token = "pub const Demand",
@@ -47,11 +47,11 @@ pub const table = [_]Row{
         .token = "PiercesRect",
         .why = "columnPiercesRect/rowPiercesRect are columnIntrudesRect/rowIntrudesRect: they detect illegal strict-interior intrusion; 'pierce' is reserved for licensed border-crossing corridors",
     },
-    .{ .token = "polyPierces", .why = "renamed polyIntrudes (rename wave A)" },
-    .{ .token = "finalLegPierces", .why = "renamed finalLegIntrudes (rename wave A)" },
+    .{ .token = "polyPierces", .why = "renamed polyIntrudes" },
+    .{ .token = "finalLegPierces", .why = "renamed finalLegIntrudes" },
     .{
         .token = "mergeSourceBorder",
-        .why = "renamed drawPortStroke (rename wave B): it draws the departure port stroke on the source node border",
+        .why = "renamed drawPortStroke: it draws the departure port stroke on the source node border",
     },
     .{
         .token = "repairReciprocalArms",
@@ -59,15 +59,15 @@ pub const table = [_]Row{
     },
     .{
         .token = "repairReciprocalStrokes",
-        .why = "DELETED mechanism: the post-walk pass that re-added a neighbour bit toward any reciprocating edge_segment. It ran before the side table was attached and was handed no crossing context, so it could not tell a legal bundle sharer from the foreign arm the crossing rule had just refused — and it put both back, painting a junction no source declares. The remedy for a false disconnect is evidence upstream (declare the sharing relation as a ledger.Bundle so the refusal never fires on a legal sharer), never an additive repair downstream. raster/reconcile.zig CLEARS only",
+        .why = "DELETED mechanism: the post-walk pass that re-added a neighbour bit toward any reciprocating edge_segment. It ran before the side table was attached and was handed no crossing context, so it could not tell a legal bundle sharer from the foreign arm the crossing rule had just refused — and it put both back, painting a junction no source declares. The remedy for a false disconnect is evidence upstream (declare the sharing relation as a ledger.Bundle so the refusal never fires on a legal sharer), never an additive repair downstream. reconcile in raster/ink_paths.zig CLEARS only",
     },
     .{
         .token = "ensureBaseApproachLengthen",
-        .why = "renamed satisfyApproach (rename wave B): it satisfies the base-side approach law for a terminal",
+        .why = "renamed satisfyApproach: it satisfies the base-side approach law for a terminal",
     },
     .{
         .token = "pub fn weld",
-        .why = "raster/arrow_base's pass is receiveBase (rename wave B); 'weld' stays as the event vocabulary (c_border_arm_weld, the weld-order pin), never as a function name",
+        .why = "raster/ink_faults's arrow-base pass is receiveBase; 'weld' stays as the event vocabulary (c_border_arm_weld, the weld-order pin), never as a function name",
     },
     .{
         .token = "fan_out_trunk",
@@ -79,7 +79,7 @@ pub const table = [_]Row{
     },
     .{
         .token = "BusBar",
-        .why = "the first-class fan rail type is sketch.Rail, and its horizontal span is the `crossbar` field; the whole camelCase family went with it (rasterizeRails, drawRail, translateRail, conflictsRails/RailArrows/RailJunctions, railDirection, checkRails), and the lowercase family followed (raster/rails.zig, Sketch.rails)",
+        .why = "the first-class fan rail type is sketch.Rail, and its horizontal span is the `crossbar` field; the whole camelCase family went with it (rasterizeRails, drawRail, translateRail, conflictsRails/RailArrows/RailJunctions, railDirection, checkRails), and the lowercase family followed (raster/ink_paths.zig, Sketch.rails)",
     },
     .{
         .token = "fan_busbar",
@@ -87,19 +87,19 @@ pub const table = [_]Row{
     },
     .{
         .token = "trunk_member_style_mixed",
-        .why = "the diagnostic tag is rail_member_style_mixed (rename wave D): the shared run a fan realizes is a rail; the tag name is also its record-verbatim wire name",
+        .why = "the diagnostic tag is rail_member_style_mixed: the shared run a fan realizes is a rail; the tag name is also its record-verbatim wire name",
     },
     .{
         .token = "trunk_member_invisible",
-        .why = "the diagnostic tag is rail_member_invisible (rename wave D); the tag name is also its record-verbatim wire name",
+        .why = "the diagnostic tag is rail_member_invisible; the tag name is also its record-verbatim wire name",
     },
     .{
         .token = "trunk_pivot_side_arrow",
-        .why = "the diagnostic tag is rail_pivot_side_arrow (rename wave D); ports.AttachmentClass later became rail_pivot (P8), which this longer token never matched",
+        .why = "the diagnostic tag is rail_pivot_side_arrow; ports.AttachmentClass later became rail_pivot, which this longer token never matched",
     },
     .{
         .token = "trunk_duplicate_pair",
-        .why = "the diagnostic tag is rail_duplicate_pair (rename wave D); the GroupVerdict.duplicate_pair flag it inventories is unaffected",
+        .why = "the diagnostic tag is rail_duplicate_pair; the GroupVerdict.duplicate_pair flag it inventories is unaffected",
     },
     .{
         .token = "label_left_of_rail",
@@ -111,7 +111,7 @@ pub const table = [_]Row{
     },
     .{
         .token = "stampFanTrunks",
-        .why = "the post-hoc grid re-derivation of fan roles is gone: roles are stamped from producer facts (raster/fan_roles.markShared at write time) and the fan-OUT strip resolved from the Sketch's pivot geometry (raster/fan_roles.resolveMasks). Never re-infer a role by scanning the finished lattice",
+        .why = "the post-hoc grid re-derivation of fan roles is gone: roles are stamped from producer facts (raster/ink_paths.markShared at write time) and the fan-OUT strip resolved from the Sketch's pivot geometry (raster/ink_paths.resolveMasks). Never re-infer a role by scanning the finished lattice",
     },
     .{
         .token = "MERCAT_FANROLE_SHADOW",
@@ -139,11 +139,11 @@ pub const table = [_]Row{
     },
     .{
         .token = "JoinGroup",
-        .why = "the candidate-bundle record is ledger.CandidateBundle (P8): a bundle is the ONE name for a set of edges licensed to share ink; the Id went with it (CandidateBundleId)",
+        .why = "the candidate-bundle record is ledger.CandidateBundle: a bundle is the ONE name for a set of edges licensed to share ink; the Id went with it (CandidateBundleId)",
     },
     .{
         .token = "JoinPermits",
-        .why = "the licence-tier record is ledger.BundlePermits (P8); the JoinPolicy/JoinDirection/JoinMembership family became BundlePolicy/BundleDirection/BundleMembership",
+        .why = "the licence-tier record is ledger.BundlePermits; the JoinPolicy/JoinDirection/JoinMembership family became BundlePolicy/BundleDirection/BundleMembership",
     },
     .{
         .token = "JoinProposal",
@@ -151,23 +151,23 @@ pub const table = [_]Row{
     },
     .{
         .token = "SelectedJoin",
-        .why = "the fusion-tier selection record is ledger.SelectedBundle (P8); its id type is SelectedBundleId (formerly RealizedJoinId)",
+        .why = "the fusion-tier selection record is ledger.SelectedBundle; its id type is SelectedBundleId (formerly RealizedJoinId)",
     },
     .{
         .token = "RealizedJoins",
-        .why = "the candidate-local realization envelope is ledger.RealizedBundles (P8), riding Sketch.sharing.realized",
+        .why = "the candidate-local realization envelope is ledger.RealizedBundles, riding Sketch.sharing.realized",
     },
     .{
         .token = "intentional_joins",
-        .why = "the diagnostic tag is intentional_bundles (P8)",
+        .why = "the diagnostic tag is intentional_bundles",
     },
     .{
         .token = "permission_group",
-        .why = "the disposition/proposal field is candidate_bundle (P8): it names the candidate bundle the membership belongs to",
+        .why = "the disposition/proposal field is candidate_bundle: it names the candidate bundle the membership belongs to",
     },
     .{
         .token = "CoSet",
-        .why = "the operational sharing-membership record is ledger.Bundle (P8, base/bundle.zig): a co-set always WAS a bundle — the one structural decision that licenses shared ink",
+        .why = "the operational sharing-membership record is ledger.Bundle (base/bundle.zig): a co-set always WAS a bundle — the one structural decision that licenses shared ink",
     },
     .{
         .token = "ChannelId",
@@ -175,7 +175,7 @@ pub const table = [_]Row{
     },
     .{
         .token = "co_realized",
-        .why = "the theory name is DISCHARGE: RealizedBundles.discharged (P8) lists the declared edges whose entire rendering is a span of another bundle's rail",
+        .why = "the theory name is DISCHARGE: RealizedBundles.discharged lists the declared edges whose entire rendering is a span of another bundle's rail",
     },
     .{
         .token = "sketch_channels",
@@ -183,23 +183,23 @@ pub const table = [_]Row{
     },
     .{
         .token = "co_channel",
-        .why = "the membership-vocabulary module is base/bundle.zig (P8)",
+        .why = "the membership-vocabulary module is base/bundle.zig",
     },
     .{
         .token = "bridge_trunks",
-        .why = "the licensed shared-source module is cluster/bridge_rails.zig (P8): the rendered shared stretch is a rail everywhere",
+        .why = "the licensed shared-source code lives in cluster/bridges.zig: the rendered shared stretch is a rail everywhere",
     },
     .{
         .token = "BndSResult",
-        .why = "renamed to StarLawResult (P10): lettered concept codes are retired for articulated names",
+        .why = "renamed to StarLawResult: lettered concept codes are retired for articulated names",
     },
     .{
         .token = "fan_rail_law",
-        .why = "renamed fan_rail_licence.zig (P11): the closure rule is a licence, the same logical level as the star and fusion licences",
+        .why = "renamed fan_rail_licence.zig: the closure rule is a licence, the same logical level as the star and fusion licences",
     },
     .{
         .token = "bnd_s",
-        .why = "renamed to star_law (P10): lettered concept codes are retired for articulated names",
+        .why = "renamed to star_law: lettered concept codes are retired for articulated names",
     },
     .{
         .token = "roster",

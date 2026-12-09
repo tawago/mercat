@@ -1,0 +1,30 @@
+const std = @import("std");
+const kit = @import("../kit_test.zig");
+const prim = @import("prim");
+const entry = @import("../flowchart/entry.zig");
+const candidates = @import("candidates.zig");
+
+const sources = [_][]const u8{
+    "flowchart TD\n  subgraph S\n    A --> C\n    B --> C\n  end\n  subgraph T\n    D --> F\n  end\n  C --> D\n  F --> A\n",
+    "flowchart LR\n  A --> B & C & D & E\n  B & C & D & E --> F\n",
+    "flowchart LR\n  A --> B --> C --> D --> E --> F --> G --> H --> I --> J --> K --> L\n",
+};
+
+const widths = [_]u32{ 20, 80 };
+const modes = [_]prim.SubgraphEdges{ .bridge, .cross };
+
+test "the chosen candidate paints the text the render returns" {
+    defer @import("../kit_test.zig").reset();
+    for (sources) |source| for (widths) |width| for (modes) |mode| {
+        const a = kit.arena();
+        const graph = try kit.graph(source);
+        const listed = try candidates.list(a, graph, width);
+        try std.testing.expect(listed.len > 0);
+        const chosen = try candidates.choose(a, graph, listed, mode);
+        const drawn = try candidates.draw(a, listed[chosen], mode);
+        const rendered = try entry.render(std.testing.allocator, source, .{ .max_width = width, .subgraph_edges = mode });
+        defer std.testing.allocator.free(rendered.output);
+        try std.testing.expect(!rendered.is_fallback);
+        try std.testing.expectEqualStrings(rendered.output, drawn.text);
+    };
+}

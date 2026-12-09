@@ -1,57 +1,36 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const seq = @import("seq.zig");
-const Texts = @import("tb_text.zig").Texts;
+const Texts = @import("text.zig").Texts;
 
-pub const Kind = enum { box, bare, frame_top, divider, guard_more, frame_bottom, label, stroke, self_return, tail, note };
+pub const Kind = enum(u8) { box = 'B', bare = '.', top = '[', divider = '|', guard_more = 'g', bottom = ']', label = 'l', stroke = 's', self_return = 'r', tail = 't', note = 'n' };
 
-pub const StepRows = struct { first: u32, labels: u32, stroke: u32 };
+pub const StepRows = struct { first: u32, stroke: u32 };
 
-pub const BarRows = struct { first: u32, last: u32, part: usize, reach: u8 };
-
-pub const FrameRows = struct {
-    top: u32,
-    bottom: u32,
-    sides: []u32,
-};
+pub const FrameRows = struct { sides: []u32, bottom: u32 = 0 };
 
 pub const Rows = struct {
-    kinds: []Kind,
+    kinds: []const Kind,
     box_rows: u32,
-    steps: []StepRows,
-    bars: []BarRows,
-    frames: []FrameRows,
+    steps: []const StepRows,
+    bars: []const [2]u32,
+    frames: []const FrameRows,
     parts: usize,
-    reach_l: []u8,
-    reach_r: []u8,
+    reach: []const u8,
 
-    pub fn count(self: *const Rows) u32 {
-        return @intCast(self.kinds.len);
-    }
-
-    pub fn left(self: *const Rows, p: usize, r0: u32, r1: u32) u32 {
-        return self.maxOver(.left, p, r0, r1);
-    }
-
-    pub fn right(self: *const Rows, p: usize, r0: u32, r1: u32) u32 {
-        return self.maxOver(.right, p, r0, r1);
-    }
-
-    fn maxOver(self: *const Rows, side: enum { left, right }, p: usize, r0: u32, r1: u32) u32 {
-        var m: u32 = 0;
-        if (r1 >= r0 and r1 - r0 >= self.bars.len) {
-            for (self.bars) |bar| {
-                if (bar.part != p or bar.last < r0 or bar.first > r1) continue;
-                m = @max(m, if (side == .left) 1 else bar.reach);
-            }
-            return m;
-        }
-        const reach = if (side == .left) self.reach_l else self.reach_r;
+    pub fn right(self: *const Rows, p: usize, r0: u32, r1: u32) i32 {
+        var m: u8 = 0;
         var r = r0;
-        while (r <= r1 and r < self.kinds.len) : (r += 1) m = @max(m, reach[r * self.parts + p]);
+        while (r <= r1 and r < self.kinds.len) : (r += 1) m = @max(m, self.reach[r * self.parts + p]);
         return m;
     }
+
+    pub fn left(self: *const Rows, p: usize, r0: u32, r1: u32) i32 {
+        return @min(self.right(p, r0, r1), 1);
+    }
 };
+
+const Here = union(enum) { line: seq.StepIx, under, at: u32, next };
 
 pub fn build(arena: Allocator, s: *const seq.Sequence, texts: *const Texts) !Rows {
     var kinds: std.ArrayList(Kind) = .empty;
@@ -62,136 +41,107 @@ pub fn build(arena: Allocator, s: *const seq.Sequence, texts: *const Texts) !Row
 
     const steps = try arena.alloc(StepRows, s.steps.len);
     const frames = try arena.alloc(FrameRows, s.frags.len);
-    for (s.frags, frames) |f, *fr| fr.* = .{ .top = 0, .bottom = 0, .sides = try arena.alloc(u32, f.operands.len) };
-
+    for (s.frags, frames) |f, *fr| fr.* = .{ .sides = try arena.alloc(u32, f.guards.len) };
     const tail_at = try arena.alloc(u32, s.items.len);
     const top_at = try arena.alloc(u32, s.items.len);
     var here: Here = .under;
-    for (s.items, 0..) |item, item_ix| switch (item) {
-        .engage => top_at[item_ix] = switch (here) {
-            .line => |l| if (noteNext(s, item_ix) or passes(s, l.step, item_ix) or nestsApart(s, item_ix)) try ownRow(arena, &kinds, &here) else l.row,
-            .under => try ownRow(arena, &kinds, &here),
-            .at => |r| r,
-            .next => if (sideNext(s, item_ix)) try ownRow(arena, &kinds, &here) else @intCast(kinds.items.len),
+    for (s.items, 0..) |item, at| switch (item) {
+        .engage => {
+            const own = switch (here) {
+                .line => |step| apart(s, step, at),
+                .under => true,
+                .at => false,
+                .next => if (after(s, at, false)) |next| next == .close or (next == .side and next.side.operand > 0) else false,
+            };
+            if (own) {
+                try kinds.append(arena, .bare);
+                here = .{ .at = @intCast(kinds.items.len - 1) };
+            }
+            top_at[at] = switch (here) {
+                .line => |step| steps[step].stroke,
+                .at => |row| row,
+                else => @intCast(kinds.items.len),
+            };
         },
         .release => {
-            const shared = (item_ix > 0 and s.items[item_ix - 1] == .release) or spare(here, kinds.items);
-            if (!shared) try kinds.append(arena, .tail);
+            const spare = here == .at and here.at == kinds.items.len - 1 and kinds.items[here.at] == .bare;
+            if (!spare and s.items[at - 1] != .release) try kinds.append(arena, .tail);
             var floor: u32 = 0;
-            for (s.bars) |bar| if (bar.release == item_ix) {
-                floor = @max(floor, top_at[bar.engage] + 1);
+            if (barAt(s, at)) |bar| {
+                floor = top_at[bar.engage] + 1;
                 for (s.bars) |inner| {
                     if (inner.part != bar.part or inner.depth != bar.depth + 1) continue;
-                    if (inner.engage < bar.engage or inner.release > item_ix or overlaps(s, inner)) continue;
+                    if (inner.engage < bar.engage or inner.release > at or overlaps(s, inner)) continue;
                     floor = @max(floor, tail_at[inner.release] + 1);
                 }
-            };
+            }
             while (kinds.items.len - 1 < floor) try kinds.append(arena, .tail);
-            tail_at[item_ix] = @intCast(kinds.items.len - 1);
-            here = .{ .at = tail_at[item_ix] };
+            tail_at[at] = @intCast(kinds.items.len - 1);
+            here = .{ .at = tail_at[at] };
         },
         .step => |ix| {
             const first: u32 = @intCast(kinds.items.len);
-            switch (s.steps[ix]) {
-                .message => |msg| {
-                    const labels = texts.count(msg.label);
-                    try kinds.appendNTimes(arena, .label, labels);
-                    steps[ix] = .{ .first = first, .labels = labels, .stroke = first + labels };
-                    try kinds.append(arena, .stroke);
-                    here = .{ .line = .{ .row = first + labels, .step = ix } };
-                    if (msg.from == msg.to) {
-                        try kinds.append(arena, .self_return);
-                        here = .under;
-                    }
-                },
+            const msg = switch (s.steps[ix]) {
+                .message => |msg| msg,
                 .note => |note| {
-                    const height = @max(texts.count(note.text), 1) + 2;
-                    try kinds.appendNTimes(arena, .note, height);
-                    steps[ix] = .{ .first = first, .labels = 0, .stroke = first + height - 1 };
+                    try kinds.appendNTimes(arena, .note, @max(texts.count(note.text), 1) + 2);
+                    steps[ix] = .{ .first = first, .stroke = @intCast(kinds.items.len - 1) };
                     here = .next;
+                    continue;
                 },
-            }
+            };
+            try kinds.appendNTimes(arena, .label, texts.count(msg.label));
+            steps[ix] = .{ .first = first, .stroke = @intCast(kinds.items.len) };
+            try kinds.append(arena, .stroke);
+            here = .{ .line = ix };
+            if (msg.from != msg.to) continue;
+            try kinds.append(arena, .self_return);
+            here = .under;
         },
-        .open => |f| {
-            switch (kinds.items[kinds.items.len - 1]) {
-                .bare, .frame_top, .divider, .guard_more => {},
-                else => try kinds.append(arena, .bare),
-            }
-            frames[f].top = @intCast(kinds.items.len);
-            frames[f].sides[0] = frames[f].top;
-            try kinds.append(arena, .frame_top);
-            try guardRows(arena, &kinds, texts, s.frags[f].operands[0].guard);
-            here = .next;
-        },
-        .divider => |d| {
-            frames[d.frag].sides[d.operand] = @intCast(kinds.items.len);
-            try kinds.append(arena, .divider);
-            try guardRows(arena, &kinds, texts, s.frags[d.frag].operands[d.operand].guard);
+        .side => |side| {
+            const last = kinds.items[kinds.items.len - 1];
+            if (side.operand == 0 and last != .bare and last != .top and last != .divider and last != .guard_more) try kinds.append(arena, .bare);
+            frames[side.frag].sides[side.operand] = @intCast(kinds.items.len);
+            try kinds.append(arena, if (side.operand == 0) .top else .divider);
+            if (s.frags[side.frag].guards[side.operand]) |guard| try kinds.appendNTimes(arena, .guard_more, texts.count(guard) -| 1);
             here = .next;
         },
         .close => |f| {
             frames[f].bottom = @intCast(kinds.items.len);
-            try kinds.append(arena, .frame_bottom);
+            try kinds.append(arena, .bottom);
             here = .next;
         },
     };
     try kinds.append(arena, .bare);
 
-    const bars = try arena.alloc(BarRows, s.bars.len);
-    const n = s.partCount();
-    const reach_l = try arena.alloc(u8, kinds.items.len * n);
-    const reach_r = try arena.alloc(u8, kinds.items.len * n);
-    @memset(reach_l, 0);
-    @memset(reach_r, 0);
-    for (s.bars, bars) |bar, *br| {
-        const r_reach: u8 = @intCast(@min(@as(u32, bar.depth), 255));
-        br.* = .{ .first = top_at[bar.engage], .last = tail_at[bar.release], .part = bar.part, .reach = r_reach };
-        var r = br.first;
-        while (r <= br.last) : (r += 1) {
-            reach_l[r * n + bar.part] = 1;
-            reach_r[r * n + bar.part] = @max(reach_r[r * n + bar.part], r_reach);
-        }
+    const n = s.names.len;
+    const bars = try arena.alloc([2]u32, s.bars.len);
+    const reach = try arena.alloc(u8, kinds.items.len * n);
+    @memset(reach, 0);
+    for (s.bars, bars) |bar, *rows| {
+        rows.* = .{ top_at[bar.engage], tail_at[bar.release] };
+        var r = rows[0];
+        while (r <= rows[1]) : (r += 1) reach[r * n + bar.part] = @max(reach[r * n + bar.part], bar.depth);
     }
-
-    return .{
-        .kinds = kinds.items,
-        .box_rows = box_rows,
-        .steps = steps,
-        .bars = bars,
-        .frames = frames,
-        .parts = n,
-        .reach_l = reach_l,
-        .reach_r = reach_r,
-    };
+    return .{ .kinds = kinds.items, .box_rows = box_rows, .steps = steps, .bars = bars, .frames = frames, .parts = n, .reach = reach };
 }
 
-fn guardRows(arena: Allocator, kinds: *std.ArrayList(Kind), texts: *const Texts, guard: ?seq.TextIx) !void {
-    const g = guard orelse return;
-    const lines = texts.count(g);
-    if (lines > 1) try kinds.appendNTimes(arena, .guard_more, lines - 1);
+fn barAt(s: *const seq.Sequence, item: usize) ?seq.Bar {
+    for (s.bars) |bar| if (bar.engage == item or bar.release == item) return bar;
+    return null;
 }
 
-const Here = union(enum) { line: struct { row: u32, step: seq.StepIx }, under, at: u32, next };
-
-fn spare(here: Here, kinds: []const Kind) bool {
-    return here == .at and here.at == kinds.len - 1 and kinds[here.at] == .bare;
+fn after(s: *const seq.Sequence, item: usize, past_release: bool) ?seq.Item {
+    for (s.items[item + 1 ..]) |next| if (next != .engage and (next != .release or !past_release)) return next;
+    return null;
 }
 
-fn passes(s: *const seq.Sequence, step: seq.StepIx, engage: usize) bool {
+fn apart(s: *const seq.Sequence, step: seq.StepIx, engage: usize) bool {
+    if (after(s, engage, true)) |next| if (next == .step and s.steps[next.step] == .note) return true;
+    const bar = barAt(s, engage) orelse return false;
     const msg = s.steps[step].message;
-    for (s.bars) |bar| if (bar.engage == engage) return @min(msg.from, msg.to) < bar.part and bar.part < @max(msg.from, msg.to);
-    return false;
-}
-
-fn ownRow(arena: Allocator, kinds: *std.ArrayList(Kind), here: *Here) !u32 {
-    try kinds.append(arena, .bare);
-    here.* = .{ .at = @intCast(kinds.items.len - 1) };
-    return here.at;
-}
-
-fn nestsApart(s: *const seq.Sequence, engage: usize) bool {
-    for (s.bars) |bar| if (bar.engage == engage) return bar.depth > 1 and !overlaps(s, bar);
-    return false;
+    if (@min(msg.from, msg.to) < bar.part and bar.part < @max(msg.from, msg.to)) return true;
+    return bar.depth > 1 and !overlaps(s, bar);
 }
 
 fn overlaps(s: *const seq.Sequence, inner: seq.Bar) bool {
@@ -206,26 +156,4 @@ fn overlaps(s: *const seq.Sequence, inner: seq.Bar) bool {
 fn only(items: []const seq.Item, tag: std.meta.Tag(seq.Item)) bool {
     for (items) |item| if (item != tag) return false;
     return true;
-}
-
-fn sideNext(s: *const seq.Sequence, item_ix: usize) bool {
-    for (s.items[item_ix + 1 ..]) |item| switch (item) {
-        .engage => continue,
-        .close, .divider => return true,
-        else => return false,
-    };
-    return false;
-}
-
-fn noteNext(s: *const seq.Sequence, item_ix: usize) bool {
-    for (s.items[item_ix + 1 ..]) |item| switch (item) {
-        .engage, .release => continue,
-        .step => |ix| return s.steps[ix] == .note,
-        else => return false,
-    };
-    return false;
-}
-
-test {
-    _ = @import("tb_rows_test.zig");
 }

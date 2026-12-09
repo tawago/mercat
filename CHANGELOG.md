@@ -8,21 +8,38 @@ All notable changes to this project will be documented in this file.
 
 ### Flowcharts
 
-- Flowcharts show stroke colours now. Nodes take them from `classDef`,
-  `A:::name`, `class A,B name` and `style A stroke:#hex`. Edges take them from
-  `linkStyle N` and `linkStyle default`.
-- `classDef default` colours every node unless the node's own class sets a
-  stroke.
-- A line that edges of different colours share stays uncoloured.
-- mercat reads only `stroke`, as `#rgb` or `#rrggbb`. It ignores fills, text
-  colour and subgraph colours.
-- Colour follows `--color` and `NO_COLOR`. `--format plain` output is the same.
-- A `.mmd` file or piped diagram draws in the body text colour. Diagrams in
-  markdown keep the code colour.
-- An edge written twice (`A --> B` twice) draws as two straight parallel
-  lines. Before, both copies looped round the side and crossed (#143).
-- A straight edge with a head at each end (`A <--> B`, `o--o`, `x--x`) now
-  shows a line between its heads, so a dotted or thick edge shows its kind.
+- Stroke colours show now, from `classDef`, `:::`, `class`, `style` and
+  `linkStyle`. Only `stroke` is read. Plain output is unchanged.
+- A line shared by edges of different colours stays uncoloured.
+- A bare `.mmd` or piped diagram draws in body text colour.
+- An edge written twice draws as two straight lines, not two crossing loops (#143).
+- `A <--> B` shows its line between the heads, so dotted and thick show.
+- Groups no edge joins stand side by side, in source order, first boxes level.
+  They wrap when the row is too wide.
+
+### Class diagrams
+
+- Drawn by the flowchart layout now: fits the width, routes round boxes,
+  turns when it must. Wide diagrams draw.
+- Boxes show stereotype, name, attributes and operations, split by `├──┤`.
+- Features stay as written. Too wide clips with `»`.
+- `Box~T~` shows as `Box<T>`. Backtick names and `class A["label"]` work.
+- Every relation kind draws, solid or dashed, with its own end mark:
+  `△` `◆` `◇` `○` or an arrowhead. Two-way forms mark both ends.
+- Relations of one kind into one class share one tree. Related classes,
+  labelled relations and different kinds keep their own lines.
+- Parent or whole comes first. `direction` is followed.
+- When short on width: tighter gaps, then broken names, then a turn, then
+  no padding, then a clip.
+- No line crosses right next to a mark or runs along another class's border.
+- Notes draw as rounded boxes, on a dashed line to their class.
+- A `namespace` draws as a titled frame. Lines crossing it keep their own port.
+- Multiplicities sit at their own end, beside the mark. They're never dropped
+  to make room. One with no clean place is still drawn, with a warning.
+- A self-loop the width cuts is drawn and clipped, with a warning.
+- A turned direction is reported.
+- Not drawn yet: styling (`classDef`, `style`, `cssClass`, `:::`), with a warning.
+- No classes: the source shows, with a warning.
 
 ### CLI
 

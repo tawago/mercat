@@ -26,7 +26,6 @@ pub const Rule = union(enum) {
     budget,
     recurse,
     layout_zone,
-    parse_zone,
     cluster_zone,
     raster_zone,
     exact: []const u8,
@@ -42,9 +41,6 @@ pub const Rule = union(enum) {
             .layout_zone => std.mem.endsWith(u8, target, "layout.zig") or
                 std.mem.startsWith(u8, target, "layout/") or
                 (std.mem.startsWith(u8, target, "../layout") and !std.mem.startsWith(u8, target, "../lattice")),
-            .parse_zone => std.mem.endsWith(u8, target, "parse.zig") or
-                std.mem.startsWith(u8, target, "parse/") or
-                std.mem.startsWith(u8, target, "../parse.zig"),
             .cluster_zone => std.mem.startsWith(u8, target, "cluster/") or
                 std.mem.startsWith(u8, target, "../cluster/"),
             .raster_zone => std.mem.endsWith(u8, target, "raster.zig") or
@@ -67,8 +63,8 @@ pub const file_allowlists = [_]struct {
     },
     .{
         .name = "budget.zig",
-        .allowed = &.{ .sem_graph, .sketch, .layout_zone, .parse_zone, .cluster_zone, .recurse, .{ .exact = "budget_test.zig" } },
-        .reason = "budget may only import std, prim, sem_graph, sketch, layout, parse, recurse, cluster, or budget_test",
+        .allowed = &.{ .sem_graph, .sketch, .layout_zone, .cluster_zone, .recurse, .{ .exact = "budget_test.zig" } },
+        .reason = "budget may only import std, prim, sem_graph, sketch, layout, recurse, cluster, or budget_test",
     },
     .{
         .name = "recurse.zig",
@@ -97,8 +93,8 @@ pub const file_allowlists = [_]struct {
     },
     .{
         .name = "select.zig",
-        .allowed = &.{ .sem_graph, .sketch, .budget, .parse_zone, .raster_zone, .{ .exact = "score.zig" }, .{ .exact = "motif.zig" }, .{ .exact = "ledger/permits.zig" } },
-        .reason = "select may only import std, prim, base/ledger, sem_graph, sketch, budget, score, motif, raster, ledger/permits, or parse",
+        .allowed = &.{ .sem_graph, .sketch, .budget, .raster_zone, .{ .exact = "score.zig" }, .{ .exact = "motif.zig" }, .{ .exact = "ledger/permits.zig" } },
+        .reason = "select may only import std, prim, base/ledger, sem_graph, sketch, budget, score, motif, raster, or ledger/permits",
     },
     .{
         .name = "candidates.zig",
@@ -124,6 +120,7 @@ pub fn checkImport(rel_path: []const u8, target: []const u8) ?[]const u8 {
 
     if (std.mem.eql(u8, target, "std")) return null;
     if (std.mem.eql(u8, target, "prim")) return null;
+    if (std.mem.endsWith(u8, target, "/kit_test.zig")) return null;
 
     const in_base_dir = std.mem.startsWith(u8, rel_path, "base" ++ &[_]u8{sep});
 
@@ -141,7 +138,9 @@ pub fn checkImport(rel_path: []const u8, target: []const u8) ?[]const u8 {
     if ((std.mem.eql(u8, rel_path, "layout/fan.zig") or std.mem.eql(u8, rel_path, "layout/bundle_commit.zig")) and
         std.mem.eql(u8, target, "../ledger/permits.zig")) return null;
 
-    if (std.mem.eql(u8, rel_path, "entry.zig")) return null;
+    // The entry of each root sits on top: engine/render.zig over the pipeline, flowchart/entry.zig over
+    // its parser and the engine.
+    if (std.mem.eql(u8, rel_path, "entry.zig") or std.mem.eql(u8, rel_path, "render.zig")) return null;
 
     for (file_allowlists) |fa| {
         if (!std.mem.eql(u8, rel_path, fa.name)) continue;
@@ -229,9 +228,20 @@ pub fn checkImport(rel_path: []const u8, target: []const u8) ?[]const u8 {
     return "file is in no known zone (add a zone allowlist in checkImport)";
 }
 
+test "the engine never imports the flowchart parser; the parser reaches the engine only for the Graph" {
+    for ([_][]const u8{ "select.zig", "budget.zig", "layout/sizing.zig", "raster/labels.zig", "cluster/split.zig" }) |from| {
+        try std.testing.expect(checkImport(from, "../flowchart/parse.zig") != null);
+        try std.testing.expect(checkImport(from, "../../flowchart/parse.zig") != null);
+    }
+    try std.testing.expectEqual(@as(?[]const u8, null), checkImport("parse.zig", "../engine/sem_graph.zig"));
+    try std.testing.expectEqual(@as(?[]const u8, null), checkImport("parse/token.zig", "../../engine/sem_graph.zig"));
+    try std.testing.expect(checkImport("parse.zig", "../engine/select.zig") != null);
+    try std.testing.expectEqual(@as(?[]const u8, null), checkImport("select_test.zig", "../flowchart/parse.zig"));
+}
+
 test "the width authority is open to every zone but sealed off base/ except types.zig" {
     try std.testing.expectEqual(@as(?[]const u8, null), checkImport("base/types.zig", "unicode"));
-    try std.testing.expectEqual(@as(?[]const u8, null), checkImport("raster/labels_write.zig", "unicode"));
+    try std.testing.expectEqual(@as(?[]const u8, null), checkImport("raster/text.zig", "unicode"));
     try std.testing.expectEqual(@as(?[]const u8, null), checkImport("grapheme_width_test.zig", "unicode"));
     try std.testing.expectEqualStrings(base_reason, checkImport("base/lanes.zig", "unicode").?);
     try std.testing.expectEqualStrings(base_reason, checkImport("base/types_test.zig", "unicode").?);

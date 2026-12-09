@@ -68,25 +68,25 @@ pub fn main(init: std.process.Init) !void {
     const allocator = init.gpa;
     const args = try init.minimal.args.toSlice(init.arena.allocator());
 
-    const root: []const u8 = if (args.len >= 2) args[1] else "src/core/mermaid/flowchart";
+    // The pipeline every graph diagram shares, then the flowchart syntax on top of it. Each root is
+    // linted by the same tables, with paths relative to it.
+    const default_roots = [_][]const u8{ "src/core/mermaid/engine", "src/core/mermaid/flowchart" };
+    const roots: []const []const u8 = if (args.len >= 2) args[1..] else &default_roots;
 
-    {
+    var failed = false;
+    for (roots) |root| {
         var probe = std.Io.Dir.cwd().openDir(io, root, .{ .iterate = true }) catch |err| {
             std.debug.print("lint: cannot open root '{s}': {s}\n", .{ root, @errorName(err) });
             std.process.exit(2);
         };
         probe.close(io);
+
+        var report = try lint(io, allocator, root);
+        defer report.deinit();
+        for (report.violations) |v| std.debug.print("{s}/{s}\n", .{ root, v });
+        if (report.violations.len != 0) failed = true;
     }
-
-    var report = try lint(io, allocator, root);
-    defer report.deinit();
-
-    if (report.violations.len == 0) {
-        std.process.exit(0);
-    }
-
-    for (report.violations) |v| std.debug.print("{s}\n", .{v});
-    std.process.exit(1);
+    std.process.exit(if (failed) 1 else 0);
 }
 
 test "lint flags bad fixtures" {

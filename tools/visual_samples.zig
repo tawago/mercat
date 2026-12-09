@@ -1,5 +1,5 @@
 const std = @import("std");
-const flowchart = @import("flowchart");
+const flowchart = @import("internals").flowchart;
 
 const Sample = struct {
     name: []const u8,

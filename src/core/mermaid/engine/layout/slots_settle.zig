@@ -1,0 +1,220 @@
+const std = @import("std");
+const sketch = @import("../sketch.zig");
+const slots = @import("slots.zig");
+const border = @import("slots_border.zig");
+
+const Slot = sketch.Slot;
+const Point = sketch.Point;
+
+const Ink = struct {
+    edges: []const sketch.EdgePath,
+    rails: []const sketch.Rail,
+    nodes: []const sketch.NodePlacement,
+};
+
+pub fn settle(a: std.mem.Allocator, claimed: []const Slot, edges: []const sketch.EdgePath, rails: []const sketch.Rail, nodes: []const sketch.NodePlacement, flip: bool) error{OutOfMemory}![]Slot {
+    const out = try a.dupe(Slot, claimed);
+    const none = try a.alloc(bool, out.len);
+    @memset(none, false);
+    const open = try a.alloc(bool, out.len);
+    const ink: Ink = .{ .edges = edges, .rails = rails, .nodes = nodes };
+    for (out, open, 0..) |s, *o, i| o.* = !held(s, out, none, i, ink);
+    for (out, open, 0..) |*s, *o, i| if (o.*) {
+        if (try again(a, s.*, out, open, i, ink, flip)) |t| {
+            s.* = t;
+            o.* = false;
+        }
+    };
+    var n: usize = 0;
+    for (out, open) |s, o| if (!o) {
+        out[n] = s;
+        n += 1;
+    };
+    return out[0..n];
+}
+
+pub fn standing(a: std.mem.Allocator, claimed: []const Slot, edges: []const sketch.EdgePath, rails: []const sketch.Rail, nodes: []const sketch.NodePlacement, clusters: []const sketch.ClusterFrame) error{OutOfMemory}![]const Slot {
+    if (claimed.len == 0) return claimed;
+    const ink: Ink = .{ .edges = edges, .rails = rails, .nodes = nodes };
+    var out: std.ArrayListUnmanaged(Slot) = .empty;
+    for (claimed) |s| {
+        if (!blank(s, &.{}, &.{}, 0, ink, .{ .apart = false }) or framed(s, clusters, false)) continue;
+        var kept = s;
+        if (framed(s, clusters, true) or !held(s, &.{}, &.{}, 0, ink)) kept.lawful = false;
+        try out.append(a, kept);
+    }
+    return out.items;
+}
+
+fn framed(s: Slot, clusters: []const sketch.ClusterFrame, clearing: bool) bool {
+    const m: i32 = @intFromBool(clearing);
+    for (clusters) |cf| {
+        const r = cf.rect;
+        var y = s.row - m;
+        while (y <= s.row + m) : (y += 1) {
+            var x = s.first - m;
+            while (x <= s.last + m) : (x += 1) {
+                if (!r.contains(.{ .x = x, .y = y })) continue;
+                if (x == r.x or x == r.right() - 1 or y == r.y or y == r.bottom() - 1) return true;
+            }
+        }
+    }
+    return false;
+}
+
+fn again(a: std.mem.Allocator, s: Slot, all: []const Slot, open: []const bool, i: usize, ink: Ink, flip: bool) error{OutOfMemory}!?Slot {
+    const run = drawnRun(s, ink.edges) orelse return null;
+    var base = s;
+    if (run.step.x != s.step.x or run.step.y != s.step.y) base.step = run.step;
+    base = slots.hostedAt(base, slots.firstHost(s.decorated), flip);
+    const total = inkLength(s.edge, ink.edges);
+    var fh = base.first_host;
+    while (true) : (fh += 1) {
+        const next = slots.hostedAt(base, fh, flip);
+        if (!next.holds(run.length) or 2 * @as(i32, @intCast(next.last_host)) >= total) break;
+        if (held(next, all, open, i, ink)) return next;
+    }
+    const np = sketch.placementById(ink.nodes, s.node);
+    const ports = if (np) |p| try portsAt(a, s, ink.edges, p) else &.{};
+    const under = if (base.vertical()) null else border.place(base, flip);
+    if (under) |u| if (np) |p| if (border.fits(u, p, ports, flip) and held(u, all, open, i, ink)) return u;
+    for ([2]Keep{ .{ .apart = true }, .{ .apart = false } }) |keep| {
+        if (closest(base, under, run, np, ports, all, open, i, ink, flip, keep)) |c| return unlawful(c);
+    }
+    for ([2]Keep{ .{ .apart = true }, .{ .apart = false } }) |keep| {
+        var d: u32 = 1;
+        while (d < base.first_host) : (d += 1) {
+            const here = slots.hostedAt(base, d, flip);
+            if (blank(here, all, open, i, ink, keep)) return unlawful(here);
+        }
+    }
+    return null;
+}
+
+const Keep = struct { apart: bool };
+
+fn closest(base: Slot, under: ?Slot, run: Run, np: ?sketch.NodePlacement, ports: []const Point, all: []const Slot, open: []const bool, i: usize, ink: Ink, flip: bool, keep: Keep) ?Slot {
+    const length: u32 = @intCast(run.length);
+    var d: u32 = 1;
+    while (d <= length) : (d += 1) {
+        const here = slots.hostedAt(base, d, flip);
+        if (d >= base.first_host and d < length and blank(here, all, open, i, ink, keep)) return here;
+        if (d == 1) if (under) |u| if (np) |p| if (border.covers(u, p, ports, flip) and blank(u, all, open, i, ink, keep)) return u;
+        if (d == length) if (run.turn) |t| {
+            var past = base;
+            past.step = t.step;
+            past.port = .{ .x = t.at.x - t.step.x, .y = t.at.y - t.step.y };
+            const next = slots.hostedAt(past, 1, flip);
+            if (blank(next, all, open, i, ink, keep)) return next;
+        };
+    }
+    return null;
+}
+
+fn blank(s: Slot, all: []const Slot, open: []const bool, i: usize, ink: Ink, keep: Keep) bool {
+    var x = s.first;
+    while (x <= s.last) : (x += 1) {
+        const c: Point = .{ .x = x, .y = s.row };
+        for (ink.nodes) |np| if (np.rect.contains(c) and (s.place == .ordinary or np.id != s.node)) return false;
+        if (onInk(c, ink, null)) return false;
+    }
+    const m: i32 = @intFromBool(keep.apart);
+    for (all, open, 0..) |t, o, k| {
+        if (k == i or o or t.row < s.row - m or t.row > s.row + m) continue;
+        if (t.last >= s.first - m and t.first <= s.last + m) return false;
+    }
+    return true;
+}
+
+fn unlawful(s: Slot) Slot {
+    var out = s;
+    out.lawful = false;
+    return out;
+}
+
+const Turn = struct { at: Point, step: Point };
+const Run = struct { step: Point, length: i32, turn: ?Turn };
+
+fn drawnRun(s: Slot, edges: []const sketch.EdgePath) ?Run {
+    const tip = s.tip();
+    for (edges) |ep| {
+        if (ep.declaredId() != s.edge or ep.polyline.len < 2) continue;
+        const pts = ep.polyline;
+        const n = pts.len;
+        const ends = [2][3]?Point{
+            .{ pts[0], pts[1], if (n > 2) pts[2] else null },
+            .{ pts[n - 1], pts[n - 2], if (n > 2) pts[n - 3] else null },
+        };
+        for (ends) |seg| {
+            const p = seg[0].?;
+            const q = seg[1].?;
+            const step = unit(p, q) orelse continue;
+            const len: i32 = @intCast(@abs(q.x - p.x) + @abs(q.y - p.y));
+            const turn: ?Turn = if (seg[2]) |r| if (unit(q, r)) |st| .{ .at = q, .step = st } else null else null;
+            if (p.x == s.port.x and p.y == s.port.y) return .{ .step = step, .length = len, .turn = turn };
+            if (p.x != tip.x or p.y != tip.y) continue;
+            if (step.x == s.step.x and step.y == s.step.y) return .{ .step = step, .length = len + 1, .turn = turn };
+            if (step.x * s.step.x + step.y * s.step.y == 0) return .{ .step = s.step, .length = 1, .turn = .{ .at = tip, .step = step } };
+        }
+    }
+    return null;
+}
+
+fn unit(p: Point, q: Point) ?Point {
+    return (sketch.Dir4.of(p, q) orelse return null).delta();
+}
+
+fn held(s: Slot, all: []const Slot, open: []const bool, i: usize, ink: Ink) bool {
+    var begins = false;
+    for (ink.edges) |ep| if (ep.declaredId() == s.edge) {
+        if (s.reach(ep.polyline)) |d| begins = begins or s.holds(d);
+    };
+    if (!begins) return false;
+    if (s.place == .ordinary and 2 * @as(i32, @intCast(s.last_host)) >= inkLength(s.edge, ink.edges)) return false;
+    var y = s.row - 1;
+    while (y <= s.row + 1) : (y += 1) {
+        var x = s.first - 1;
+        while (x <= s.last + 1) : (x += 1) {
+            const c: Point = .{ .x = x, .y = y };
+            if (inked(s, c, ink)) return false;
+            for (all, open, 0..) |t, o, k| if (k != i and !o and y == t.row and x >= t.first and x <= t.last) return false;
+        }
+    }
+    return true;
+}
+
+fn inked(s: Slot, c: Point, ink: Ink) bool {
+    for (ink.nodes) |np| if (np.id != s.node and np.rect.contains(c)) return true;
+    return onInk(c, ink, s);
+}
+
+fn onInk(c: Point, ink: Ink, own: ?Slot) bool {
+    for (ink.edges) |ep| {
+        if (ep.polyline.len < 2) continue;
+        if (own) |s| if (ep.declaredId() == s.edge and s.onStretch(c)) continue;
+        var legs = sketch.geom.runs(ep.polyline);
+        while (legs.next()) |leg| if (c.onRun(leg[0], leg[1])) return true;
+    }
+    for (ink.rails) |rail| {
+        var runs = rail.runs();
+        while (runs.next()) |run| if (c.onRun(run[0], run[1])) return true;
+    }
+    return false;
+}
+
+fn portsAt(a: std.mem.Allocator, s: Slot, edges: []const sketch.EdgePath, np: sketch.NodePlacement) error{OutOfMemory}![]const Point {
+    var out: std.ArrayListUnmanaged(Point) = .empty;
+    for (edges) |ep| {
+        if (ep.declaredId() == s.edge) continue;
+        for ([2]sketch.Port{ ep.port_from, ep.port_to }) |port| if (port.node == np.id) try out.append(a, np.portPoint(port));
+    }
+    return out.items;
+}
+
+fn inkLength(edge: sketch.EdgeId, edges: []const sketch.EdgePath) i32 {
+    var total: i32 = 0;
+    for (edges) |ep| {
+        if (ep.declaredId() == edge) total += sketch.length(ep.polyline);
+    }
+    return total;
+}
