@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.4.0]
+
 ### Flowcharts
 
 - Groups no edge joins stand side by side, in source order, first boxes level.
