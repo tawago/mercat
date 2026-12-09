@@ -14,6 +14,7 @@ const widths = [_]u32{ 20, 80 };
 const modes = [_]prim.SubgraphEdges{ .bridge, .cross };
 
 test "the chosen candidate paints the text the render returns" {
+    defer @import("../kit_test.zig").reset();
     for (sources) |source| for (widths) |width| for (modes) |mode| {
         const a = kit.arena();
         const graph = try kit.graph(source);

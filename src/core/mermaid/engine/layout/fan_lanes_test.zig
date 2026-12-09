@@ -70,22 +70,26 @@ fn shared(peers: []const fan.FanEdge) bool {
 }
 
 test "incomplete overlapping fans get separate lanes" {
+    defer @import("../../kit_test.zig").reset();
     const c: Case = .{ .rows = &.{ &.{ 0, 1, 2 }, &.{ 3, 4, 5 } }, .edges = &.{ .{ 0, 3 }, .{ 0, 4 }, .{ 1, 4 }, .{ 2, 4 }, .{ 2, 5 } }, .xs = &.{ 0, 9, 18, 0, 9, 18 } };
     try expect((try c.of(.out, 0)).lane != (try c.of(.out, 2)).lane);
     try eq(0, (try c.of(.in, 4)).lane);
 }
 
 test "a clustered undirected fan with no declared leaf pairs unfuses onto separate lanes" {
+    defer @import("../../kit_test.zig").reset();
     try expect(distinct((try fan_in3.with("arrows", bare).of(.in, 3)).peers));
     try expect(shared((try fan_in3.with("arrows", bare).with("declared", @as([]const [2]u32, &.{ .{ 0, 1 }, .{ 0, 2 }, .{ 1, 2 } })).of(.in, 3)).peers));
 }
 
 test "a clustered fan of directed edges, or of placement proxies for directed crossings, is untouched by the closure licence" {
+    defer @import("../../kit_test.zig").reset();
     try expect(shared((try fan_in3.of(.in, 3)).peers));
     try expect(shared((try fan_in3.with("arrows", bare).with("stands_for", @as(?sg.StandsFor, .forward_one_way)).of(.in, 3)).peers));
 }
 
 test "a salvaged fan's excluded members never land on the kept rail's lane" {
+    defer @import("../../kit_test.zig").reset();
     const bundles: pb.RealizedBundles = .{ .selected_bundles = &.{.{ .id = 0, .candidate_bundle = 0, .members = &.{ 0, 1 } }}, .memberships = &.{
         .{ .edge = 0, .source = null, .target = .{ .selected = 0 } },
         .{ .edge = 1, .source = null, .target = .{ .selected = 0 } },
@@ -96,6 +100,7 @@ test "a salvaged fan's excluded members never land on the kept rail's lane" {
 }
 
 test "a gap whose departures all defer lane-separates the arrival rails that draw its rails" {
+    defer @import("../../kit_test.zig").reset();
     var memberships: [5]pb.RealizedEdgeMembership = undefined;
     for (&memberships, 0..) |*m, i| m.* = .{ .edge = @intCast(i), .source = not_selected, .target = .{ .selected = if (i == 0 or i == 2) 0 else 1 } };
     const c: Case = .{ .rows = &.{ &.{ 0, 1, 2 }, &.{ 3, 4 } }, .edges = &.{ .{ 0, 3 }, .{ 0, 4 }, .{ 1, 3 }, .{ 1, 4 }, .{ 2, 4 } }, .xs = &.{ 0, 9, 18, 0, 9 }, .bundles = .{ .selected_bundles = &.{ .{ .id = 0, .candidate_bundle = 0, .members = &.{ 0, 2 } }, .{ .id = 1, .candidate_bundle = 1, .members = &.{ 1, 3, 4 } } }, .memberships = &memberships } };
@@ -103,17 +108,20 @@ test "a gap whose departures all defer lane-separates the arrival rails that dra
 }
 
 test "two clustered rails implying one declared leaf pair both refuse" {
+    defer @import("../../kit_test.zig").reset();
     const both = two_by_two.with("arrows", bare).with("edges", @as([]const [2]u32, &.{ .{ 0, 2 }, .{ 1, 2 }, .{ 0, 3 }, .{ 1, 3 } })).with("declared", @as([]const [2]u32, &.{.{ 0, 1 }}));
     try expect(distinct((try both.of(.in, 2)).peers) and distinct((try both.of(.in, 3)).peers));
     try expect(shared((try both.with("edges", @as([]const [2]u32, &.{ .{ 0, 2 }, .{ 1, 2 } })).of(.in, 2)).peers));
 }
 
 test "an arrow-free group whose declared set is complete still separates; a directed one keeps one shared row" {
+    defer @import("../../kit_test.zig").reset();
     try expect(try two_by_two.with("arrows", bare).split());
     for (try two_by_two.fans()) |f| try eq(0, f.lane);
 }
 
 test "a directed group whose declared set is short of complete still separates" {
+    defer @import("../../kit_test.zig").reset();
     const c: Case = .{ .rows = &.{ &.{ 0, 1 }, &.{ 2, 3, 4 } }, .edges = &.{ .{ 0, 2 }, .{ 0, 3 }, .{ 0, 4 }, .{ 1, 2 }, .{ 1, 3 } }, .xs = &.{ 0, 20, 10, 20, 40 }, .bundles = .{ .selected_bundles = &.{ .{ .id = 0, .candidate_bundle = 0, .members = &.{3} }, .{ .id = 1, .candidate_bundle = 1, .members = &.{4} } }, .memberships = &.{
         .{ .edge = 0, .source = not_selected, .target = null },
         .{ .edge = 1, .source = not_selected, .target = null },
@@ -125,6 +133,7 @@ test "a directed group whose declared set is short of complete still separates" 
 }
 
 test "neither a peer on its pivot's own column nor a discharged edge shrinks a group into looking complete" {
+    defer @import("../../kit_test.zig").reset();
     for ([_]i32{ 20, 30, 30 }, [_][]const pb.EdgeId{ &.{}, &.{}, &.{4} }) |x, discharged| {
         const c: Case = .{ .rows = &.{ &.{ 0, 2, 1 }, &.{ 3, 4 } }, .edges = &.{ .{ 0, 3 }, .{ 0, 4 }, .{ 1, 3 }, .{ 1, 4 }, .{ 2, 3 } }, .xs = &.{ 0, 40, x, 20, 40 }, .bundles = .{ .discharged = discharged } };
         try expect(try c.split());
@@ -132,6 +141,7 @@ test "neither a peer on its pivot's own column nor a discharged edge shrinks a g
 }
 
 test "a two-sided group whose heads are direction-invariant still separates; double-headed members lose the star licence outright" {
+    defer @import("../../kit_test.zig").reset();
     const wide = two_by_two.with("xs", @as([]const i32, &.{ 0, 20, 10, 30 }));
     for ([_]sg.ArrowEnd{ .circle, .cross }) |head| try expect(try wide.with("arrows", [2]sg.ArrowEnd{ head, head }).split());
     for (try wide.with("arrows", [2]sg.ArrowEnd{ .open, .open }).with("lanes", false).fans()) |f| for (f.peers) |p| try expect(!p.shared);

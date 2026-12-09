@@ -5,6 +5,7 @@ const sketch_clearance = @import("sketch_clearance.zig");
 const NodePlacement = sketch.NodePlacement;
 
 test "clearLine prefers a margined line over a closer touch-free-only line" {
+    defer @import("../kit_test.zig").reset();
     const alloc = kit.arena();
     const want: i32 = 50;
     var list = std.ArrayList(NodePlacement).empty;
@@ -23,6 +24,7 @@ test "clearLine prefers a margined line over a closer touch-free-only line" {
 }
 
 test "clearLine settles for touch-free line at the MARGIN_BOUND boundary rather than searching further for a margined one" {
+    defer @import("../kit_test.zig").reset();
     const alloc = kit.arena();
     const want: i32 = 50;
     var list = std.ArrayList(NodePlacement).empty;

@@ -36,6 +36,7 @@ fn repOf(graph: sg.SemGraph, verts: []const Vert, parent: ?sg.ClusterId, id: sg.
 }
 
 test "vertex order: direct members then child clusters, both in graph order" {
+    defer @import("../../kit_test.zig").reset();
     const nodes = [_]sg.Node{ kit.mkNode(0, "A"), kit.mkNodeIn(1, "M1", 7), kit.mkNode(2, "B"), kit.mkNodeIn(3, "M2", 7), kit.mkNodeIn(4, "N1", 3) };
     var g = kit.mkGraph(.TD, &nodes, &.{});
     g.clusters = &.{

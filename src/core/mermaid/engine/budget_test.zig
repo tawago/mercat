@@ -13,18 +13,21 @@ fn firstFit(a: std.mem.Allocator, src: []const u8, width: u32) !budget.Candidate
 }
 
 test "switch_direction does not fit when rotation also overflows; declared direction kept" {
+    defer @import("../kit_test.zig").reset();
     const result = try firstFit(kit.arena(), "graph LR\nA[aaaaaa]-->B[bbbbbb]-->C[cccccc]-->D[dddddd]-->E[eeeeee]\n", 4);
     try std.testing.expectEqual(Rung.truncate, result.rung);
     try std.testing.expectEqual(sem_graph.Direction.LR, result.sketch.direction);
 }
 
 test "a deep LR chain first fits at switch_direction" {
+    defer @import("../kit_test.zig").reset();
     const result = try firstFit(kit.arena(), "graph LR\nA[Alpha]-->B[Bravo]-->C[Charlie]-->D[Delta]-->E[Echo]" ++ "-->F[Foxtrot]-->G[Golf]-->H[Hotel]\n", 40);
     try std.testing.expectEqual(Rung.switch_direction, result.rung);
     try std.testing.expect(!hasWidthOverflow(result.sketch.diagnostics));
 }
 
 test "run returns exactly the requested rung, fitting or not" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const g = try kit.graph("graph LR\nA[Alpha]-->B[Bravo]-->C[Charlie]-->D[Delta]-->E[Echo]" ++ "-->F[Foxtrot]-->G[Golf]-->H[Hotel]\n");
     const forced = try budget.run(a, g, &no_permits, 40, .natural, .raw);
@@ -38,6 +41,7 @@ test "run returns exactly the requested rung, fitting or not" {
 }
 
 test "every degenerate graph has a first fit at every width" {
+    defer @import("../kit_test.zig").reset();
     const graphs = [_][]const u8{ "graph TD\nA\n", "graph TD\nA\nB\n", "graph LR\nA-->B\n", "graph TD\nA-->B\nC-->D\n" };
     for (graphs) |src| {
         for ([_]u32{ 1, 4, 40, 120 }) |w| _ = try firstFit(kit.arena(), src, w);
@@ -45,6 +49,7 @@ test "every degenerate graph has a first fit at every width" {
 }
 
 test "a ladder walked in order keeps every earlier step and switches between top-down and left-right only" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     var g = try kit.graph("graph RL\nA[Alpha Bravo Charlie]-->B[Delta Echo Foxtrot]\n");
     const scored = try budget.enumerate(a, g, &no_permits, 12);

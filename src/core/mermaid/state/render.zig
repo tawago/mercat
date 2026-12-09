@@ -305,6 +305,7 @@ fn count(source: []const u8, needle: []const u8) !usize {
 }
 
 test "a target [*] is one end per scope, a source [*] a start, and a direction line is no state" {
+    defer @import("../kit_test.zig").reset();
     const flat = "stateDiagram-v2\n direction LR\n [*] --> Still\n Still --> [*]\n Still --> Moving : go\n Moving --> Still\n Moving --> Crash\n Crash --> [*]\n";
     for ([_][]const u8{ "◎", "●", "go", "Crash" }) |once| try std.testing.expectEqual(1, try count(flat, once));
     try std.testing.expectEqual(3, try count(flat, "╭"));
@@ -314,6 +315,7 @@ test "a target [*] is one end per scope, a source [*] a start, and a direction l
 }
 
 test "a description names its box, a choice is a diamond, and a transition carries its label" {
+    defer @import("../kit_test.zig").reset();
     const source = "stateDiagram-v2\n state pick <<choice>>\n s1 : This is state 1\n s1 --> pick : go forward\n";
     for ([_][]const u8{ "< pick >", "│ This is state 1 │", "┌────go forward──────┘" }) |once| try std.testing.expectEqual(1, try count(source, once));
 }

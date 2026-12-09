@@ -28,6 +28,7 @@ fn hasMember(claim: rail_star.RailClaim, id: ledger.EdgeId) bool {
 }
 
 test "fan provenance: realized fan-in Rail claims the pivot; feasible labeled fan-in shares and claims too" {
+    defer @import("../../kit_test.zig").reset();
     const nodes = [_]sg.Node{ kit.mkNodeIn(0, "A", null), kit.mkNodeIn(1, "B", null), kit.mkNodeIn(2, "T", null) };
     const edges = [_]sg.Edge{ kit.mkEdge(20, 0, 2), kit.mkEdge(21, 1, 2) };
     const groups = [_]ledger.CandidateBundle{.{ .id = 0, .direction = .in, .pivot = 2, .members = &.{ 20, 21 } }};
@@ -60,6 +61,7 @@ test "fan provenance: realized fan-in Rail claims the pivot; feasible labeled fa
 }
 
 test "fan provenance: forced peer drawing, wrapping, and arrow-style partition" {
+    defer @import("../../kit_test.zig").reset();
     const forced_nodes = [_]sg.Node{ kit.mkNodeIn(0, "P", null), kit.mkNodeIn(1, "A", null), kit.mkNodeIn(2, "B", null) };
     const forced_edges = [_]sg.Edge{
         styledEdge(0, 0, 1, .solid, .filled, .none, null),
@@ -116,6 +118,7 @@ test "fan provenance: forced peer drawing, wrapping, and arrow-style partition" 
 }
 
 test "fan provenance: stable sequential local ids and BT mirrored sites" {
+    defer @import("../../kit_test.zig").reset();
     const nodes = [_]sg.Node{
         kit.mkNodeIn(0, "P", null), kit.mkNodeIn(1, "A", null), kit.mkNodeIn(2, "B", null), kit.mkNodeIn(3, "C", null), kit.mkNodeIn(4, "T", null),
     };
@@ -144,6 +147,7 @@ test "fan provenance: stable sequential local ids and BT mirrored sites" {
 }
 
 test "fan provenance: missing artifact stays unresolved and a private singleton is omitted" {
+    defer @import("../../kit_test.zig").reset();
     const nodes = [_]sg.Node{ kit.mkNodeIn(0, "P", null), kit.mkNodeIn(1, "A", null), kit.mkNodeIn(2, "B", null), kit.mkNodeIn(3, "C", null) };
     const edges = [_]sg.Edge{ kit.mkEdge(0, 0, 1), kit.mkEdge(1, 0, 2), kit.mkEdge(2, 0, 3) };
     const placements = [_]sketch.NodePlacement{
@@ -170,6 +174,7 @@ test "fan provenance: missing artifact stays unresolved and a private singleton 
 }
 
 test "fan provenance: duplicate leaf is private on flat and clustered peer paths" {
+    defer @import("../../kit_test.zig").reset();
     const plain_nodes = [_]sg.Node{ kit.mkNodeIn(0, "P", null), kit.mkNodeIn(1, "A", null), kit.mkNodeIn(2, "B", null) };
     const edges = [_]sg.Edge{
         styledEdge(10, 0, 1, .solid, .none, .filled, null),
@@ -205,6 +210,7 @@ test "fan provenance: duplicate leaf is private on flat and clustered peer paths
 }
 
 test "fan provenance: several clustered private members receive unique ports" {
+    defer @import("../../kit_test.zig").reset();
     const nodes = [_]sg.Node{ kit.mkNodeIn(0, "P", null), kit.mkNodeIn(1, "A", null), kit.mkNodeIn(2, "B", 7) };
     const edges = [_]sg.Edge{
         styledEdge(10, 0, 1, .solid, .none, .filled, null),
@@ -229,6 +235,7 @@ test "fan provenance: several clustered private members receive unique ports" {
 }
 
 test "labeled fan-in with feasible on-run bands realizes ONE rail: every tap on one crossbar row, each tap carrying its label" {
+    defer @import("../../kit_test.zig").reset();
     const nodes = [_]sg.Node{
         kit.mkNodeIn(0, "Web Tier", null),
         kit.mkNodeIn(1, "API Tier", null),

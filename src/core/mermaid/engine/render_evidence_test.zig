@@ -30,6 +30,7 @@ fn expectTerminalEvidence(a: std.mem.Allocator, g: sg.SemGraph, s: sketch.Sketch
 }
 
 test "port plan: two and three identical arrows, and a duplicate (labelled or not) beside a distinct leaf, survive raster and paint" {
+    defer @import("../kit_test.zig").reset();
     const Case = struct { dups: usize, leaf: bool = false, label: ?[]const u8 = null };
     for ([_]Case{ .{ .dups = 2 }, .{ .dups = 3 }, .{ .dups = 2, .leaf = true, .label = "dup" }, .{ .dups = 2, .leaf = true } }) |c| {
         const a = kit.arena();

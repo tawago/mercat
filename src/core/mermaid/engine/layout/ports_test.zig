@@ -24,6 +24,7 @@ fn allocate(len: u32, rules: []const u32, atts: []const ports.Attachment) ![]con
 }
 
 test "offsets follow o_i = m-(p-1)+2i with pitch 2 and corners excluded on odd and even faces; with no rule rows a face allocates exactly those" {
+    defer @import("../../kit_test.zig").reset();
     var len: u32 = 3;
     while (len <= 40) : (len += 1) {
         var p: u32 = 1;
@@ -40,6 +41,7 @@ test "offsets follow o_i = m-(p-1)+2i with pitch 2 and corners excluded on odd a
 }
 
 test "demandDims needs 2*max+1 cells per axis, so p=3 does not fit a w=5 face; the capacity boundary L=2p+1 allocates and L=2p fails typed" {
+    defer @import("../../kit_test.zig").reset();
     try expect(!ports.satisfiable(5, 3));
     try eq(ports.MinDims{ .w_min = 1, .h_min = 1 }, ports.demandDims(.{}));
     try eq(ports.MinDims{ .w_min = 7, .h_min = 3 }, ports.demandDims(.{ .north = 2, .south = 3, .east = 1 }));
@@ -51,6 +53,7 @@ test "demandDims needs 2*max+1 cells per axis, so p=3 does not fit a w=5 face; t
 }
 
 test "attachments whose keys are byte-identical collide whatever order they arrive in; any other permutation yields the same assignments" {
+    defer @import("../../kit_test.zig").reset();
     const twins = [_]ports.Attachment{ att("B", .source_exit, 9, 0), att("B", .source_exit, 4, 0) };
     try expect(try ports.allocateRuled(lk.arena(), 9, &.{}, &twins) == .key_collision);
     try expect(try ports.allocateRuled(lk.arena(), 9, &.{}, &.{ twins[1], twins[0] }) == .key_collision);
@@ -64,6 +67,7 @@ test "attachments whose keys are byte-identical collide whatever order they arri
 }
 
 test "the face order: opposite center is primary, the key breaks ties with no-label first and pinned ordinals" {
+    defer @import("../../kit_test.zig").reset();
     var atts = [_]ports.Attachment{ att("n", .source_exit, 0, 10), att("n", .source_exit, 1, 2), att("n", .source_exit, 2, 10), att("n", .source_exit, 3, 10), att("n", .target_entry, 4, 10) };
     atts[0].key.label = "z";
     atts[1].key.kind = 1;
@@ -72,6 +76,7 @@ test "the face order: opposite center is primary, the key breaks ties with no-la
 }
 
 test "a ruled face keeps every port off its rule rows, apart and inside the corners, up to its free capacity" {
+    defer @import("../../kit_test.zig").reset();
     var len: u32 = 8;
     while (len <= 30) : (len += 1) for ([_][]const u32{ &.{2}, &.{ 2, 5 }, &.{len - 3}, &.{ len - 3, len - 6 }, &.{ 1, len - 2 } }) |rules| {
         if (std.mem.max(u32, rules) >= len - 1) continue;
@@ -88,6 +93,7 @@ test "a ruled face keeps every port off its rule rows, apart and inside the corn
 }
 
 test "a TD self-loop derives two typed terminals (east exit, north entry); a plain forward arrival beside one joins the side allocation" {
+    defer @import("../../kit_test.zig").reset();
     const a = lk.arena();
     const loop = try kit.graph("graph TD\nX-->X");
     const derived = try ports.derive(a, loop, joined, .{}, .TD, &.{}, &.{});
@@ -110,6 +116,7 @@ test "a TD self-loop derives two typed terminals (east exit, north entry); a pla
 }
 
 test "reversed exit and entry both derive to east in TD and get distinct offsets" {
+    defer @import("../../kit_test.zig").reset();
     const a = lk.arena();
     const derived = try ports.derive(a, try kit.graph("graph TD\nM-->X\nY-->M"), joined, .{}, .TD, &.{ 0, 1 }, &.{});
     try eq(.{ 2, 5 }, .{ ports.sideDemand(derived, 0).east, ports.demandDims(ports.sideDemand(derived, 0)).h_min });
@@ -118,6 +125,7 @@ test "reversed exit and entry both derive to east in TD and get distinct offsets
 }
 
 test "a committed group consumes one rail pivot attachment keyed by its smallest member key, out or in, and the leaves keep their own" {
+    defer @import("../../kit_test.zig").reset();
     const a = lk.arena();
     for ([_]pb.BundleDirection{ .out, .in }) |direction| {
         const out = direction == .out;
@@ -139,6 +147,7 @@ test "a committed group consumes one rail pivot attachment keyed by its smallest
 }
 
 test "a fused union's leaf node exits through one shared attachment" {
+    defer @import("../../kit_test.zig").reset();
     const a = lk.arena();
     const graph = try kit.graph("graph TD\nA\nB\nX\nY\nA-->X\nA-->Y\nB-->X\nB-->Y");
     const plan: pb.BundlePermits = .{ .policy = .joined, .groups = &.{ .{ .id = 0, .direction = .in, .pivot = 2, .members = &.{ 0, 2 } }, .{ .id = 1, .direction = .in, .pivot = 3, .members = &.{ 1, 3 } } }, .memberships = &.{ .{ .edge = 0, .source_group = null, .target_group = 0 }, .{ .edge = 1, .source_group = null, .target_group = 1 }, .{ .edge = 2, .source_group = null, .target_group = 0 }, .{ .edge = 3, .source_group = null, .target_group = 1 } } };

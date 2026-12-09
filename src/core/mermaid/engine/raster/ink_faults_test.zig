@@ -7,6 +7,7 @@ const ink_faults = @import("ink_faults.zig");
 const testing = std.testing;
 
 test "a head is fed only by a base cell with an arm toward it, or by label text; an arrowhead and a diamond end alike, in every direction" {
+    defer @import("../../kit_test.zig").reset();
     const label: lattice.Cell = .{ .occupant = .{ .label_char = 'x' }, .neighbours = .{} };
     const Row = struct { base: lattice.Cell, tip: lattice.Dir4, want: u32 };
     const rows = [_]Row{
@@ -28,6 +29,7 @@ test "a head is fed only by a base cell with an arm toward it, or by label text;
 }
 
 test "a lateral arm on a head is counted per arm; an arm along its axis counts none" {
+    defer @import("../../kit_test.zig").reset();
     const lat = try kit.makeLattice(kit.arena(), 3, 1);
     lat.at(0, 0).* = kit.seg(7, "ew", .{});
     lat.at(1, 0).* = kit.head(7, .east, "ew");

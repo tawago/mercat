@@ -57,6 +57,7 @@ const three = "Mailer --> Queue\nQueue -- pull --> Worker\nWorker --> Mailer";
 const eight = "Gateway\nAuth\nStore\nAudit[Audit Log]\nGateway -- login --> Auth\nGateway --> Store\nStore -- back --> Gateway\n" ++ three ++ "\nAudit -- self --> Audit\nLonely";
 
 test "molecule nodes share no cell and stand at least one blank cell apart, at every degradation step and width" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
     for ([_]sg.Direction{ .TD, .BT, .LR, .RL }) |dir| {
         const graph = try graphOf(dir, eight);
@@ -69,6 +70,7 @@ test "molecule nodes share no cell and stand at least one blank cell apart, at e
 }
 
 test "a molecule nodes cut from a Graph draws as the same nodes written alone" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
     for ([_]sg.Direction{ .TD, .BT, .LR, .RL }) |dir| {
         const whole = try recurse.layoutPieces(a, try graphOf(dir, eight), .{});
@@ -90,6 +92,7 @@ test "a molecule nodes cut from a Graph draws as the same nodes written alone" {
 }
 
 test "molecule nodes lie side by side in the order the source names them, their first boxes level" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
     for ([_]sg.Direction{ .TD, .BT, .LR, .RL }) |dir| {
         const s = try recurse.layoutPieces(a, try graphOf(dir, "Node -- next --> Node\nA --> B"), .{});
@@ -104,6 +107,7 @@ test "molecule nodes lie side by side in the order the source names them, their 
 }
 
 test "molecule nodes wrap only when the next would pass the width; one wider than the width stands alone" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
     const boxes = [_]molecules.Box{
         .{ .across = 10, .along = 3, .rise = 0 },
@@ -118,6 +122,7 @@ test "molecule nodes wrap only when the next would pass the width; one wider tha
 }
 
 test "in right-left the first boxes stand level at the right; in bottom-up a wrapped row lies above" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
     const four = "Alpha --> Beta\nGamma -- loop --> Gamma\nDelta";
     const rl = try recurse.layoutPieces(a, try graphOf(.RL, four), .{});

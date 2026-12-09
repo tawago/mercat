@@ -58,6 +58,7 @@ fn mates(comptime members: []const u32) []const bundle_mod.Bundle {
 }
 
 test "a run inks its interior cells with both arms, keeps its role and leaves its end points blank" {
+    defer @import("../kit_test.zig").reset();
     const got = try ink(scene(10, 4, &.{}, &.{kit.makeEdge(1, pts(&.{ 2, 2, 6, 2 }), .{ .arrow_to = .none, .role = .back_edge })}));
     try got.rows(2, "   ───");
     try testing.expectEqual(lattice.EdgeRole.back_edge, got.at(4, 2).occupant.edge_segment.role);
@@ -65,6 +66,7 @@ test "a run inks its interior cells with both arms, keeps its role and leaves it
 }
 
 test "a corner carries the arm it came by and the arm it leaves by, twice over where a route doubles back; a head takes the last cell and points into the port; a degenerate polyline inks nothing" {
+    defer @import("../kit_test.zig").reset();
     const Row = struct { poly: []const sketch.Point, head: bool = false, y: usize, want: []const u8 };
     const rows = [_]Row{
         .{ .poly = pts(&.{ 2, 2, 2, 6, 6, 6 }), .y = 3, .want = "  │\n  │\n  │\n  └───" },
@@ -83,6 +85,7 @@ test "a corner carries the arm it came by and the arm it leaves by, twice over w
 }
 
 test "a corner arm into a head is refused, for a co-member too; only a stranger's counts a transit" {
+    defer @import("../kit_test.zig").reset();
     for ([2]bool{ true, false }) |co_member| {
         var s = scene(12, 10, &.{}, &.{ arrow(1, pts(&.{ 5, 1, 5, 6 })), line(2, pts(&.{ 1, 5, 5, 5, 5, 3 })) });
         if (co_member) s.sharing.bundles = mates(&.{ 1, 2 });
@@ -94,6 +97,7 @@ test "a corner arm into a head is refused, for a co-member too; only a stranger'
 }
 
 test "an edge cell that meets a box is lost and leaves the box as it was" {
+    defer @import("../kit_test.zig").reset();
     const lat = try kit.makeLattice(kit.arena(), 10, 4);
     kit.fill(lat, 3, 2, 5, 2, .{ .occupant = .{ .node_interior = 7 }, .neighbours = .{} });
     const got = try inkOn(lat, scene(10, 4, &.{}, &.{line(1, pts(&.{ 2, 2, 8, 2 }))}), .bridge);
@@ -103,6 +107,7 @@ test "an edge cell that meets a box is lost and leaves the box as it was" {
 }
 
 test "a cluster boundary: bridge mode keeps it under a through run and refuses a corner arm, cross mode welds both; an edge that ends on it welds or stamps its head in either mode" {
+    defer @import("../kit_test.zig").reset();
     const border: lattice.Cell = .{ .occupant = .{ .cluster_border = .{ .cluster = 0, .role = .edge_s } }, .neighbours = .{} };
     const through = pts(&.{ 5, 2, 5, 8 });
     const corner = pts(&.{ 2, 5, 6, 5, 6, 9 });
@@ -130,6 +135,7 @@ test "a cluster boundary: bridge mode keeps it under a through run and refuses a
 }
 
 test "a member stroke paints no port and no head where it joins its rail, and both at its private end" {
+    defer @import("../kit_test.zig").reset();
     const taps = [_]sketch.Tap{
         .{ .edge = 6, .node = 2, .at = .{ .x = 4, .y = 4 }, .landing = .{ .x = 4, .y = 7 } },
         .{ .edge = 7, .node = 1, .at = .{ .x = 8, .y = 4 }, .landing = .{ .x = 8, .y = 5 }, .continues = true },
@@ -142,6 +148,7 @@ test "a member stroke paints no port and no head where it joins its rail, and bo
 }
 
 test "sibling drops bending at one shared cell make a tee there, not a cross" {
+    defer @import("../kit_test.zig").reset();
     var s = scene(12, 12, &.{}, &.{
         line(1, pts(&.{ 5, 2, 5, 5, 2, 5, 2, 8 })),
         line(2, pts(&.{ 5, 2, 5, 5, 4, 5, 4, 8 })),
@@ -152,6 +159,7 @@ test "sibling drops bending at one shared cell make a tee there, not a cross" {
 }
 
 test "a head on a foreign run takes the cell whole and counts a transit; at a box it is lost with its cell; on a foreign head it rides only when both point one way" {
+    defer @import("../kit_test.zig").reset();
     const Row = struct { second: Edge, wall: bool = false, want: []const u8, transit: u32, cells: u32, heads: u32 };
     const rows = [_]Row{
         .{ .second = kit.makeEdge(2, pts(&.{ 2, 5, 6, 5 }), .{ .kind = .thick, .arrow_to = .cross }), .want = "     │\n   ══✕\n     │", .transit = 1, .cells = 0, .heads = 0 },
@@ -185,6 +193,7 @@ test "a head on a foreign run takes the cell whole and counts a transit; at a bo
 }
 
 test "a joined cell stays joined under a later legal crossing; a crossed cell a later writer joins becomes joined" {
+    defer @import("../kit_test.zig").reset();
     const across = line(3, pts(&.{ 0, 5, 10, 5 }));
     const down = line(9, pts(&.{ 5, 0, 5, 10 }));
     const along = line(7, pts(&.{ 2, 5, 8, 5 }));
@@ -202,6 +211,7 @@ test "a joined cell stays joined under a later legal crossing; a crossed cell a 
 }
 
 test "foreign runs cross as a transversal the first writer keeps; co-members weld a cross; a foreign run through a head or along a run is refused and counted" {
+    defer @import("../kit_test.zig").reset();
     const h = pts(&.{ 0, 5, 10, 5 });
     const v = pts(&.{ 5, 0, 5, 10 });
     const Row = struct { edges: []const Edge, shared: bool = false, want: []const u8, owner: u32, junction: u32 = 0, transit: u32 = 0 };
@@ -237,6 +247,7 @@ fn hub(edges: []const Edge) sketch.Sketch {
 }
 
 test "a port stroke tees the wall on every face and stamps a thick or dotted kind on it; an invisible edge leaves the wall as it was" {
+    defer @import("../kit_test.zig").reset();
     try (try ink(hub(&.{ line(1, pts(&.{ 5, 0, 5, 2 })), line(2, pts(&.{ 10, 3, 7, 3 })), line(3, pts(&.{ 5, 6, 5, 4 })), line(4, pts(&.{ 0, 3, 3, 3 })) }))).rows(0,
         \\
         \\     │
@@ -255,6 +266,7 @@ test "a port stroke tees the wall on every face and stamps a thick or dotted kin
 }
 
 test "a head against a wall leaves the wall plain, whether its polyline ends on the wall or one cell short, where the head slides into the gap" {
+    defer @import("../kit_test.zig").reset();
     const on_wall = [_]Edge{ arrow(1, pts(&.{ 5, 0, 5, 3 })), arrow(2, pts(&.{ 12, 4, 7, 4 })), arrow(3, pts(&.{ 5, 8, 5, 5 })), arrow(4, pts(&.{ 0, 4, 3, 4 })) };
     const short = [_]Edge{ arrow(1, pts(&.{ 5, 0, 5, 2 })), arrow(2, pts(&.{ 12, 4, 8, 4 })), arrow(3, pts(&.{ 5, 8, 5, 6 })), arrow(4, pts(&.{ 0, 4, 2, 4 })) };
     for ([2][]const Edge{ &on_wall, &short }) |edges| {
@@ -271,6 +283,7 @@ test "a head against a wall leaves the wall plain, whether its polyline ends on 
 }
 
 test "one cell short of a wall an undecorated arrival inks the gap and tees the wall; a taken gap is never inked nor probed across, and keeps a head from sliding; a corner takes no arm and no slide" {
+    defer @import("../kit_test.zig").reset();
     const Row = struct { edge: Edge, taken: bool = false, node: sketch.NodePlacement = box(0, 6, 3, 3, 3), want: []const u8 };
     const short = pts(&.{ 1, 4, 5, 4 });
     const rows = [_]Row{
@@ -289,6 +302,7 @@ test "one cell short of a wall an undecorated arrival inks the gap and tees the 
 }
 
 test "two heads of one edge in the one cell between two walls: the target's is drawn, the source's is counted lost, both walls stay plain" {
+    defer @import("../kit_test.zig").reset();
     const got = try ink(scene(5, 5, &.{ box(0, 0, 0, 5, 2), box(1, 0, 3, 5, 2) }, &.{kit.makeEdge(1, pts(&.{ 2, 1, 2, 3 }), .{ .arrow_from = .filled })}));
     try got.rows(1, "└───┘\n  ▼\n┌───┐");
     try testing.expectEqual(@as(u32, 1), got.n.heads_lost);
@@ -314,6 +328,7 @@ const Fan = struct {
 };
 
 test "a rail's junctions are a corner at each end, a tee where no tap drops and a cross where one does; its stem and crossbar wear the rail role and each tap its head" {
+    defer @import("../kit_test.zig").reset();
     var f: Fan = .{};
     const got = try ink(f.sketchOf());
     try got.rows(2,
@@ -333,6 +348,7 @@ test "a rail's junctions are a corner at each end, a tee where no tap drops and 
 }
 
 test "a fan-in rail stamps one pivot arrow off the shared run and wears the fan-in roles" {
+    defer @import("../kit_test.zig").reset();
     const taps = [_]sketch.Tap{
         .{ .edge = 10, .node = 1, .at = .{ .x = 2, .y = 4 }, .landing = .{ .x = 2, .y = 2 }, .arrow = .none },
         .{ .edge = 11, .node = 2, .at = .{ .x = 22, .y = 4 }, .landing = .{ .x = 22, .y = 2 }, .arrow = .none },
@@ -354,6 +370,7 @@ test "a fan-in rail stamps one pivot arrow off the shared run and wears the fan-
 }
 
 test "a tap or pivot head that faces its box leaves the wall plain; no head, no room for one, or a head a cell off the wall tees it" {
+    defer @import("../kit_test.zig").reset();
     const Change = enum { none, bare_taps, no_room, fan_in_head, fan_in_bare, fan_in_off_wall };
     const Row = struct { change: Change, y: usize, want: []const u8 };
     const rows = [_]Row{
@@ -389,6 +406,7 @@ test "a tap or pivot head that faces its box leaves the wall plain; no head, no 
 }
 
 test "a continuing tap claims its junction arm and paints neither port nor head" {
+    defer @import("../kit_test.zig").reset();
     var f: Fan = .{};
     const s = f.sketchOf();
     f.taps[2].landing = .{ .x = 22, .y = 6 };
@@ -397,6 +415,7 @@ test "a continuing tap claims its junction arm and paints neither port nor head"
 }
 
 test "a rail arm into the side of a foreign head is refused and counted against the rail; along the head's axis it rides" {
+    defer @import("../kit_test.zig").reset();
     for ([2]lattice.Dir4{ .south, .east }, [2]u32{ 1, 0 }, [2][]const u8{ "  ┌────▼────┼─────────┐", "  ┌────▶────┼─────────┐" }) |dir, lost, want| {
         var f: Fan = .{};
         const s = f.sketchOf();
@@ -411,6 +430,7 @@ test "a rail arm into the side of a foreign head is refused and counted against 
 }
 
 test "a rail is inked before edges: a foreign run across it leaves its cell, kind and role as they were" {
+    defer @import("../kit_test.zig").reset();
     var f: Fan = .{};
     var s = f.sketchOf();
     s.edges = &.{kit.makeEdge(99, pts(&.{ 7, 1, 7, 9 }), .{ .from = 90, .to = 91, .kind = .dotted, .arrow_to = .none })};
@@ -422,12 +442,14 @@ test "a rail is inked before edges: a foreign run across it leaves its cell, kin
 }
 
 test "a zero-sized bbox rasterizes to an empty lattice" {
+    defer @import("../kit_test.zig").reset();
     const r = try raster.rasterize(kit.arena(), kit.emptySketch(0, 0, .TD), .bridge);
     try testing.expectEqual(@as(u32, 0), r.lattice.width);
     try testing.expectEqual(@as(u32, 0), r.lattice.height);
 }
 
 test "a node is a border around an interior; a taken cell is left to its holder; a node that does not fit the lattice is skipped whole" {
+    defer @import("../kit_test.zig").reset();
     const lat = try kit.makeLattice(kit.arena(), 8, 3);
     lat.at(0, 0).* = .{ .occupant = .{ .label_char = 'X' }, .neighbours = .{} };
     const got = try inkOn(lat, scene(8, 3, &.{ box(1, 6, 0, 4, 3), box(9, 0, 0, 5, 3) }, &.{}), .bridge);
@@ -437,6 +459,7 @@ test "a node is a border around an interior; a taken cell is left to its holder;
 }
 
 test "a subroutine gets its inner walls from width five up; a rule row becomes a separator that meets both walls and keeps the node's colour" {
+    defer @import("../kit_test.zig").reset();
     var narrow = box(1, 0, 0, 4, 3);
     var wide = box(2, 5, 0, 5, 3);
     narrow.shape = .subroutine;
@@ -467,6 +490,7 @@ fn cluster(id: u32, x: i32, y: i32, w: u32, h: u32, depth: u8) sketch.ClusterFra
 }
 
 test "a cluster boundary is a border; a deeper cluster's overwrites a shallower one's where they coincide; a synthetic, oversize or degenerate one paints nothing" {
+    defer @import("../kit_test.zig").reset();
     const got = try ink(clustered(8, 5, &.{ cluster(20, 0, 0, 4, 3, 1), cluster(10, 0, 0, 8, 5, 0) }));
     try got.rows(0, "┌──┐───┐\n│  │   │\n└──┘   │\n│      │\n└──────┘");
     try testing.expectEqual(@as(u32, 20), got.at(1, 0).occupant.cluster_border.cluster);
@@ -480,6 +504,7 @@ test "a cluster boundary is a border; a deeper cluster's overwrites a shallower 
 }
 
 test "a cluster boundary takes an empty cell or another cluster's, and leaves any other holder as it was" {
+    defer @import("../kit_test.zig").reset();
     const lat = try kit.makeLattice(kit.arena(), 5, 3);
     lat.at(0, 0).* = kit.wall(1, .corner_nw, "");
     lat.at(4, 0).* = kit.seg(1, "", .{});
@@ -496,6 +521,7 @@ test "a cluster boundary takes an empty cell or another cluster's, and leaves an
 }
 
 test "where two writers share a cell the rail role beats the dropper role and both beat a routing role; a tie keeps the first writer" {
+    defer @import("../kit_test.zig").reset();
     const R = lattice.EdgeRole;
     const rows = [_][3]R{
         .{ .fan_out_rail, .fan_out_dropper, .fan_out_rail },
@@ -536,6 +562,7 @@ fn coloured(outlines: [2]?Rgb, edge_colours: []const ?Rgb) !lattice.Lattice {
 }
 
 test "a node wears its outline on its border, its port, its inner wall and its label; an edge wears its colour from departure to arrival, head and port gap included" {
+    defer @import("../kit_test.zig").reset();
     const lat = try coloured(.{ red, green }, &.{ blue, orange, null });
     try testing.expect(lat.atConst(3, 2).neighbours.s);
     try testing.expect(lat.atConst(2, 1).occupant == .label_char);
@@ -549,12 +576,14 @@ test "a node wears its outline on its border, its port, its inner wall and its l
 }
 
 test "a crossing keeps a colour only when both edges wear it" {
+    defer @import("../kit_test.zig").reset();
     try expectWears(try coloured(.{ null, null }, &.{ null, orange, null }), &.{.{ 13, 6, null }});
     try expectWears(try coloured(.{ null, null }, &.{ null, orange, blue }), &.{.{ 13, 6, null }});
     try expectWears(try coloured(.{ null, null }, &.{ null, orange, orange }), &.{.{ 13, 6, orange }});
 }
 
 test "colour changes no occupant, neighbour, stroke or shape" {
+    defer @import("../kit_test.zig").reset();
     const plain = try coloured(.{ null, null }, &.{});
     const tinted = try coloured(.{ red, green }, &.{ blue, orange, red });
     for (plain.cells, tinted.cells) |p, c| {
@@ -566,6 +595,7 @@ test "colour changes no occupant, neighbour, stroke or shape" {
 }
 
 test "a rail's shared cells wear its taps' colour only when they agree; arms and droppers keep their own" {
+    defer @import("../kit_test.zig").reset();
     var f: Fan = .{};
     var s = f.sketchOf();
     for (&f.taps, 0..) |*t, i| t.origin = @intCast(i);
@@ -585,6 +615,7 @@ test "a rail's shared cells wear its taps' colour only when they agree; arms and
 }
 
 test "a label set into a coloured run wears no colour; the palette holds each colour once and caps at 255" {
+    defer @import("../kit_test.zig").reset();
     var s = scene(14, 3, &.{}, &.{kit.makeEdge(0, pts(&.{ 0, 1, 13, 1 }), .{ .label = "ab", .origin = 0, .arrow_to = .none })});
     s.edge_colours = &.{red};
     const lat = (try raster.rasterize(kit.arena(), s, .bridge)).lattice;

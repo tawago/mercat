@@ -49,6 +49,7 @@ fn expectCandidateUnshared(a: std.mem.Allocator, s: sketch_mod.Sketch) !void {
 }
 
 test "an unshared graph draws no rail, bundle or shared port in any candidate" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const sources = [_][]const u8{
         "flowchart TD\n  P --> A\n  P --> B\n  P --> C\n  P --> D\n",
@@ -67,6 +68,7 @@ test "an unshared graph draws no rail, bundle or shared port in any candidate" {
 }
 
 test "the same fan drawn licensed shares ink" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const g = try kit.graph("flowchart TD\n  P --> A\n  P --> B\n  P --> C\n  P --> D\n");
     var railed = false;
@@ -75,6 +77,7 @@ test "the same fan drawn licensed shares ink" {
 }
 
 test "an unshared graph has no motif-packed candidates" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     var g = try kit.graph("flowchart TD\n  R --> A1\n  R --> B1\n  A1 --> A2\n  B1 --> B2\n  A2 --> J\n  B2 --> J\n");
     try unshare(a, &g);
@@ -83,6 +86,7 @@ test "an unshared graph has no motif-packed candidates" {
 }
 
 test "an unshared clustered graph licenses no shared port and draws its crossings from ports of their own" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const sources = [_][]const u8{
         "flowchart TD\n  subgraph S\n    A --> B\n  end\n  A --> C\n  A -.-> D\n",

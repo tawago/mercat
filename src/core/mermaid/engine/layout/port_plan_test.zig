@@ -17,6 +17,7 @@ fn unselected(group: u32) pb.MembershipDisposition {
 }
 
 test "an unrealized mixed-kind 1x3 fan gets three pitch-2 ports; a lone edge keeps the face midpoints" {
+    defer @import("../../kit_test.zig").reset();
     const a = lk.arena();
     const graph = try kit.graph("graph TD\nS-->A\nS-.->B\nS==>C");
     const bundles: pb.RealizedBundles = .{ .memberships = &.{ .{ .edge = 0, .source = unselected(0), .target = null }, .{ .edge = 1, .source = unselected(0), .target = null }, .{ .edge = 2, .source = unselected(0), .target = null } } };
@@ -28,6 +29,7 @@ test "an unrealized mixed-kind 1x3 fan gets three pitch-2 ports; a lone edge kee
 }
 
 test "a discharged edge claims no attachment" {
+    defer @import("../../kit_test.zig").reset();
     const a = lk.arena();
     const graph = try kit.graph("graph TD\nS-->A\nS-->B\nA---B");
     const permit: pb.BundlePermits = .{ .policy = .joined, .groups = &.{ .{ .id = 0, .direction = .out, .pivot = 0, .members = &.{ 0, 1 } }, .{ .id = 1, .direction = .in, .pivot = 2, .members = &.{ 1, 2 } } }, .memberships = &.{ .{ .edge = 0, .source_group = 0, .target_group = null }, .{ .edge = 1, .source_group = 0, .target_group = 1 }, .{ .edge = 2, .source_group = null, .target_group = 1 } } };
@@ -39,6 +41,7 @@ test "a discharged edge claims no attachment" {
 }
 
 test "duplicate private claims receive stable distinct source and target slots" {
+    defer @import("../../kit_test.zig").reset();
     const a = lk.arena();
     var offsets: [2][4]u32 = undefined;
     for ([2][2]u32{ .{ 9, 4 }, .{ 4, 9 } }, &offsets) |order, *got| {
@@ -53,6 +56,7 @@ test "duplicate private claims receive stable distinct source and target slots" 
 }
 
 test "two and three identical arrows get private ports and face growth; a ruled box keeps every port off its rule rows" {
+    defer @import("../../kit_test.zig").reset();
     const a = lk.arena();
     for ([_][]const u8{ "graph TD\nS-->A\nS-->A", "graph TD\nS-->A\nS-->A\nS-->A" }, [_]u32{ 2, 3 }) |source, n| {
         const g = try kit.graph(source);

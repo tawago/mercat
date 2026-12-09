@@ -74,6 +74,7 @@ fn shortRun() !lattice.Lattice {
 }
 
 test "a beside label goes over the middle of its run, under it when the row above is off the grid, and one place on in middle-out order when the middle is taken" {
+    defer @import("../../kit_test.zig").reset();
     try (try labelled(try shortRun(), 42, short, "x")).rows(2, "  x\n ╶──╴");
 
     const top = try grid(10, 4);
@@ -86,6 +87,7 @@ test "a beside label goes over the middle of its run, under it when the row abov
 }
 
 test "an edge label with no free cell is dropped for room; one on an unrouted edge is omitted for its host and keeps its origin" {
+    defer @import("../../kit_test.zig").reset();
     const crowded = try labelled(try grid(10, 1), 9, pts(&.{ 1, 0, 5, 0 }), "lbl");
     try testing.expectEqual(labels.Omission.no_room, crowded.plan.edges[0].omitted.?);
     try testing.expectEqual([2]u32{ 1, 1 }, .{ crowded.plan.dropped(), crowded.plan.omittedRouted() });
@@ -97,6 +99,7 @@ test "an edge label with no free cell is dropped for room; one on an unrouted ed
 }
 
 test "beside a vertical run the label stands at the anchor layout reserved, on either side" {
+    defer @import("../../kit_test.zig").reset();
     const poly = pts(&.{ 10, 2, 10, 4 });
     for ([2]bool{ false, true }) |left| {
         const lat = try grid(20, 10);
@@ -111,6 +114,7 @@ test "beside a vertical run the label stands at the anchor layout reserved, on e
 }
 
 test "the longest own run hosts the label first; a short own run that takes it on the run beats a place beside the long one, and counts as displaced" {
+    defer @import("../../kit_test.zig").reset();
     const long = try grid(16, 18);
     const elbow = pts(&.{ 2, 0, 2, 5, 8, 5, 8, 15 });
     stamp(long, 3, elbow);
@@ -144,6 +148,7 @@ fn tapOn(lat: lattice.Lattice, head_y: i32) !Placed {
 }
 
 test "a tap label interrupts its own dropper for one row, a run cell above and below it; a foreign run meeting it end-on does not refuse it" {
+    defer @import("../../kit_test.zig").reset();
     for ([2]bool{ false, true }) |foreign| {
         const lat = try dropper(5, .{ .role = .fan_out_dropper });
         if (foreign) lat.at(7, 3).* = kit.seg(99, "ns", .{});
@@ -155,6 +160,7 @@ test "a tap label interrupts its own dropper for one row, a run cell above and b
 }
 
 test "a dropper refuses its label on the row beside the head, on a rail cell, where another tap shares the drop, and when it is one cell long" {
+    defer @import("../../kit_test.zig").reset();
     const Row = struct { head_y: u32, ink: kit.Ink = .{ .role = .fan_out_dropper }, rail_at_3: bool = false, row: u32 = 3 };
     const rows = [_]Row{
         .{ .head_y = 4 },
@@ -172,6 +178,7 @@ test "a dropper refuses its label on the row beside the head, on a rail cell, wh
 }
 
 test "tap labels are set into their own droppers, never beside the crossbar; one with no faithful place by its dropper is omitted" {
+    defer @import("../../kit_test.zig").reset();
     const lat = try grid(30, 15);
     stamp(lat, 1, pts(&.{ 5, 3, 20, 3 }));
     for (5..21) |x| lat.at(@intCast(x), 3).occupant.edge_segment.role = .fan_out_rail;
@@ -205,6 +212,7 @@ fn column(box_x: ?u32, node: u32) !Placed {
 }
 
 test "a private vertical run hosts its label; a foreign box two blanks along the row refuses it, three blanks does not; a touching box refuses it unless the edge ends there" {
+    defer @import("../../kit_test.zig").reset();
     try (try column(null, 0)).rows(2, "     │\n     ok\n     │");
     const Row = struct { x: u32, node: u32, on_run: bool };
     for ([_]Row{ .{ .x = 9, .node = 9, .on_run = false }, .{ .x = 10, .node = 9, .on_run = true }, .{ .x = 7, .node = 9, .on_run = false }, .{ .x = 7, .node = 1, .on_run = true } }) |r| {
@@ -213,6 +221,7 @@ test "a private vertical run hosts its label; a foreign box two blanks along the
 }
 
 test "a routed fan-in member hosts its label on its own dropper, centred on the run" {
+    defer @import("../../kit_test.zig").reset();
     const lat = try grid(14, 8);
     kit.fill(lat, 5, 1, 5, 3, kit.seg(3, "ns", .{ .role = .fan_in_dropper }));
     const placed = try onEdge(lat, kit.makeEdge(3, pts(&.{ 5, 0, 5, 4, 9, 4 }), .{ .label = "grpc", .role = .fan_in_dropper, .sides = .{ .south, .north } }));
@@ -230,6 +239,7 @@ fn rowRun(x1: u32) !lattice.Lattice {
 }
 
 test "a label sits inline in its own horizontal run with a run cell on each flank; foreign ink above the run does not refuse it" {
+    defer @import("../../kit_test.zig").reset();
     try (try labelled(try rowRun(11), 7, long_h, "ok")).rows(4, "   ───ok────");
     const lat = try rowRun(6);
     lat.at(4, 3).* = kit.seg(99, "ew", .{});
@@ -239,6 +249,7 @@ test "a label sits inline in its own horizontal run with a run cell on each flan
 }
 
 test "a horizontal run refuses its label inline on a shared crossbar cell, beside a corner or a head, when it is too short, and anywhere along a stretch that holds a collinear joined cell" {
+    defer @import("../../kit_test.zig").reset();
     const Change = enum { crossbar_cell, corner_flank, head_flank, too_short, joined };
     for (std.enums.values(Change)) |m| {
         const lat = try rowRun(switch (m) {
@@ -264,6 +275,7 @@ test "a horizontal run refuses its label inline on a shared crossbar cell, besid
 }
 
 test "a crossed run stays private: the label is set in clear of the piercing cell, whichever edge wrote first" {
+    defer @import("../../kit_test.zig").reset();
     for ([2]lattice.Cell{ kit.seg(7, "ew", .{ .cohabit = .crossed }), kit.seg(9, "ns", .{}) }, [2][]const u8{ "   ─ok──────", "   ─ok─│────" }) |pierced, want| {
         const lat = try rowRun(11);
         lat.at(7, 4).* = pierced;
@@ -274,6 +286,7 @@ test "a crossed run stays private: the label is set in clear of the piercing cel
 }
 
 test "the longer own stretch is tried first; equal stretches go in polyline order" {
+    defer @import("../../kit_test.zig").reset();
     const Row = struct { x1: u32, end: i32, y: usize, want: []const u8 };
     for ([_]Row{ .{ .x1 = 13, .end = 14, .y = 6, .want = "      ───ok───" }, .{ .x1 = 9, .end = 10, .y = 3, .want = "     ok" } }) |r| {
         const lat = try grid(18, 10);
@@ -287,6 +300,7 @@ test "the longer own stretch is tried first; equal stretches go in polyline orde
 }
 
 test "a private stretch that runs straight into a foreign run is refused; one blank between them frees it" {
+    defer @import("../../kit_test.zig").reset();
     for ([2]u32{ 12, 13 }) |x0| {
         const lat = try rowRun(11);
         kit.fill(lat, x0, 4, 14, 4, kit.seg(9, "ew", .{}));
@@ -295,6 +309,7 @@ test "a private stretch that runs straight into a foreign run is refused; one bl
 }
 
 test "beside: a foreign run alongside as near as the own run refuses the place, one strictly farther does not; the nearest own run sets that distance, not only the host" {
+    defer @import("../../kit_test.zig").reset();
     const tied = try shortRun();
     kit.fill(tied, 0, 1, 7, 1, kit.seg(9, "ew", .{}));
     kit.fill(tied, 0, 5, 7, 5, kit.seg(9, "ew", .{}));
@@ -315,6 +330,7 @@ test "beside: a foreign run alongside as near as the own run refuses the place, 
 }
 
 test "beside a vertical run a parallel foreign run at the own distance past the label's far end refuses that side" {
+    defer @import("../../kit_test.zig").reset();
     for ([2]u32{ 8, 9 }, [2][]const u8{ "ab │    │", "   │ ab  │" }) |x, want| {
         const lat = try grid(12, 5);
         stamp(lat, 42, pts(&.{ 3, 1, 3, 3 }));
@@ -324,6 +340,7 @@ test "beside a vertical run a parallel foreign run at the own distance past the 
 }
 
 test "beside: shared ink, foreign ink or rail interior on the run across from the label refuses it; so does a run whose only near own ink is a head" {
+    defer @import("../../kit_test.zig").reset();
     for ([_]lattice.Cell{ kit.seg(42, "ew", .{ .cohabit = .joined }), kit.seg(9, "ew", .{}), kit.seg(42, "ew", .{ .role = .fan_out_rail }) }) |cell| {
         const lat = try shortRun();
         kit.fill(lat, 2, 3, 3, 3, cell);
@@ -340,6 +357,7 @@ test "beside: shared ink, foreign ink or rail interior on the run across from th
 }
 
 test "beside: touching a foreign box refuses the place, touching an own end box does not; corners, heads and runs that meet the label end-on or diagonally do not pull it" {
+    defer @import("../../kit_test.zig").reset();
     for ([2]u32{ 7, 1 }, [2]u32{ 3, 2 }) |node, x| {
         const lat = try shortRun();
         lat.at(2, 1).* = kit.wall(node, .edge_s, "");
@@ -371,6 +389,7 @@ fn boxed(w: u32, h: u32, lines: []const []const u8) sketch.NodePlacement {
 }
 
 test "a node label is centred, cut with an ellipsis when it does not fit, and laid out by display cells: a wide scalar is a head and a continuation, a grapheme of several scalars one interned glyph" {
+    defer @import("../../kit_test.zig").reset();
     const family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}";
     const Row = struct { w: u32, line: []const u8, want: []const u8, glyph_width: ?u8 = null };
     const rows = [_]Row{
@@ -391,6 +410,7 @@ test "a node label is centred, cut with an ellipsis when it does not fit, and la
 }
 
 test "a wide node glyph whose second cell is not this node's interior is refused whole" {
+    defer @import("../../kit_test.zig").reset();
     const lat = try grid(12, 5);
     kit.fill(lat, 1, 1, 6, 1, .{ .occupant = .{ .node_interior = 1 }, .neighbours = .{} });
     lat.at(2, 1).* = .{ .occupant = .{ .node_interior = 9 }, .neighbours = .{} };
@@ -400,6 +420,7 @@ test "a wide node glyph whose second cell is not this node's interior is refused
 }
 
 test "a head line is centred, feature lines start one column in or at the outline when no padding is left, and a rule row holds no text" {
+    defer @import("../../kit_test.zig").reset();
     for ([2]u32{ 13, 12 }, [2][]const u8{ "│    Pet    │\n├───────────┤\n│ +age      │\n│ +name: Str│", "│   Pet    │\n├──────────┤\n│+age      │\n│+name: Str│" }) |w, want| {
         var n = boxed(w, 6, &.{ "Pet", "+age", "+name: Str" });
         n.head_lines = 1;
@@ -411,6 +432,7 @@ test "a head line is centred, feature lines start one column in or at the outlin
 }
 
 test "a cluster title overwrites the top of its boundary between two blanks and advances by display cells" {
+    defer @import("../../kit_test.zig").reset();
     for ([2][]const u8{ "Sub", "日本" }, [2]u32{ 8, 12 }, [2][]const u8{ "┌─ Sub ┐", "┌─ 日本 ───┐" }) |title, w, want| {
         const report = try drawn(w, 4, &.{}, &.{.{ .id = 3, .rect = .{ .x = 0, .y = 0, .w = w, .h = 4 }, .parent_id = null, .label = title, .depth = 0 }});
         try kit.expectRows(report.lattice, 0, want);
@@ -419,6 +441,7 @@ test "a cluster title overwrites the top of its boundary between two blanks and 
 }
 
 test "an edge label claims display cells: a wide one is dropped rather than overwrite ink beside it, a flag and a wide scalar are each a head and a continuation, and a continuation counts as a label neighbour" {
+    defer @import("../../kit_test.zig").reset();
     const crowded = try grid(8, 4);
     crowded.at(4, 2).* = kit.seg(77, "ns", .{});
     const dropped = try labelled(crowded, 42, pts(&.{ 1, 3, 5, 3 }), "日本");
@@ -442,6 +465,7 @@ test "an edge label claims display cells: a wide one is dropped rather than over
 }
 
 test "the relation of a cell to a host: own ink reads by its cohabitation, foreign ink by its line, boxes by the host's ends" {
+    defer @import("../../kit_test.zig").reset();
     const R = labels.Relation;
     const Row = struct { i32, i32, ?lattice.Cell, R };
     const rows = [_]Row{
@@ -487,21 +511,25 @@ fn expectReads(all: []const labels.Reading, count: usize, rows: []const Read) !v
 const stacked = [_]sketch.NodePlacement{ kit.mkPlacement(0, .{ .x = 0, .y = 0, .w = 5, .h = 3 }), kit.mkPlacement(1, .{ .x = 0, .y = 12, .w = 5, .h = 3 }), kit.mkPlacement(2, .{ .x = 8, .y = 12, .w = 5, .h = 3 }) };
 
 test "an edge the Graph gives no end side has no end reading, so a flowchart's mid labels go where they always went" {
+    defer @import("../../kit_test.zig").reset();
     try expectReads(try readingsOf(&stacked, pts(&.{ 2, 2, 2, 12 }), true, &.{}, &.{}), 0, &.{});
     try expectReads(try readingsOf(&stacked, pts(&.{ 2, 2, 2, 12 }), true, &.{}, &.{false}), 0, &.{});
 }
 
 test "right of a vertical end run a text reads as the end from beside the head's base to the nearer half, and never on the other side; a middle point on a straight run does not cut the reading short" {
+    defer @import("../../kit_test.zig").reset();
     try expectReads(try readingsOf(&stacked, pts(&.{ 2, 2, 2, 12 }), true, &.{}, &.{true}), 2, &.{ .{ 3, 3, 1, true }, .{ 3, 6, 4, true }, .{ 3, 7, 1, false }, .{ 3, 10, 1, true }, .{ 3, 11, 1, false }, .{ -3, 6, 4, false }, .{ 4, 6, 1, false } });
     try expectReads(try readingsOf(&stacked, pts(&.{ 2, 2, 2, 4, 2, 12 }), true, &.{}, &.{true}), 2, &.{.{ 3, 5, 1, true }});
 }
 
 test "below a horizontal end run a text reads as the end where a cell stands under a host cell, and under the tip by its first cell at a left face and its last at a right face" {
+    defer @import("../../kit_test.zig").reset();
     const nodes = [_]sketch.NodePlacement{ stacked[0], kit.mkPlacement(1, .{ .x = 20, .y = 0, .w = 5, .h = 3 }) };
     try expectReads(try readingsOf(&nodes, pts(&.{ 4, 1, 20, 1 }), false, &.{}, &.{true}), 2, &.{ .{ 6, 2, 3, true }, .{ 6, 0, 3, false }, .{ 12, 2, 1, false }, .{ 1, 2, 5, true }, .{ 0, 2, 5, false }, .{ 19, 2, 4, true }, .{ 20, 2, 4, false } });
 }
 
 test "the ends of relations drawn on a shared tree read too: the pivot's end of the stem and each tap's end" {
+    defer @import("../../kit_test.zig").reset();
     const taps = [_]sketch.Tap{
         .{ .edge = 0, .node = 1, .at = .{ .x = 2, .y = 6 }, .landing = .{ .x = 2, .y = 12 } },
         .{ .edge = 1, .node = 2, .at = .{ .x = 10, .y = 6 }, .landing = .{ .x = 10, .y = 12 } },

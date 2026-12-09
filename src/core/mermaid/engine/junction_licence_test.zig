@@ -28,6 +28,7 @@ const three_way_port_share = "flowchart TB\n  subgraph S1[Group One]\n    A\n   
     "  B -->|lab1| C\n  E ==>|lab6| F\n  F -->|lab4| D\n  B -.-> E\n  D --> C\n  D --> A\n  D --> F\n";
 
 test "junction licence: a reconstructed three-way port share keeps exact pair scopes" {
+    defer @import("../kit_test.zig").reset();
     const r = try render(three_way_port_share, 140);
     var found: ?bundle_mod.Bundle = null;
     for (r.sketch.sharing.bundles) |set| if (set.origin == .port_share and set.members.len == 3) {
@@ -52,6 +53,7 @@ test "junction licence: a reconstructed three-way port share keeps exact pair sc
 }
 
 test "a stitched rail's natural candidate keeps its arrowhead clear of every other edge" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const graph = try kit.graph("flowchart TD\nsubgraph S1\n  A1 --> C\n  A2 --> C\n  A3 --> C\nend\nsubgraph S2\n  B1 --> D\n  B2 --> D\nend\nH --> A1\nC --> E\nC --> H\n");
     const plan = (try select.resolvePermits(a, graph)).plan;
@@ -85,6 +87,7 @@ fn twoStructuralSets(sets: []const bundle_mod.Bundle, edge: ledger.EdgeId) ![2]b
 }
 
 test "junction licence: rail membership at both ends — the tap cell reads both members as one bundle, mirrored or not" {
+    defer @import("../kit_test.zig").reset();
     const both_ends = "flowchart TD\n  A --> B\n  B --> C\n  A --> C\n";
     for ([_]struct { source: []const u8, ac_tap: usize }{ .{ .source = both_ends, .ac_tap = 1 }, .{ .source = both_ends ++ "  D --> B\n  A --> E\n", .ac_tap = 0 } }) |c| {
         const r = try render(c.source, 94);
@@ -117,6 +120,7 @@ test "junction licence: rail membership at both ends — the tap cell reads both
 }
 
 test "fan labels: explicit clipping reports width overflow and declared loss" {
+    defer @import("../kit_test.zig").reset();
     const r = try render("flowchart TD\n  P -->|abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789| A\n  P -->|short| B\n", 20);
     try expect(@import("budget.zig").hasWidthOverflow(r.sketch.diagnostics));
     try expectEqual(@as(u32, 1), r.report.labels_dropped);

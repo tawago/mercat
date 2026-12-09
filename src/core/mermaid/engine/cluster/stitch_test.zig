@@ -8,6 +8,7 @@ const stitch = @import("stitch.zig");
 const t = std.testing;
 
 test "superSize wraps the child bbox in frame padding, shrinks x inset under pressure, and adds none for a synthetic cluster" {
+    defer @import("../../kit_test.zig").reset();
     const rows = [_]struct { scale: u32, synthetic: bool, w: u32, h: u32 }{
         .{ .scale = 0, .synthetic = false, .w = 28, .h = 12 },
         .{ .scale = 1, .synthetic = false, .w = 24, .h = 12 },
@@ -20,6 +21,7 @@ test "superSize wraps the child bbox in frame padding, shrinks x inset under pre
 }
 
 test "a moved Sketch moves a port-share set's cells and keeps every member's name" {
+    defer @import("../../kit_test.zig").reset();
     const stem = [_]bundle_mod.BundleCell{ .{ .x = 5, .y = 3 }, .{ .x = 5, .y = 8 } };
     var s = kit.emptySketch(9, 9, .TD);
     s.sharing.bundles = &.{
@@ -38,6 +40,7 @@ test "a moved Sketch moves a port-share set's cells and keeps every member's nam
 }
 
 test "merge renumbers bundles per piece and keeps every edge's name" {
+    defer @import("../../kit_test.zig").reset();
     const piece_a: ledger.RealizedBundles = .{
         .selected_bundles = &.{.{ .id = 0, .candidate_bundle = 0, .members = &.{ 0, 1 } }},
         .memberships = &.{ .{ .edge = 0, .source = .{ .selected = 0 }, .target = null }, .{ .edge = 1, .source = .{ .selected = 0 }, .target = null } },
@@ -56,6 +59,7 @@ test "merge renumbers bundles per piece and keeps every edge's name" {
 }
 
 test "the outer part's joins about a pre-stitching edge do not reach the line that bears its name" {
+    defer @import("../../kit_test.zig").reset();
     const outer: ledger.RealizedBundles = .{
         .selected_bundles = &.{.{ .id = 0, .candidate_bundle = 0, .members = &.{ 4, 7 } }},
         .memberships = &.{ .{ .edge = 4, .source = .{ .selected = 0 }, .target = null }, .{ .edge = 7, .source = .{ .selected = 0 }, .target = null } },
@@ -72,6 +76,7 @@ test "the outer part's joins about a pre-stitching edge do not reach the line th
 }
 
 test "claims travel with their parts, renumbered in the parts' order, children before the part around" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
     var g = try kit.graph("flowchart TD\nsubgraph S\nA --> B\nA --> C\nend\nsubgraph R\nD --> F\nE --> F\nend\nT --> U\nT --> V");
     g = try @import("../sem_graph.zig").stampMolecules(a, g);

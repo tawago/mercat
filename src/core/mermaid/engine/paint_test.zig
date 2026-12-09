@@ -16,6 +16,7 @@ fn inkOf(occupant: lattice.Occupant, comptime arms: []const u8, stroke: lattice.
 }
 
 test "every ink glyph is one column wide and none is a tofu cross; an invisible stroke is a blank" {
+    defer @import("../kit_test.zig").reset();
     var occupants: std.ArrayList(lattice.Occupant) = .empty;
     for (std.enums.values(lattice.EdgeKind)) |kind| try occupants.append(kit.arena(), .{ .edge_segment = .{ .edge = 0, .kind = kind } });
     for (std.enums.values(lattice.ArrowKind)) |arrow| for (std.enums.values(lattice.Dir4)) |dir| {
@@ -36,6 +37,7 @@ test "every ink glyph is one column wide and none is a tofu cross; an invisible 
 }
 
 test "a thick or dotted border stroke replaces the shape glyph, an invisible one keeps it; cluster boundaries and segments follow their own kind; a rule meets the outline with tees" {
+    defer @import("../kit_test.zig").reset();
     const boundary: lattice.Occupant = .{ .cluster_border = .{ .cluster = 0, .role = .edge_n } };
     try testing.expectEqual(@as(?u21, '┌'), inkOf(border(.corner_nw), "es", .thick, .round));
     try testing.expectEqual(@as(?u21, '┌'), inkOf(border(.corner_nw), "es", .dotted, .rhombus));
@@ -54,6 +56,7 @@ test "a thick or dotted border stroke replaces the shape glyph, an invisible one
 }
 
 test "shape outlines: their corners, their side caps, and a cylinder's double lid that tees where an arm meets it" {
+    defer @import("../kit_test.zig").reset();
     const cases = [_]struct { shape: lattice.Shape, corners: [4]u21, west: u21 = '│', east: u21 = '│' }{
         .{ .shape = .round, .corners = .{ '╭', '╮', '╯', '╰' } },
         .{ .shape = .stadium, .corners = .{ '╭', '╮', '╯', '╰' }, .west = '(', .east = ')' },
@@ -87,6 +90,7 @@ fn L(cp: u21) Cell {
 }
 
 test "paint: a node's border, clipping, the overflow marker and grapheme cells" {
+    defer @import("../kit_test.zig").reset();
     const lat = try kit.makeLattice(kit.arena(), 3, 3);
     @memcpy(lat.cells, &[9]Cell{
         kit.wall(7, .corner_nw, "es"), kit.wall(7, .edge_n, "ew"),                             kit.wall(7, .corner_ne, "sw"),
@@ -134,6 +138,7 @@ fn run(colour: u8) Cell {
 }
 
 test "coloured paint returns the plain text and byte runs over multibyte glyphs; a blank wears none, the clip cuts the runs and its marker wears none, later rows carry absolute offsets, and no palette means no runs" {
+    defer @import("../kit_test.zig").reset();
     const space: Cell = .{ .occupant = .{ .node_interior = 0 }, .neighbours = .{}, .colour = 1 };
     const Row = struct { cells: []const Cell, w: u32, max: u32 = 0, palette: []const prim.Rgb = &.{ red, blue }, text: []const u8, runs: []const prim.ColourRun };
     const rows = [_]Row{

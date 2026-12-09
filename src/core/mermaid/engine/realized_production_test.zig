@@ -64,6 +64,7 @@ fn edgesLost(s: Sketch) !u32 {
 }
 
 test "forward-subset composition: reversed fan-in member independent, forward pair merges in every candidate, whatever the declaration order" {
+    defer @import("../kit_test.zig").reset();
     const w = try win("flowchart TD\n  A --> B\n  A --> C\n  B --> D\n  C --> D\n  D --> E\n  E --> F\n  F --> D\n", 94);
     const fi = w.fanIn(w.realized, "D").?;
     try std.testing.expectEqualSlices(u32, &.{ w.edge("B", "D"), w.edge("C", "D") }, fi.members);
@@ -85,6 +86,7 @@ test "forward-subset composition: reversed fan-in member independent, forward pa
 }
 
 test "V-D-PORT-01: mixed-kind 1x3 renders as three pitch-2 independent components" {
+    defer @import("../kit_test.zig").reset();
     const w = try win("flowchart TD\n  S --> A\n  S -.-> B\n  S ==> C\n", 94);
     try expectEqual(@as(usize, 0), w.sketch.rails.len);
     try expectEqual(@as(usize, 3), w.sketch.edges.len);
@@ -96,6 +98,7 @@ test "V-D-PORT-01: mixed-kind 1x3 renders as three pitch-2 independent component
 }
 
 test "V-D-PORT-16: incomplete 2x2 arrival re-merges the pure fan-in, overlap conflict retained, never-both holds" {
+    defer @import("../kit_test.zig").reset();
     const w = try win("flowchart TD\n  S1 --> T1\n  S1 --> T2\n  S2 --> T2\n", 94);
     try expectEqual(@as(usize, 1), w.sketch.rails.len);
     try expectEqual(@as(usize, 1), w.realized.selected_bundles.len);
@@ -112,6 +115,7 @@ test "V-D-PORT-16: incomplete 2x2 arrival re-merges the pure fan-in, overlap con
 }
 
 test "V-D-PORT-16 corrected: a fan-out-pivot target DOES re-merge its pure fan-in arrival (OPEN-1 class-1)" {
+    defer @import("../kit_test.zig").reset();
     const w = try win("flowchart TD\n  A --> T\n  A --> Z\n  B --> T\n  T --> X\n  T --> Y\n", 94);
     try std.testing.expectEqualSlices(u32, &.{ w.edge("A", "T"), w.edge("B", "T") }, w.fanIn(w.realized, "T").?.members);
     const dual = w.membership("A", "T");
@@ -122,6 +126,7 @@ test "V-D-PORT-16 corrected: a fan-out-pivot target DOES re-merge its pure fan-i
 }
 
 test "an undeclared all-arrow-free fan unfuses; a declared clique keeps the rail and withholds its pair edges" {
+    defer @import("../kit_test.zig").reset();
     const refused = try win("flowchart TD\n  A --- Z\n  B --- Z\n  C --- Z\n", 70);
     try expectEqual(@as(usize, 0), refused.realized.selected_bundles.len);
     try expectEqual(@as(usize, 0), refused.realized.discharged.len);
@@ -140,6 +145,7 @@ test "an undeclared all-arrow-free fan unfuses; a declared clique keeps the rail
 }
 
 test "a salvaged rail is complete against the commitment the layout drew" {
+    defer @import("../kit_test.zig").reset();
     const w = try win("flowchart TD\n  A --- Z\n  B --- Z\n  C --- Z\n  A --- B\n  B --- C\n", 60);
     var rail_members: usize = 0;
     for (w.realized.selected_bundles) |sj| rail_members = @max(rail_members, sj.members.len);
@@ -148,6 +154,7 @@ test "a salvaged rail is complete against the commitment the layout drew" {
 }
 
 test "a complete all-to-all draws one rail per shared endpoint, and the fused run spends one stub per source" {
+    defer @import("../kit_test.zig").reset();
     const directed = try win("flowchart TD\n  A --> X\n  A --> Y\n  B --> X\n  B --> Y\n", 70);
     try expectEqual(@as(usize, 2), directed.realized.selected_bundles.len);
     var owners: [4]usize = @splat(0);
@@ -170,6 +177,7 @@ test "a complete all-to-all draws one rail per shared endpoint, and the fused ru
 }
 
 test "N6 floor: a single-forward-member reversed fan-in commits no rail" {
+    defer @import("../kit_test.zig").reset();
     const w = try win("flowchart TD\n  A --> G\n  G --> H\n  H --> I\n  I --> J\n  J --> H\n", 94);
     for (w.all) |candidate| try expect(w.fanIn(candidate.sketch.sharing.realized, "H") == null);
 }

@@ -15,6 +15,7 @@ fn natural(graph: sem_graph.SemGraph, width: u32) !@import("sketch.zig").Sketch 
 }
 
 test "V-D-IR-07: a clustered graph's bundles ride piece plans; the root plan stays skipped" {
+    defer @import("../kit_test.zig").reset();
     const graph = try kit.graph("flowchart TD\nsubgraph S\n  A --> B\nend\nB --> C\n");
     try expect((try select.resolvePermits(kit.arena(), graph)).plan.scope == .skipped_clustered);
     const realized = (try natural(graph, 120)).sharing.realized;
@@ -27,12 +28,14 @@ test "V-D-IR-07: a clustered graph's bundles ride piece plans; the root plan sta
 }
 
 test "cluster unification: a subgraph-internal fan-in realizes a rail" {
+    defer @import("../kit_test.zig").reset();
     const bundles = (try natural(try kit.graph("flowchart TD\nsubgraph S\n  A --> C\n  B --> C\nend\n"), 80)).sharing.realized.selected_bundles;
     try expectEqual(@as(usize, 1), bundles.len);
     try expectEqual(@as(usize, 2), bundles[0].members.len);
 }
 
 test "cluster unification: two subgraph rails keep their own members through nonzero stitch bases" {
+    defer @import("../kit_test.zig").reset();
     const s = try natural(try kit.graph("flowchart TD\nsubgraph S\n  A --> C\n  B --> C\nend\nsubgraph T\n  D --> F\n  E --> F\nend\n"), 80);
     const bundles = s.sharing.realized.selected_bundles;
     try expectEqual(@as(usize, 2), bundles.len);
@@ -55,6 +58,7 @@ fn chooseAt(a: std.mem.Allocator, source: []const u8, width: u32) !select.Chosen
 }
 
 test "declared identity: a clustered self-loop keeps its declared ends' names after joining" {
+    defer @import("../kit_test.zig").reset();
     const source = "flowchart TD\nA --> X\nsubgraph S\n  P --> Q\n  Q --> Q\nend\nX --> P\nA --> C\nA --> D\n";
     const graph = try kit.graph(source);
     const s = (try chooseAt(kit.arena(), source, 120)).cand.sketch;
@@ -79,6 +83,7 @@ fn framedRow(g: kit.Grid, y: usize, lo: usize, hi: usize) bool {
 }
 
 test "crossing label room: a back edge into the subgraph leaves a labelled forward arrival its room" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     for ([_][]const u8{ "B", "C" }) |back_to| {
         const source = try std.fmt.allocPrint(a, "flowchart TD\n  subgraph S[Work]\n    B[Shape] --> C[Check]\n  end\n  A[Input] -->|verified| B\n  C --> D[Output]\n  D --> {s}\n", .{back_to});
@@ -92,6 +97,7 @@ test "crossing label room: a back edge into the subgraph leaves a labelled forwa
 }
 
 test "back-edge tracks follow span, not the order the edges are written" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const head = "flowchart LR\n  A --> B --> C --> D --> E --> F\n";
     const one = (try entry.render(a, head ++ "  F --> E\n  F --> B\n  F --> D\n  F --> C\n", .{ .max_width = 120 })).output;
@@ -104,6 +110,7 @@ fn runText(text: []const u8, run: prim.ColourRun) []const u8 {
 }
 
 test "colour directives change no painted byte and colour the marked node and edge in every layout path" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const red: prim.Rgb = .{ .r = 0xff, .g = 0, .b = 0 };
     const blue: prim.Rgb = .{ .r = 0, .g = 0, .b = 0xff };
@@ -136,6 +143,7 @@ test "colour directives change no painted byte and colour the marked node and ed
 }
 
 test "motif-packed candidates keep the outlines and edge colours" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const g = try kit.graph("flowchart TD\nQz:::k --> B1 --> C1\nQz --> B2 --> C2\nclassDef k stroke:#f00\nlinkStyle 3 stroke:#00f\n");
     const permits = try select.resolvePermits(a, g);
@@ -152,6 +160,7 @@ test "motif-packed candidates keep the outlines and edge colours" {
 }
 
 test "a parsed graph rendered directly paints the same bytes and colour runs as its source" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const sources = [_][]const u8{
         "flowchart TD\nA --> B\nA --> C\nA --> D\n",
@@ -186,6 +195,7 @@ fn compartmentGraph(direction: sem_graph.Direction) sem_graph.SemGraph {
 }
 
 test "a graph with compartments draws its separators and keeps them under the head in both vertical directions" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const td = try entry.renderGraph(a, compartmentGraph(.TD), .{ .max_width = 80 });
     try std.testing.expectEqualStrings(

@@ -40,6 +40,7 @@ fn avoids(poly: []const sk.Point, r: sk.Rect) !void {
 }
 
 test "a run rejects a foreign node border row and accepts the clear row below; an invisible dogleg skips it too" {
+    defer @import("../../kit_test.zig").reset();
     const b = B(&.{ .{ 0, 0, 5, 3 }, .{ 14, 0, 5, 3 }, .{ 6, 2, 7, 3 } });
     try expect(rc.touchesForeignNode(P(&.{ .{ 4, 1 }, .{ 4, 2 }, .{ 14, 2 }, .{ 14, 1 } }), b, 0, 1));
     try expect(!rc.touchesForeignNode(P(&.{ .{ 4, 2 }, .{ 4, 5 }, .{ 14, 5 }, .{ 14, 2 } }), b, 0, 1));
@@ -47,6 +48,7 @@ test "a run rejects a foreign node border row and accepts the clear row below; a
 }
 
 test "a reserved departure blocks collinear occupancy and admits a perpendicular crossing, except for its own rail or a discharged edge" {
+    defer @import("../../kit_test.zig").reset();
     var sc = scene(B(&.{ .{ 0, 0, 5, 3 }, .{ 0, 6, 5, 3 } }), &.{.{ .edge = 0, .source = S2, .target = port(99, .north, 0) }});
     const collinear = P(&.{ .{ 2, 3 }, .{ 2, 8 } });
     try expect(try sc.reserved(1, collinear));
@@ -59,6 +61,7 @@ test "a reserved departure blocks collinear occupancy and admits a perpendicular
 }
 
 test "a decorated terminal cell blocks even a perpendicular crossing at either end" {
+    defer @import("../../kit_test.zig").reset();
     for ([_]i32{ 3, 9 }, [_]bool{ true, false }) |y, at_source| {
         const crossing = P(&.{ .{ 8, y }, .{ 0, y } });
         try expect(!try scene(B(&two), &.{.{ .edge = 0, .source = S2, .target = N2 }}).reserved(1, crossing));
@@ -67,6 +70,7 @@ test "a decorated terminal cell blocks even a perpendicular crossing at either e
 }
 
 test "polylineClears refuses every clearance violation regardless of membership disposition" {
+    defer @import("../../kit_test.zig").reset();
     const b = B(&.{ .{ 0, 0, 5, 3 }, .{ 0, 10, 5, 3 }, .{ 10, 4, 5, 3 } });
     const rails = [_]sk.Rail{.{ .pivot = 5, .stem = P(&.{ .{ 8, 6 }, .{ 2, 6 } }), .crossbar = .{ lk.pt(2, 6), lk.pt(2, 6) }, .taps = &.{.{ .edge = 7, .node = 1, .at = lk.pt(2, 6), .landing = lk.pt(2, 10), .arrow = .filled }}, .kind = .solid }};
     const over_arrow = P(&.{ .{ 4, 9 }, .{ 2, 9 } });
@@ -90,6 +94,7 @@ test "polylineClears refuses every clearance violation regardless of membership 
 }
 
 test "a decorated terminal's lateral neighbours refuse a foreign arm toward the head, admit a parallel through-run and a bend turning away" {
+    defer @import("../../kit_test.zig").reset();
     const sc = scene(B(&two), &.{.{ .edge = 0, .source = S2, .target = N2, .target_decorated = true }});
     const toward = P(&.{ .{ 8, 9 }, .{ 3, 9 } });
     try expect(try sc.reserved(1, toward));
@@ -106,11 +111,13 @@ test "a decorated terminal's lateral neighbours refuse a foreign arm toward the 
 }
 
 test "two edges the plan attached to one port do not reserve that port's cell against each other" {
+    defer @import("../../kit_test.zig").reset();
     const sc = scene(B(&.{ .{ 0, 0, 5, 3 }, .{ 0, 10, 5, 3 }, .{ 10, 10, 5, 3 } }), &.{ .{ .edge = 0, .source = S2, .target = N2, .source_decorated = true }, .{ .edge = 1, .source = S2, .target = port(2, .north, 2), .source_decorated = true } });
     try expect(!try sc.reserved(1, P(&.{ .{ 2, 2 }, .{ 2, 6 }, .{ 12, 6 }, .{ 12, 10 } })));
 }
 
 test "a rail honours a foreign decorated terminal's reservation and ignores its own members'" {
+    defer @import("../../kit_test.zig").reset();
     const rail: sk.Rail = .{ .pivot = 0, .stem = P(&.{ .{ 12, 2 }, .{ 12, 7 } }), .crossbar = .{ lk.pt(2, 7), lk.pt(22, 7) }, .taps = &.{ .{ .edge = 0, .node = 1, .at = lk.pt(2, 7), .landing = lk.pt(2, 10) }, .{ .edge = 1, .node = 2, .at = lk.pt(22, 7), .landing = lk.pt(22, 10) } }, .kind = .solid };
     const flat = B(&.{ .{ 10, 0, 5, 3 }, .{ 0, 10, 5, 3 }, .{ 20, 10, 5, 3 }, .{ 10, 10, 5, 3 } });
     const tall = B(&.{ .{ 10, 0, 5, 3 }, .{ 0, 10, 5, 3 }, .{ 20, 10, 5, 3 }, .{ 14, 8, 5, 3 } });
@@ -121,6 +128,7 @@ test "a rail honours a foreign decorated terminal's reservation and ignores its 
 }
 
 test "an outside detour bends two cells out from a decorated end and one from a plain end, and never crosses the route's own box" {
+    defer @import("../../kit_test.zig").reset();
     const a = lk.arena();
     const b = B(&.{ .{ 0, 0, 5, 5 }, .{ 0, 40, 5, 5 } });
     const plain = (try rp.outsideDetour(a, .TD, b[0], b[1], S2, N2, b, 0, .{}, .{})).?;
@@ -135,6 +143,7 @@ test "an outside detour bends two cells out from a decorated end and one from a 
 }
 
 test "a pushed detour run takes the next gap row and is null where the push meets a box" {
+    defer @import("../../kit_test.zig").reset();
     const a = lk.arena();
     const b = B(&.{ .{ 0, 0, 5, 5 }, .{ 0, 40, 5, 5 }, .{ -30, 8, 40, 3 } });
     const pushed = (try rp.outsideDetour(a, .TD, b[0], b[1], S2, N2, b, 0, .{}, .{ .source_extra = 2 })).?;
@@ -148,6 +157,7 @@ test "a pushed detour run takes the next gap row and is null where the push meet
 }
 
 test "decorated terminal pseudo-boxes cover the head cell and its laterals for foreign edges only" {
+    defer @import("../../kit_test.zig").reset();
     const sc = scene(B(&two), &.{ .{ .edge = 0, .source = S2, .target = N2, .target_decorated = true }, .{ .edge = 1, .source = port(1, .east, 1), .target = port(0, .east, 1) } });
     const foreign = try sc.guarded(5);
     try eq(3, foreign.len);
@@ -156,6 +166,7 @@ test "decorated terminal pseudo-boxes cover the head cell and its laterals for f
 }
 
 test "members of one fused union do not block each other" {
+    defer @import("../../kit_test.zig").reset();
     var sc = scene(&.{}, &.{});
     sc.existing = &.{kit.makeEdge(0, P(&.{ .{ 5, 1 }, .{ 8, 1 }, .{ 8, 8 } }), .{})};
     const candidate = P(&.{ .{ 5, 1 }, .{ 8, 1 }, .{ 8, 15 } });
@@ -165,6 +176,7 @@ test "members of one fused union do not block each other" {
 }
 
 test "a route may cross a rail's run but never lie along it" {
+    defer @import("../../kit_test.zig").reset();
     var sc = scene(&.{}, &.{});
     sc.rails = &.{.{ .pivot = 5, .stem = P(&.{ .{ 7, 2 }, .{ 7, 6 } }), .crossbar = .{ lk.pt(2, 6), lk.pt(12, 6) }, .taps = &.{}, .kind = .solid }};
     try expect(!try sc.ridesRail(P(&.{ .{ 4, 0 }, .{ 4, 10 } })));
@@ -174,6 +186,7 @@ test "a route may cross a rail's run but never lie along it" {
 }
 
 test "in a graph that refuses shared ink, a decoration's base cell refuses any other run, and a run may not travel down another box's border" {
+    defer @import("../../kit_test.zig").reset();
     const b = B(&.{ .{ 0, 0, 9, 3 }, .{ 0, 9, 9, 3 } });
     const stacked = B(&.{ .{ 0, 0, 5, 3 }, .{ 2, 6, 5, 3 }, .{ 0, 14, 5, 3 } });
     for ([_]bool{ false, true }) |unshared| {
@@ -192,6 +205,7 @@ fn route(dir: sk.Direction, to: [4]i32, from_port: sk.Port, to_port: sk.Port, vi
 }
 
 test "the final approach is clean and the jog pad is never zero, near or far; the jog never lands on the source wall" {
+    defer @import("../../kit_test.zig").reset();
     const Row = struct { dir: sk.Direction, to: [4]i32, virtual: ?[4]i32 = null, pad: ?i32 = null };
     for ([_]Row{
         .{ .dir = .TD, .to = .{ 0, 20, 8, 3 }, .virtual = .{ 2, 10, 0, 0 } },
@@ -215,6 +229,7 @@ test "the final approach is clean and the jog pad is never zero, near or far; th
 }
 
 test "final approach reconciles a below-approach opposite-side port to the entry-side terminal, and leaves an agreeing or perpendicular approach alone" {
+    defer @import("../../kit_test.zig").reset();
     const to_p = kit.mkPlacement(1, lk.rect(.{ 22, 22, 13, 3 }));
     const north = port(1, .north, 7);
     const below = P(&.{ .{ 10, 19 }, .{ 10, 26 }, .{ 29, 26 }, .{ 29, 22 } });
@@ -229,6 +244,7 @@ test "final approach reconciles a below-approach opposite-side port to the entry
 }
 
 test "ensureBaseStub shifts a turn-at-tip descent back one cell, and leaves a straight or boxed-in final alone" {
+    defer @import("../../kit_test.zig").reset();
     const corner = [_][2]i32{ .{ 70, 6 }, .{ 2, 6 }, .{ 2, 9 }, .{ 3, 9 } };
     const box = kit.mkPlacement(1, lk.rect(.{ 3, 8, 20, 3 }));
     const poly = P(&corner);
@@ -243,6 +259,7 @@ test "ensureBaseStub shifts a turn-at-tip descent back one cell, and leaves a st
 }
 
 test "the jog never lands inside a decorated terminal cell" {
+    defer @import("../../kit_test.zig").reset();
     try eq(2, rp.jogPad(1, 5, .{ .to = true }));
     try eq(2, rp.jogPad(2, 5, .{ .to = true }));
     try eq(3, rp.jogPad(10, 5, .{ .from = true }));
@@ -256,6 +273,7 @@ test "the jog never lands inside a decorated terminal cell" {
 }
 
 test "the skip corridor enters on its entry lane above the intermediate layer and climbs with it; past its lane budget a decorated arrival stays straight" {
+    defer @import("../../kit_test.zig").reset();
     const from = port(0, .south, 4);
     const to = port(1, .north, 4);
     const far = [4]i32{ 20, 20, 8, 3 };
@@ -269,6 +287,7 @@ test "the skip corridor enters on its entry lane above the intermediate layer an
 }
 
 test "a one-layer route runs the corridor beside a box in its way instead of through it" {
+    defer @import("../../kit_test.zig").reset();
     const b = B(&.{ .{ 0, 0, 8, 3 }, .{ 0, 20, 8, 3 }, .{ 0, 10, 8, 3 } });
     const poly = try rp.routePolyline(lk.arena(), .TD, b[0], b[1], port(0, .south, 4), port(1, .north, 4), &.{}, &.{}, b, .{}, .{});
     try expect(poly.len >= 4);
@@ -277,6 +296,7 @@ test "a one-layer route runs the corridor beside a box in its way instead of thr
 }
 
 test "terminalsStraight refuses a turn inside a decorated terminal cell at either end and admits one two cells out" {
+    defer @import("../../kit_test.zig").reset();
     const departure = P(&.{ .{ 5, 2 }, .{ 5, 3 }, .{ 9, 3 }, .{ 9, 8 } });
     try expect(!rp.terminalsStraight(departure, .{ .from = true }));
     try expect(rp.terminalsStraight(departure, .{ .to = true }));
@@ -291,6 +311,7 @@ test "terminalsStraight refuses a turn inside a decorated terminal cell at eithe
 }
 
 test "satisfyApproach grows a corner-fed len-2 final into a straight base approach, and leaves blocked, formal and tip finals alone" {
+    defer @import("../../kit_test.zig").reset();
     const a = lk.arena();
     const target = kit.mkPlacement(1, lk.rect(.{ 3, 10, 20, 3 }));
     const corner_fed = [_][2]i32{ .{ 4, 5 }, .{ 4, 8 }, .{ 10, 8 }, .{ 10, 10 } };
@@ -307,6 +328,7 @@ test "satisfyApproach grows a corner-fed len-2 final into a straight base approa
 }
 
 test "self-loop detour offsets match OFF_H=4 (east overshoot) / OFF_V=3 (vertical rise/drop) across TD/BT/LR/RL and never cross the node's own interior" {
+    defer @import("../../kit_test.zig").reset();
     for ([_][2]i32{ .{ 3, 3 }, .{ 7, 3 }, .{ 20, 3 }, .{ 5, 5 }, .{ 40, 6 } }) |wh| {
         const b = B(&.{.{ 0, 0, wh[0], wh[1] }});
         const r = b[0].rect;
@@ -326,6 +348,7 @@ test "self-loop detour offsets match OFF_H=4 (east overshoot) / OFF_V=3 (vertica
 }
 
 test "belowEastLoop lands the east re-entry with a straight base cell, and an obstacle at the nearest gap row sinks the whole fallback" {
+    defer @import("../../kit_test.zig").reset();
     const b = B(&.{ .{ 0, 0, 20, 3 }, .{ 0, 4, 20, 3 } });
     const sl = try self_loops.selfLoop(lk.arena(), .TD, b[1], b);
     try eq(.{ sk.Dir4.south, sk.Dir4.east }, .{ sl.port_from.side, sl.port_to.side });
@@ -339,6 +362,7 @@ test "belowEastLoop lands the east re-entry with a straight base cell, and an ob
 }
 
 test "selfLoopHalfGap keeps both south ports strictly inside [1, w-2] for every non-degenerate width; w=4 is the last degenerate one" {
+    defer @import("../../kit_test.zig").reset();
     var w: i32 = 5;
     while (w <= 200) : (w += 1) {
         const k = self_loops.selfLoopHalfGap(@intCast(w));
@@ -349,6 +373,7 @@ test "selfLoopHalfGap keeps both south ports strictly inside [1, w-2] for every 
 }
 
 test "the lane ladder climbs from the planned lane, then descends to lane 0, then ends" {
+    defer @import("../../kit_test.zig").reset();
     var ladder = routing.LaneLadder{ .planned = 2, .lane = 2 };
     var want: u32 = 3;
     while (want <= 16) : (want += 1) try eq(.{ true, want }, .{ ladder.next(), ladder.lane });
@@ -356,12 +381,14 @@ test "the lane ladder climbs from the planned lane, then descends to lane 0, the
 }
 
 test "a placement edge routes last and uncontested" {
+    defer @import("../../kit_test.zig").reset();
     const s = try lk.lay("graph TD\nA-->S\nB-->S\nC-->S", .{ .fixed_sizes = &.{.{ .node = 3, .w = 13, .h = 8 }} });
     try eq(3, s.edges.len);
     for (s.edges) |e| try expect(e.polyline.len >= 2);
 }
 
 test "a discharged edge is withheld from routing entirely" {
+    defer @import("../../kit_test.zig").reset();
     const a = lk.arena();
     var g = try kit.graph("graph TD\nA---Z\nB---Z\nA---B");
     g.sharing_by_place = true;
@@ -377,6 +404,7 @@ test "a discharged edge is withheld from routing entirely" {
 }
 
 test "the base-approach grow is reverted when it would bend a decorated departure cell" {
+    defer @import("../../kit_test.zig").reset();
     const sc = scene(B(&.{ .{ 3, 0, 5, 3 }, .{ 7, 6, 5, 3 } }), &.{});
     const shape = [_][2]i32{ .{ 5, 2 }, .{ 5, 4 }, .{ 9, 4 }, .{ 9, 6 } };
     const plain = P(&shape);
@@ -389,6 +417,7 @@ test "the base-approach grow is reverted when it would bend a decorated departur
 }
 
 test "a back edge's stub hop keeps off a foreign decorated arrival cell" {
+    defer @import("../../kit_test.zig").reset();
     const a = lk.arena();
     const b = B(&.{ .{ 0, 10, 5, 3 }, .{ 0, 0, 5, 3 }, .{ 7, 9, 5, 5 } });
     const from = port(0, .east, 1);
@@ -409,6 +438,7 @@ fn planned(placements: []const sk.NodePlacement, source: sk.Port, target: sk.Por
 }
 
 test "the detour ladder pushes a port run past a foreign jog row, and is null when every row is taken" {
+    defer @import("../../kit_test.zig").reset();
     const b = B(&.{ .{ 10, 0, 5, 3 }, .{ 10, 20, 5, 3 } });
     const one = planned(b, S2, N2, &.{3}, false);
     const pushed = (try routing.detour(one, edge(0, 1, .none), b[0], b[1], one.ports[0])).?;
@@ -418,6 +448,7 @@ test "the detour ladder pushes a port run past a foreign jog row, and is null wh
 }
 
 test "a self loop lifts past foreign ink instead of lying along it" {
+    defer @import("../../kit_test.zig").reset();
     const b = B(&.{.{ 10, 10, 5, 3 }});
     const clear = planned(b, port(0, .east, 1), port(0, .north, 2), &.{}, false);
     try eq(7, (try routing.selfLoopUsual(clear, edge(0, 0, .none), b[0], clear.ports[0])).polyline[2].y);
@@ -429,6 +460,7 @@ test "a self loop lifts past foreign ink instead of lying along it" {
 }
 
 test "an unshared self loop on a top-row box rises above the top and never runs its end leg through a box above it; a shared one stays unrouted or may touch" {
+    defer @import("../../kit_test.zig").reset();
     const top = B(&.{.{ 0, 0, 8, 3 }});
     const shared = planned(top, port(0, .east, 1), port(0, .north, 4), &.{}, false);
     try eq(0, (try routing.selfLoopUsual(shared, edge(0, 0, .none), top[0], shared.ports[0])).polyline.len);
@@ -456,6 +488,7 @@ fn fanOf(direction: fan.Direction, rows: u32, labeled: bool) fan.Fan {
 }
 
 test "a fan rail dodges a box stacked in its way: a grid sibling, a lower grid row, an intermediate layer" {
+    defer @import("../../kit_test.zig").reset();
     const out_grid = B(&.{ .{ 19, 5, 15, 3 }, .{ 17, 10, 17, 3 }, .{ 19, 15, 15, 3 } });
     const down = try fanLine(fanOf(.out, 2, false), out_grid, 0, 2, .center, 0, .{});
     try avoids(down, out_grid[1].rect);
@@ -471,6 +504,7 @@ test "a fan rail dodges a box stacked in its way: a grid sibling, a lower grid r
 }
 
 test "a first-row grid peer's rail rises with its ledger lane and never past the pivot" {
+    defer @import("../../kit_test.zig").reset();
     const b = B(&.{ .{ 10, 0, 5, 3 }, .{ 0, 10, 5, 3 } });
     for ([_]u32{ 0, 1, 12 }, [_]i32{ 8, 7, 3 }) |lane, y| try eq(y, (try fanLine(fanOf(.out, 2, false), b, 0, 1, .leftmost, lane, .{}))[1].y);
     const at0 = try fanLine(fanOf(.out, 2, false), b, 0, 1, .leftmost, 0, .{});
@@ -478,6 +512,7 @@ test "a first-row grid peer's rail rises with its ledger lane and never past the
 }
 
 test "labeled fan-OUT rail rises to the rail's labeled row for a 4-cell private descent unless it would touch the source; unlabeled stays put" {
+    defer @import("../../kit_test.zig").reset();
     const b = B(&.{ .{ 20, 0, 10, 3 }, .{ 40, 8, 10, 3 } });
     try eq(6, (try fanLine(fanOf(.out, 1, false), b, 0, 1, .leftmost, 0, .{}))[1].y);
     try eq(4, (try fanLine(fanOf(.out, 1, true), b, 0, 1, .leftmost, 0, .{}))[1].y);
@@ -485,6 +520,7 @@ test "labeled fan-OUT rail rises to the rail's labeled row for a 4-cell private 
 }
 
 test "a decorated source's lane clamp and dodge jog stay out of the departure cell" {
+    defer @import("../../kit_test.zig").reset();
     const b = B(&.{ .{ 20, 0, 10, 3 }, .{ 40, 8, 10, 3 } });
     try eq(3, (try fanLine(fanOf(.out, 1, false), b, 0, 1, .leftmost, 3, .{}))[1].y);
     for ([_]u32{ 4, 9 }) |lane| {
@@ -498,6 +534,7 @@ test "a decorated source's lane clamp and dodge jog stay out of the departure ce
 }
 
 test "the target-side corridor ends the rail run at the corridor column, or adds a rail leg under a same-column child; the route visits each cell once" {
+    defer @import("../../kit_test.zig").reset();
     for ([_]i32{ 43, 26 }, [_][4]i32{ .{ 0, 15, 35, 2 }, .{ 28, 15, 7, 2 } }) |pivot_x, blocker| {
         const b = B(&.{ .{ pivot_x, 0, 11, 3 }, .{ 26, 20, 11, 3 }, blocker });
         const poly = try fanLine(fanOf(.out, 1, false), b, 0, 1, .leftmost, 5, .{});
@@ -516,6 +553,7 @@ test "the target-side corridor ends the rail run at the corridor column, or adds
 }
 
 test "a long member whose stroke clears nowhere is cut from its fan, and a fan left with one peer draws no rail" {
+    defer @import("../../kit_test.zig").reset();
     const g = try kit.graph("flowchart TD\ncheck -->|yes| proc[Process item]\nproc --> loop{More?}\nloop -->|yes| proc\nloop -->|no| done((Done))\nerr --> done\nproc -.-> log[(Log store)]\nerr -.-> log\n");
     const built = try permits.build(lk.arena(), g, .joined);
     const s = try @import("../layout.zig").layout(lk.arena(), g, .{ .bundle_permits = &built.plan, .h_spacing = 2 });
@@ -548,6 +586,7 @@ fn railOf(pivot: [4]i32, leaves: []const [4]i32, direction: fan.Direction, label
 }
 
 test "fan_rail.blocked rejects a built rail whose tap drop touches a foreign node's box" {
+    defer @import("../../kit_test.zig").reset();
     const built = try railOf(.{ 20, 0, 10, 3 }, &.{ .{ 30, 12, 10, 3 }, .{ 60, 12, 10, 3 } }, .out, null, 0);
     const b = B(&.{ .{ 20, 0, 10, 3 }, .{ 30, 12, 10, 3 }, .{ 60, 12, 10, 3 }, .{ 33, 11, 4, 1 } });
     try expect(fan_rail.blocked(built, 0, b));
@@ -555,6 +594,7 @@ test "fan_rail.blocked rejects a built rail whose tap drop touches a foreign nod
 }
 
 test "formal base approach: rail lifts one row when the gap admits it, holds at a gap of 2; a labeled rail lifts for a 4-cell dropper" {
+    defer @import("../../kit_test.zig").reset();
     const leaves = [_][4]i32{ .{ 10, 6, 6, 3 }, .{ 30, 6, 6, 3 } };
     try eq(3, (try railOf(.{ 20, 0, 10, 3 }, &leaves, .out, null, 0)).rail.crossbar[0].y);
     try eq(3, (try railOf(.{ 20, 0, 10, 3 }, &.{ .{ 10, 5, 6, 3 }, .{ 30, 5, 6, 3 } }, .out, null, 0)).rail.crossbar[0].y);
@@ -563,6 +603,7 @@ test "formal base approach: rail lifts one row when the gap admits it, holds at 
 }
 
 test "a long member gets a one-cell drop whose tap continues, and its tap column slides off an intermediate box" {
+    defer @import("../../kit_test.zig").reset();
     var peers = [_]fan_rail.Peer{
         fan_rail.nearPeer(kit.mkEdge(0, 0, 1), kit.mkPlacement(1, lk.rect(.{ 10, 6, 6, 3 })), null, .out),
         fan_rail.nearPeer(kit.mkEdge(1, 0, 2), kit.mkPlacement(2, lk.rect(.{ 30, 14, 6, 3 })), null, .out),
@@ -583,6 +624,7 @@ test "a long member gets a one-cell drop whose tap continues, and its tap column
 }
 
 test "a fan whose peers were lifted onto separate lanes builds no rail; a rail keeps plain cells only where the Graph states the plain-base rule and the plain member base" {
+    defer @import("../../kit_test.zig").reset();
     const a = lk.arena();
     var g = try kit.graph("graph TD\nZ---A\nZ---B");
     g.sharing_by_place = true;

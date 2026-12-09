@@ -34,6 +34,7 @@ fn expectTrims(cases: []const Trim) !void {
 const label: lattice.Cell = .{ .occupant = .{ .label_char = 'x' }, .neighbours = .{} };
 
 test "an arm into nothing is cleared and an arm into any held cell is kept; a head keeps every arm" {
+    defer @import("../../kit_test.zig").reset();
     try expectTrims(&.{
         .{ .puts = &.{ .{ 1, 1, seg(0, "nesw", .{}) }, .{ 1, 0, seg(0, "s", .{}) }, .{ 1, 2, seg(0, "n", .{}) }, .{ 0, 1, seg(0, "e", .{}) } }, .want = 0b1101 },
         .{ .puts = &.{ .{ 1, 1, seg(0, "nesw", .{}) }, .{ 1, 0, seg(0, "s", .{}) }, .{ 1, 2, seg(0, "n", .{}) }, .{ 0, 1, seg(0, "e", .{}) }, .{ 2, 1, seg(0, "w", .{}) } }, .want = 0b1111 },
@@ -46,6 +47,7 @@ test "an arm into nothing is cleared and an arm into any held cell is kept; a he
 }
 
 test "an arm across one blank cell is kept only before a node border or cluster boundary that answers it, or a head" {
+    defer @import("../../kit_test.zig").reset();
     const bridge = [_]Put{ .{ 0, 1, rim("e") }, .{ 1, 1, rim("ew") }, .{ 2, 1, rim("w") }, .{ 1, 0, seg(0, "s", .{}) } };
     try expectTrims(&.{
         .{ .h = 4, .puts = &.{ .{ 1, 1, seg(0, "s", .{}) }, .{ 1, 3, kit.wall(5, .edge_n, "n") } }, .want = 0b0100 },
@@ -58,6 +60,7 @@ test "an arm across one blank cell is kept only before a node border or cluster 
 }
 
 test "a second rider of the same fan stamps the rail role on a shared cell; a lone rider, a rider of another fan or of none, and a head cell stamp nothing" {
+    defer @import("../../kit_test.zig").reset();
     const R = lattice.EdgeRole;
     const Row = struct { rider: u32, role: R, want: R };
     for ([_]Row{
@@ -111,6 +114,7 @@ fn expectStrips(cases: []const Strip) !void {
 }
 
 test "a fan-out rail cell loses the arm away from its pivot when nothing answers it: the child's descent below, the rise above, a stroke into an away-facing head" {
+    defer @import("../../kit_test.zig").reset();
     try expectStrips(&.{
         .{ .puts = &.{ under_pivot, rail4, .{ 1, 3, seg(9, "es", .{}) } }, .want = 0b1011 },
         .{ .puts = &.{ rail4, .{ 1, 1, seg(9, "ne", .{}) } }, .pivot = .{ 4, 1 }, .want = 0b1110 },
@@ -120,6 +124,7 @@ test "a fan-out rail cell loses the arm away from its pivot when nothing answers
 }
 
 test "a fan-out rail cell keeps its arms: onto a head's footing or an answering arm, in a sideways diagram, beside another rail cell of the column, on a first-class rail, with no claim or no placeable pivot, beside the pivot, and off the rail role or the junction shape" {
+    defer @import("../../kit_test.zig").reset();
     const upper: Put = .{ 1, 1, seg(0, "nesw", .{ .role = .fan_out_rail }) };
     try expectStrips(&.{
         .{ .puts = &.{ under_pivot, rail4, .{ 1, 3, kit.head(7, .south, "") } } },

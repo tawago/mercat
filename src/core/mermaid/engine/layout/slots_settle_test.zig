@@ -17,6 +17,7 @@ fn claim() sketch.Slot {
 }
 
 test "a claim the drawn routes keep stays where it was claimed" {
+    defer @import("../../kit_test.zig").reset();
     const own = path(0, &.{ .{ .x = 2, .y = 2 }, .{ .x = 2, .y = 15 } });
     const out = try settle.settle(kit.arena(), &.{claim()}, &.{own}, &.{}, &.{ box, below }, false);
     try std.testing.expectEqual(@as(i32, 3), out[0].row);
@@ -24,6 +25,7 @@ test "a claim the drawn routes keep stays where it was claimed" {
 }
 
 test "another route through the clearing moves the claim further along its own end run" {
+    defer @import("../../kit_test.zig").reset();
     const own = path(0, &.{ .{ .x = 2, .y = 2 }, .{ .x = 2, .y = 15 } });
     const other = path(1, &.{ .{ .x = 3, .y = 4 }, .{ .x = 10, .y = 4 } });
     const out = try settle.settle(kit.arena(), &.{claim()}, &.{ own, other }, &.{}, &.{ box, below }, false);
@@ -33,6 +35,7 @@ test "another route through the clearing moves the claim further along its own e
 }
 
 test "with no lawful place the claim takes the closest blank place, marked unlawful" {
+    defer @import("../../kit_test.zig").reset();
     const own = path(0, &.{ .{ .x = 2, .y = 2 }, .{ .x = 2, .y = 15 } });
     const other = path(1, &.{ .{ .x = 4, .y = 3 }, .{ .x = 4, .y = 14 } });
     const out = try settle.settle(kit.arena(), &.{claim()}, &.{ own, other }, &.{}, &.{ box, below }, false);
@@ -41,6 +44,7 @@ test "with no lawful place the claim takes the closest blank place, marked unlaw
 }
 
 test "with no lawful place the blank place closest to the tip wins though another edge touches it" {
+    defer @import("../../kit_test.zig").reset();
     const own = path(0, &.{ .{ .x = 2, .y = 2 }, .{ .x = 2, .y = 15 } });
     const other = path(1, &.{ .{ .x = 4, .y = 3 }, .{ .x = 4, .y = 8 } });
     const out = try settle.settle(kit.arena(), &.{claim()}, &.{ own, other }, &.{}, &.{ box, below }, false);
@@ -49,6 +53,7 @@ test "with no lawful place the blank place closest to the tip wins though anothe
 }
 
 test "a decorated end run too short past its decoration puts the label beside the decoration" {
+    defer @import("../../kit_test.zig").reset();
     const near: sketch.NodePlacement = .{ .id = 1, .rect = .{ .x = 0, .y = 5, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{"B"}, .cluster_id = null };
     const own = path(0, &.{ .{ .x = 2, .y = 2 }, .{ .x = 2, .y = 4 } });
     const decorated = slots.place(0, 0, .{ .node = 0, .text = "1" }, .{ .x = 2, .y = 2 }, .south, true, false);
@@ -60,6 +65,7 @@ test "a decorated end run too short past its decoration puts the label beside th
 }
 
 test "a vertical end run that turns at its tip puts the label past the turn" {
+    defer @import("../../kit_test.zig").reset();
     const own = path(0, &.{ .{ .x = 2, .y = 2 }, .{ .x = 2, .y = 3 }, .{ .x = 12, .y = 3 }, .{ .x = 12, .y = 15 } });
     const out = try settle.settle(kit.arena(), &.{claim()}, &.{own}, &.{}, &.{ box, below }, false);
     try std.testing.expectEqual(@as(i32, 4), out[0].row);
@@ -68,6 +74,7 @@ test "a vertical end run that turns at its tip puts the label past the turn" {
 }
 
 test "with no blank place left the claim is omitted, so no ink is written over" {
+    defer @import("../../kit_test.zig").reset();
     const own = path(0, &.{ .{ .x = 2, .y = 2 }, .{ .x = 2, .y = 15 } });
     const other = path(1, &.{ .{ .x = 3, .y = 3 }, .{ .x = 3, .y = 14 } });
     const out = try settle.settle(kit.arena(), &.{claim()}, &.{ own, other }, &.{}, &.{ box, below }, false);
@@ -75,6 +82,7 @@ test "with no blank place left the claim is omitted, so no ink is written over" 
 }
 
 test "a route drawn later through the label's cells omits the claim; one beside it makes it unlawful" {
+    defer @import("../../kit_test.zig").reset();
     const own = path(0, &.{ .{ .x = 2, .y = 2 }, .{ .x = 2, .y = 15 } });
     const through = path(1, &.{ .{ .x = 3, .y = 3 }, .{ .x = 10, .y = 3 } });
     const beside = path(1, &.{ .{ .x = 4, .y = 3 }, .{ .x = 10, .y = 3 } });
@@ -86,6 +94,7 @@ test "a route drawn later through the label's cells omits the claim; one beside 
 }
 
 test "a route that ends at the tip, running on or turning there, holds the label under the tip" {
+    defer @import("../../kit_test.zig").reset();
     const right: sketch.NodePlacement = .{ .id = 0, .rect = .{ .x = 10, .y = 0, .w = 5, .h = 3 }, .shape = .rect, .lines = &.{"A"}, .cluster_id = null };
     const s = slots.place(0, 0, .{ .node = 0, .text = "e1" }, .{ .x = 10, .y = 1 }, .west, false, false);
     const on = path(0, &.{ .{ .x = 9, .y = 1 }, .{ .x = 7, .y = 1 }, .{ .x = 7, .y = 10 } });

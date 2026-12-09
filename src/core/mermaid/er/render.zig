@@ -71,6 +71,7 @@ pub fn render(allocator: Allocator, source: []const u8, max_width: u32) !Fit {
 }
 
 test "entities are boxed in order of first mention, and each relation shows its two ends and its label" {
+    defer @import("../kit_test.zig").reset();
     const source = "erDiagram\n    CUSTOMER ||--o{ ORDER : places\n    ORDER }|..|{ LINE-ITEM : contains\n    LINE-ITEM |o--o| p\n";
     var rows = std.mem.tokenizeScalar(u8, (try render(@import("../kit_test.zig").arena(), source, 200)).drawn, '\n');
     _ = rows.next();

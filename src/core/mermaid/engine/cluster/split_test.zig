@@ -43,6 +43,7 @@ fn keyed(g: sg.SemGraph, first: ?u8, second: ?u8) sg.SemGraph {
 }
 
 test "a placement edge records the directedness of the crossings it stands for" {
+    defer @import("../../kit_test.zig").reset();
     const rows = [_]struct { []const u8, []const u8, sg.StandsFor, bool, bool }{
         .{ "P --> a", "P --> b", .forward_one_way, false, true },
         .{ "P --o a", "P --o b", .arrow_free, true, false },
@@ -57,6 +58,7 @@ test "a placement edge records the directedness of the crossings it stands for" 
 }
 
 test "every piece edge carries its root origin; pre-stitching edges carry none" {
+    defer @import("../../kit_test.zig").reset();
     const g = try kit.graph("flowchart TD\nT0\nT1\nsubgraph S\nA -. x .-> B\nend\nT0 -- y --o T1\nT0 --> A");
     const sr = try cut(g);
     for (sr.pieces) |p| for (p.graph.edges) |e| {
@@ -73,6 +75,7 @@ test "every piece edge carries its root origin; pre-stitching edges carry none" 
 }
 
 test "origin chains through a nested cut to the root id" {
+    defer @import("../../kit_test.zig").reset();
     const sr = try cut(try kit.graph("flowchart TD\nX -- top --> Y\nsubgraph S\nsubgraph T\nA1 == deep ==> A2\nend\nend"));
     const child = sr.pieces[1].graph;
     try t.expectEqual(.{ 1, 1 }, .{ child.edges.len, child.edges[0].origin });
@@ -82,6 +85,7 @@ test "origin chains through a nested cut to the root id" {
 }
 
 test "single-level disjoint subgraphs cut into outer + children" {
+    defer @import("../../kit_test.zig").reset();
     const r = try cut(try kit.graph("flowchart TD\nsubgraph c0\nA --> B\nend\nsubgraph c1\nC --> D\nend\nT"));
     try t.expect(!r.isFlat());
     try t.expectEqual(.{ 3, 2, 2, 1 }, .{ r.pieces.len, r.supers.len, r.pieces[1].graph.nodes.len, r.pieces[1].graph.edges.len });
@@ -89,6 +93,7 @@ test "single-level disjoint subgraphs cut into outer + children" {
 }
 
 test "a crossing label's room goes to the arrival when its member is lone, else to a lone departure, never to a leg against the flow" {
+    defer @import("../../kit_test.zig").reset();
     const head = "flowchart TD\nsubgraph c0\nA\nend\nsubgraph c1\nB\nC\nend\nA -- ab --> B\n";
     const g = try kit.graph(head ++ "T -- tcc --> C");
     const flow = [_]u32{ 0, 0, 1 };
@@ -111,6 +116,7 @@ test "a crossing label's room goes to the arrival when its member is lone, else 
 }
 
 test "a node's compartments survive into its piece, inside and outside a cluster" {
+    defer @import("../../kit_test.zig").reset();
     const g = try pair("P --> a", "P --> b");
     const nodes = @constCast(g.nodes);
     nodes[0].label = "P\n+x";
@@ -129,6 +135,7 @@ test "a node's compartments survive into its piece, inside and outside a cluster
 }
 
 test "a keyed graph's parts keep each end label under the Graph's names and keep each crossing's label widths" {
+    defer @import("../../kit_test.zig").reset();
     var g = try pair("P --> a", "a --> b");
     g.sharing_by_place = false;
     g.end_labels = &.{
@@ -152,6 +159,7 @@ test "a keyed graph's parts keep each end label under the Graph's names and keep
 }
 
 test "a keyed graph's crossing with no head still arrives; a licensed graph's does not" {
+    defer @import("../../kit_test.zig").reset();
     var g = try pair("P --> a", "P --- b");
     try t.expectEqual(@as(usize, 1), (try cut(g)).arrivals.len);
     g.sharing_by_place = false;
@@ -162,6 +170,7 @@ test "a keyed graph's crossing with no head still arrives; a licensed graph's do
 }
 
 test "every labelled crossing of a keyed graph gets its label room, also two into one node" {
+    defer @import("../../kit_test.zig").reset();
     var g = try pair("P -- uses --> a", "P -. owns it .-> a");
     for ((try room(g, &.{ 0, 1 })).arrivals) |arr| try t.expectEqual(@as(u32, 0), arr.label_w);
     g.sharing_by_place = false;
@@ -170,6 +179,7 @@ test "every labelled crossing of a keyed graph gets its label room, also two int
 }
 
 test "a pre-stitching edge lists the declared names of the crossings it stands for, and a real edge lists none" {
+    defer @import("../../kit_test.zig").reset();
     const g = try pair("P --> a", "P --- b");
     const edges = @constCast(g.edges);
     edges[0].origin = 5;
@@ -182,6 +192,7 @@ test "a pre-stitching edge lists the declared names of the crossings it stands f
 }
 
 test "an outer part made only of pre-stitching edges still keeps them out of closure backers" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
     const g = try kit.graph("flowchart TD\nsubgraph S\na\nend\nsubgraph T\nb\nend\nsubgraph U\nc\nend\na --- b\nb --- c\na --- c");
     const outer = (try cut(g)).pieces[0].graph;
@@ -196,6 +207,7 @@ fn foldedByKeys(first: ?u8, second: ?u8) !split.SplitResult {
 }
 
 test "two crossings in no sharing group on one pair get a pre-stitching edge each" {
+    defer @import("../../kit_test.zig").reset();
     const sr = try foldedByKeys(null, null);
     const outer = sr.pieces[0].graph.edges;
     try t.expectEqual(@as(usize, 2), outer.len);
@@ -205,6 +217,7 @@ test "two crossings in no sharing group on one pair get a pre-stitching edge eac
 }
 
 test "two crossings of one sharing group on one pair fold into one pre-stitching edge" {
+    defer @import("../../kit_test.zig").reset();
     const sr = try foldedByKeys(0, 0);
     const outer = sr.pieces[0].graph.edges;
     try t.expectEqual(@as(usize, 1), outer.len);
@@ -213,6 +226,7 @@ test "two crossings of one sharing group on one pair fold into one pre-stitching
 }
 
 test "a pre-stitching edge holds only a sharing group its members hold" {
+    defer @import("../../kit_test.zig").reset();
     for ([_][2]?u8{ .{ 0, 0 }, .{ 1, 2 }, .{ null, 3 }, .{ null, null } }) |keys| {
         const sr = try foldedByKeys(keys[0], keys[1]);
         for (sr.pieces[0].graph.edges) |e| for (e.stands_for_edges) |m| try t.expectEqual(keys[m], e.share_key);
@@ -221,6 +235,7 @@ test "a pre-stitching edge holds only a sharing group its members hold" {
 }
 
 test "a pre-stitching edge answers as the one edge it stands for, and as none when it stands for several" {
+    defer @import("../../kit_test.zig").reset();
     const labels = [_]prim.EndLabels{
         .{ .{ .node = 0, .text = "zero" }, null },
         .{ .{ .node = 0, .text = "m" }, .{ .node = 5, .text = "n" } },
@@ -239,6 +254,7 @@ test "a pre-stitching edge answers as the one edge it stands for, and as none wh
 }
 
 test "a room denial on one declared edge never reaches a pre-stitching edge that stands for another" {
+    defer @import("../../kit_test.zig").reset();
     var g = try kit.graph("flowchart TD\nsubgraph N\nA\nB\nend\nX\nZ\nB --> A\nX --> A\nX --> Z");
     g.edges = try kit.arena().dupe(sg.Edge, g.edges);
     @constCast(g.edges)[1].share_key = null;
@@ -258,6 +274,7 @@ test "a room denial on one declared edge never reaches a pre-stitching edge that
 }
 
 test "a cluster-free part keeps the Graph's node and edge names, in today's order" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
     const edges = [_]sg.Edge{ edge(0, 0, 3), edge(1, 4, 2), edge(2, 3, 4), edge(3, 2, 1) };
     const g = graphOf(
@@ -310,6 +327,7 @@ fn expectMolecules(nodes: []const sg.Node, want: []const struct { []const u8, u3
 }
 
 test "a pre-cluster is named where the source first names a node its cluster holds, at any depth" {
+    defer @import("../../kit_test.zig").reset();
     const nodes = [_]sg.Node{ named(0, "T", null, 3), named(1, "A", 0, 2), named(2, "B", 1, 0), named(3, "U", null, 1) };
     const r = try cut(graphOf(&nodes, &.{}, &.{ cluster(0, "K", null, &.{1}, &.{1}), cluster(1, "L", 0, &.{2}, &.{}) }));
     const outer = r.pieces[0].graph.nodes;
@@ -323,11 +341,13 @@ test "a pre-cluster is named where the source first names a node its cluster hol
 }
 
 test "an edge connects its two nodes whatever its kind; an edge from a node to itself connects nothing" {
+    defer @import("../../kit_test.zig").reset();
     const r = try stamped("flowchart TD\nA\nB\nC\nD\nE\nF\nB --> A\nC ~~~ D\nE -.- D\nF --> F");
     try expectMolecules(r.pieces[0].graph.nodes, &.{ .{ "A", 0 }, .{ "B", 0 }, .{ "C", 1 }, .{ "D", 1 }, .{ "E", 1 }, .{ "F", 2 } });
 }
 
 test "a pre-cluster connects as every node its cluster holds, though those nodes are unrelated inside it" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
     const r = try stamped("flowchart TD\nZ\nX\nY\nsubgraph K\na\nb\nend\nX --> a\nY --> b");
     try expectMolecules(r.pieces[0].graph.nodes, &.{ .{ "Z", 0 }, .{ "X", 1 }, .{ "Y", 1 }, .{ "K", 1 } });
@@ -336,6 +356,7 @@ test "a pre-cluster connects as every node its cluster holds, though those nodes
 }
 
 test "two members of a cluster fed from one node outside it are one molecule nodes of its part, though no edge of the part joins them" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
     const r = try stamped("flowchart TD\nP\nsubgraph K\nc\na\nb\nsubgraph L\nd\nend\nend\nP --> a\nP --> b\nP --> d");
     const inner = try split.split(a, r.pieces[1].graph, try r.childInherited(a, 1));

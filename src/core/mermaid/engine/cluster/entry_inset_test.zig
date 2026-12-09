@@ -25,6 +25,7 @@ fn leaving(departures: []const Departure) entry_inset.EntryInset {
 }
 
 test "entryArrivalInset" {
+    defer @import("../../kit_test.zig").reset();
     const top = [_]Arrival{.{ .to = 100, .side = .north, .edge = 0 }};
     const hit = arriving(&top);
     try t.expectEqual(.{ 1, 1, 0, 1 }, .{ hit.north, hit.hExtra(), hit.wExtra(), hit.dyExtra() });
@@ -45,6 +46,7 @@ test "entryArrivalInset" {
 }
 
 test "entryArrivalInset: a crossing leg's label width becomes run room inside the frame" {
+    defer @import("../../kit_test.zig").reset();
     const td = inset(&.{.{ .to = 100, .side = .north, .label_w = 8, .edge = 0 }}, &.{.{ .from = 101, .side = .south, .label_w = 8, .edge = 0 }}, super, &nodes);
     try t.expectEqual(.{ 3, 2, 0 }, .{ td.north, td.south, td.wExtra() });
     const spill = arriving(&.{.{ .to = 100, .side = .north, .label_w = 20, .edge = 0 }});
@@ -55,6 +57,7 @@ test "entryArrivalInset: a crossing leg's label width becomes run room inside th
 }
 
 test "entryArrivalInset: an end label gets its run past the mark and one clear cell from the frame" {
+    defer @import("../../kit_test.zig").reset();
     try t.expectEqual(@as(u32, 1), arriving(&.{.{ .to = 100, .side = .north, .edge = 0 }}).north);
     try t.expectEqual(@as(u32, 2), arriving(&.{.{ .to = 100, .side = .north, .end_w = 2, .edge = 0 }}).north);
     try t.expectEqual(@as(u32, 1), arriving(&.{.{ .to = 100, .side = .north, .end_w = 2, .head = false, .edge = 0 }}).north);

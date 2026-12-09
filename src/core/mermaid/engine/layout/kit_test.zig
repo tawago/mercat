@@ -7,6 +7,7 @@ const sugiyama = @import("sugiyama.zig");
 const NodeGeom = @import("node_geom.zig").NodeGeom;
 
 pub const arena = kit.arena;
+pub const reset = kit.reset;
 pub const expect = std.testing.expect;
 
 pub fn eq(want: anytype, got: anytype) !void {

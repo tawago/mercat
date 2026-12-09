@@ -30,6 +30,7 @@ fn genGraph(a: std.mem.Allocator, rng: std.Random, diamond: bool) !sg.SemGraph {
 }
 
 test "random diamonds and small DAGs lay out without validator violations" {
+    defer @import("../../kit_test.zig").reset();
     var prng = std.Random.DefaultPrng.init(0xC0FFEE);
     for ([_]bool{ true, false }) |diamond| for (0..64) |_| {
         const s = try coords.layout(lk.arena(), try genGraph(lk.arena(), prng.random(), diamond), .{});
@@ -39,6 +40,7 @@ test "random diamonds and small DAGs lay out without validator violations" {
 }
 
 test "a run through a foreign box interior is counted; a run beside the edge's own end box is not; an edge with no polyline is unrouted unless invisible" {
+    defer @import("../../kit_test.zig").reset();
     var s = kit.emptySketch(25, 20, .LR);
     s.nodes = lk.boxes(&.{ .{ 0, 0, 5, 5 }, .{ 20, 0, 5, 5 }, .{ 10, 0, 5, 5 } });
     s.edges = &.{kit.makeEdge(1, lk.pts(&.{ .{ 5, 2 }, .{ 20, 2 } }), .{})};

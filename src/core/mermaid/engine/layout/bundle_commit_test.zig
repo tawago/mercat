@@ -64,6 +64,7 @@ fn standIn(graph: sg.SemGraph, pair: u32) !sg.SemGraph {
 }
 
 test "a labeled or decorated declaration cannot back a leaf pair" {
+    defer @import("../../kit_test.zig").reset();
     for ([_][]const u8{ "A -- why --- B", "A --> B", "A -.- B" }, [_]usize{ 1, 0, 0 }) |pair, want| {
         const r = try realize(try std.fmt.allocPrint(kit.arena(), "flowchart TD\n  A --- Z\n  B --- Z\n  {s}\n", .{pair}), &.{});
         try expectEqual(want, r.b.discharged.len);
@@ -71,12 +72,14 @@ test "a labeled or decorated declaration cannot back a leaf pair" {
 }
 
 test "a reversed member does not hide a closure refusal behind a null disposition" {
+    defer @import("../../kit_test.zig").reset();
     const r = try realize("flowchart TD\n  A --- Z\n  B --- Z\n  Z --- W\n  W --- Q\n  Q --- Z\n", &.{.{ "Q", "Z" }});
     try expectEqual(@as(usize, 0), r.b.selected_bundles.len);
     for ([_]Pair{ .{ "A", "Z" }, .{ "B", "Z" } }) |pair| try expect(r.of(pair).target.? == .independent);
 }
 
 test "a clique whose pair edges are other rails' members keeps a rail" {
+    defer @import("../../kit_test.zig").reset();
     const r = try realize("flowchart TD\n  Z --- A\n  Z --- B\n  Z --- C\n  A --- B\n  A --- C\n  B --- C\n", &.{});
     try expect(r.b.selected_bundles.len > 0);
     for (r.b.discharged, 0..) |co, i| {
@@ -86,6 +89,7 @@ test "a clique whose pair edges are other rails' members keeps a rail" {
 }
 
 test "a single fan with its own fully declared clique keeps the whole rail" {
+    defer @import("../../kit_test.zig").reset();
     const r = try expectCounts("flowchart TD\n  A --- Z\n  B --- Z\n  C --- Z\n  A --- B\n  A --- C\n  B --- C\n", 1, 3);
     const rail = r.b.selected_bundles[0];
     for (r.plan.groups) |g| if (g.id == rail.candidate_bundle) try expect(g.direction == .in and g.pivot == r.node("Z"));
@@ -94,26 +98,31 @@ test "a single fan with its own fully declared clique keeps the whole rail" {
 }
 
 test "two rails asserting one declared pair both refuse" {
+    defer @import("../../kit_test.zig").reset();
     const r = try expectCounts("flowchart TD\n  A --- Z\n  B --- Z\n  A --- W\n  B --- W\n  A --- B\n", 0, 0);
     for ([_]Pair{ .{ "A", "Z" }, .{ "B", "Z" }, .{ "A", "W" }, .{ "B", "W" } }) |pair| try expect(r.of(pair).target.? == .independent);
 }
 
 test "one rail's pair survives when no second rail asserts it" {
+    defer @import("../../kit_test.zig").reset();
     const r = try expectCounts("flowchart TD\n  A --- Z\n  B --- Z\n  A --- W\n  A --- B\n", 1, 1);
     try expectEqual(r.edge(.{ "A", "B" }), r.b.discharged[0]);
 }
 
 test "a salvaged rail whose pair another rail also asserts is refused with it" {
+    defer @import("../../kit_test.zig").reset();
     _ = try expectCounts("flowchart TD\n  A --- Z\n  B --- Z\n  C --- Z\n  A --- W\n  B --- W\n  A --- B\n", 0, 0);
 }
 
 test "a complete bipartite of selected arrivals licenses one fused union" {
+    defer @import("../../kit_test.zig").reset();
     const r = try expectCounts("flowchart TD\n  S1 --> M1\n  S1 --> M2\n  S1 --> M3\n  S2 --> M1\n  S2 --> M2\n  S2 --> M3\n  S3 --> M1\n  S3 --> M2\n  S3 --> M3\n", 3, 0);
     try expectEqual(@as(usize, 1), r.b.fused.len);
     try expectEqual(@as(usize, 9), r.b.fused[0].len);
 }
 
 test "an incomplete bipartite of selected arrivals licenses no fused union" {
+    defer @import("../../kit_test.zig").reset();
     const r = try realize("flowchart TD\n  S1 --> M1\n  S1 --> M2\n  S1 --> M3\n  S2 --> M1\n  S2 --> M2\n  S2 --> M3\n  S3 --> M1\n  S3 --> M2\n", &.{});
     try expect(r.b.selected_bundles.len >= 2);
     try expectEqual(@as(usize, 1), r.b.fused.len);
@@ -122,18 +131,21 @@ test "an incomplete bipartite of selected arrivals licenses no fused union" {
 }
 
 test "a head at the source end or mixed stroke kinds never bundle a fused union" {
+    defer @import("../../kit_test.zig").reset();
     for ([_][]const u8{ "flowchart TD\n  A --> C\n  B --> C\n  A <-- D\n  B <-- D\n", "flowchart TD\n  A --> C\n  B --> C\n  A -.-> D\n  B -.-> D\n" }) |source| {
         try expectEqual(@as(usize, 0), (try realize(source, &.{})).b.fused.len);
     }
 }
 
 test "two disjoint complete unions chained by a shared source each fuse alone" {
+    defer @import("../../kit_test.zig").reset();
     const fused = (try realize("flowchart TD\n  A --> C\n  A --> D\n  B --> C\n  B --> D\n  B --> F\n  B --> G\n  E --> F\n  E --> G\n", &.{})).b.fused;
     try expectEqual(@as(usize, 2), fused.len);
     try expect(fused[0].len == 4 and fused[1].len == 4);
 }
 
 test "a near member selected at both ends keeps its arrival rail, a long member keeps both" {
+    defer @import("../../kit_test.zig").reset();
     const ac: Pair = .{ "A", "C" };
     const near = try expectCounts("flowchart TD\n  A --> B\n  A --> C\n  B --> C\n", 1, 0);
     try expect(near.of(ac).target.? == .selected and near.of(ac).source.? == .independent);
@@ -143,6 +155,7 @@ test "a near member selected at both ends keeps its arrival rail, a long member 
 }
 
 test "a rail forms without its reversed members, out or in" {
+    defer @import("../../kit_test.zig").reset();
     const out = try realize("flowchart TD\n  Z --> A\n  Z --> B\n  Z --> C\n", &.{.{ "Z", "C" }});
     try expectEqual(@as(usize, 1), out.b.selected_bundles.len);
     try std.testing.expectEqualSlices(u32, &.{ out.edge(.{ "Z", "A" }), out.edge(.{ "Z", "B" }) }, out.b.selected_bundles[0].members);
@@ -154,6 +167,7 @@ test "a rail forms without its reversed members, out or in" {
 }
 
 test "a stand-in edge backs no pair of a piece's rail" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
     const flat = try realize("flowchart TD\n  A --- Z\n  B --- Z\n  A --- B\n", &.{});
     const pair = flat.edge(.{ "A", "B" });
@@ -165,6 +179,7 @@ test "a stand-in edge backs no pair of a piece's rail" {
 }
 
 test "the backers of a piece are its declared edges; a flat graph's are all its edges" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
     const r = try realize("flowchart TD\n  A --- Z\n  B --- Z\n  A --- B\n  B --- A\n  C --> C\n", &.{});
     const members = [_]rc.Member{
@@ -180,6 +195,7 @@ test "the backers of a piece are its declared edges; a flat graph's are all its 
 }
 
 test "a part cut from a graph whose plan is flat reads that plan by place, not by name" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
     const r = try realize("flowchart TD\n  E --- B\n  C --> A\n  E <--> B\n", &.{});
     try expect(r.plan.isFlat() and r.plan.groups.len != 0);

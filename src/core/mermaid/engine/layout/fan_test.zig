@@ -24,12 +24,14 @@ fn wrapped(direction: fan.Direction, boxes: []const [4]i32, budget: u32, h: u32,
 }
 
 test "wrapWideFanIn wrap decision uses the minimal 1-cell fit gap, not h_spacing, and floors the placement gap at 3" {
+    defer @import("../../kit_test.zig").reset();
     try eq(1, wrapped(.in, &.{ .{ 20, 10, 10, 3 }, .{ 0, 0, 10, 3 }, .{ 14, 0, 10, 3 }, .{ 28, 0, 10, 3 } }, 35, 4, 2, 3).rows);
     const w = wrapped(.in, &.{ .{ 20, 10, 10, 3 }, .{ 0, 0, 10, 3 }, .{ 12, 0, 10, 3 }, .{ 24, 0, 10, 3 }, .{ 36, 0, 10, 3 } }, 30, 2, 2, 4);
     try eq(.{ 2, 3 }, .{ w.rows, w.g[2].x - w.g[1].right() });
 }
 
 test "wrapWideFanOut uniform grid centres each row independently under the pivot; a fitting fan stays one row" {
+    defer @import("../../kit_test.zig").reset();
     const w = wrapped(.out, &.{ .{ 60, 0, 20, 3 }, .{ 0, 6, 10, 3 }, .{ 14, 6, 10, 3 }, .{ 28, 6, 6, 3 }, .{ 38, 6, 6, 3 } }, 30, 4, 2, 4);
     try eq(.{ 2, 58, 72, 62, 72 }, .{ w.rows, w.g[1].x, w.g[2].x, w.g[3].x, w.g[4].x });
     const fits = wrapped(.out, &.{ .{ 20, 0, 10, 3 }, .{ 0, 6, 10, 3 }, .{ 14, 6, 10, 3 }, .{ 28, 6, 10, 3 } }, 80, 4, 2, 3);
@@ -37,6 +39,7 @@ test "wrapWideFanOut uniform grid centres each row independently under the pivot
 }
 
 test "wrapWideFanOut packs columns of their own widths: 29/25/25 at budget 58, two narrow columns, and one column per box when nothing pairs" {
+    defer @import("../../kit_test.zig").reset();
     const pack = wrapped(.out, &.{ .{ 100, 0, 20, 3 }, .{ 0, 6, 29, 3 }, .{ 33, 6, 25, 3 }, .{ 62, 6, 25, 3 } }, 58, 4, 2, 3);
     try eq(.{ 2, pack.g[1].centerX(), 4 }, .{ pack.rows, pack.g[3].centerX(), pack.g[2].x - pack.g[1].right() });
     const narrow = wrapped(.out, &.{ .{ 100, 0, 20, 3 }, .{ 0, 6, 5, 3 }, .{ 9, 6, 25, 3 }, .{ 38, 6, 5, 3 }, .{ 47, 6, 25, 3 } }, 40, 4, 2, 4);
@@ -49,6 +52,7 @@ test "wrapWideFanOut packs columns of their own widths: 29/25/25 at budget 58, t
 }
 
 test "a gridded fan keeps three gap rows between its rows at halved spacing" {
+    defer @import("../../kit_test.zig").reset();
     try eq(8, fan.rowStep(3, 4));
     const w = wrapped(.out, &.{ .{ 60, 0, 20, 3 }, .{ 0, 6, 20, 3 }, .{ 24, 6, 20, 3 }, .{ 48, 6, 20, 3 }, .{ 72, 6, 20, 3 }, .{ 96, 6, 20, 3 }, .{ 120, 6, 20, 3 }, .{ 60, 200, 20, 3 } }, 60, 4, 1, 6);
     try expect(w.rows >= 2 and w.g[7].y > 200);
@@ -64,6 +68,7 @@ fn detected(source: []const u8, lg: sugiyama.LayeredGraph) ![]fan.Fan {
 }
 
 test "detect distinguishes fan-OUT and fan-IN in the same graph, and marks a fan labeled iff a member edge carries a label" {
+    defer @import("../../kit_test.zig").reset();
     const lg = lk.layered(5, &.{ &.{0}, &.{ 1, 2, 3 }, &.{4} }, &.{ .{ 0, 1 }, .{ 0, 2 }, .{ 0, 3 }, .{ 1, 4 }, .{ 2, 4 }, .{ 3, 4 } });
     const fans = try detected("graph TD\nA-->B\nA-->C\nA-->D\nB-->E\nC-->E\nD-->E", lg);
     try eq(2, fans.len);
@@ -74,6 +79,7 @@ test "detect distinguishes fan-OUT and fan-IN in the same graph, and marks a fan
 }
 
 test "detect keeps a long member as a fan-out peer, labeled or not" {
+    defer @import("../../kit_test.zig").reset();
     var lg = lk.layered(5, &.{ &.{0}, &.{ 1, 2, 3 }, &.{4} }, &.{ .{ 0, 1 }, .{ 0, 2 }, .{ 0, 3 }, .{ 3, 4 } });
     lg.nodes[3] = .{ .virtual = .{ .edge = 2, .index = 0 } };
     lg.nodes[4] = .{ .real = 3 };
@@ -88,12 +94,14 @@ test "detect keeps a long member as a fan-out peer, labeled or not" {
 }
 
 test "assignRoles handles even-count fan with no center (fan-OUT)" {
+    defer @import("../../kit_test.zig").reset();
     var fans = [_]fan.Fan{.{ .direction = .out, .pivot_idx = 0, .peers = peersOf(4) }};
     fan.assignRoles(&fans, &.{ 10, 0, 5, 15, 20 });
     for (fans[0].peers, [_]fan.ChildRole{ .leftmost, .middle, .middle, .rightmost }) |p, want| try eq(want, p.role);
 }
 
 test "5-source fan-IN sink recenters onto the exact mean of its sources" {
+    defer @import("../../kit_test.zig").reset();
     const g = try kit.graph("graph TD\nS0-->F\nS1-->F\nS2-->F\nS3-->F\nS4-->F");
     const s = try @import("../layout.zig").layout(lk.arena(), g, .{});
     var sum: i64 = 0;
@@ -102,6 +110,7 @@ test "5-source fan-IN sink recenters onto the exact mean of its sources" {
 }
 
 test "bundles partition by the effective lane the ink occupies, not peer.lane alone" {
+    defer @import("../../kit_test.zig").reset();
     var peers_a = [_]fan.FanEdge{ .{ .edge_id = 50, .peer_idx = 1, .lane = 0 }, .{ .edge_id = 51, .peer_idx = 2, .lane = 1 }, .{ .edge_id = 52, .peer_idx = 3, .lane = 3 } };
     var peers_b = [_]fan.FanEdge{ .{ .edge_id = 20, .peer_idx = 6 }, .{ .edge_id = 21, .peer_idx = 7 } };
     const sets = try fan.coSets(lk.arena(), &.{ .{ .direction = .out, .pivot_idx = 0, .lane = 2, .peers = &peers_a }, .{ .direction = .in, .pivot_idx = 5, .source_layer = 1, .peers = &peers_b } });
@@ -113,6 +122,7 @@ test "bundles partition by the effective lane the ink occupies, not peer.lane al
 }
 
 test "refreshLabelWidths reads each member's label width and flags the fan labeled, or clears the flag" {
+    defer @import("../../kit_test.zig").reset();
     var fans = [_]fan.Fan{.{ .direction = .out, .pivot_idx = 0, .peers = peersOf(2), .labeled = true }};
     fans[0].peers[0].edge_id = 0;
     fan.refreshLabelWidths(try kit.graph("graph TD\nA-->|yes|B\nA-->C"), &fans);
@@ -122,6 +132,7 @@ test "refreshLabelWidths reads each member's label width and flags the fan label
 }
 
 test "a fan-in tap label crowded by a neighbouring fan's drop unshares; two labels keep two blank cells between them, a bare stroke one" {
+    defer @import("../../kit_test.zig").reset();
     var peers_p = [_]fan.FanEdge{ .{ .edge_id = 0, .peer_idx = 0, .label_width = 7 }, .{ .edge_id = 1, .peer_idx = 1 } };
     var peers_q = [_]fan.FanEdge{ .{ .edge_id = 2, .peer_idx = 2 }, .{ .edge_id = 3, .peer_idx = 3 } };
     var fans = [_]fan.Fan{ .{ .direction = .in, .pivot = 10, .pivot_idx = 4, .peers = &peers_p }, .{ .direction = .in, .pivot = 11, .pivot_idx = 5, .peers = &peers_q } };

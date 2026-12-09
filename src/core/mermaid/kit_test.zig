@@ -13,6 +13,10 @@ pub fn arena() std.mem.Allocator {
     return state.allocator();
 }
 
+pub fn reset() void {
+    _ = state.reset(.free_all);
+}
+
 pub fn graph(source: []const u8) !sg.SemGraph {
     return flow_parse.parse(arena(), source);
 }

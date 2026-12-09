@@ -31,6 +31,7 @@ fn canonicalBytes(g: sg.SemGraph) ![]const u8 {
 }
 
 test "discovery groups fans by shared end, keeps parallel pairs, and leaves chains and self-loops independent" {
+    defer @import("../../kit_test.zig").reset();
     const G = struct { dir: pb.BundleDirection, pivot: sg.NodeId, members: []const pb.EdgeId };
     const Row = struct { edges: []const sg.Edge, groups: ?[]const G = &.{}, memberships: ?usize = null, independent: []const pb.EdgeId = &.{}, dual: ?pb.EdgeId = null };
     const rows = [_]Row{
@@ -60,12 +61,14 @@ test "discovery groups fans by shared end, keeps parallel pairs, and leaves chai
 }
 
 test "V-D-EDGE-ID-05: edge-array permutation preserves canonical plan bytes" {
+    defer @import("../../kit_test.zig").reset();
     const ordered = [_]sg.Edge{ mkEdge(30, 0, 4), mkEdge(10, 0, 1), mkEdge(20, 2, 4), mkEdge(40, 0, 3) };
     const shuffled = [_]sg.Edge{ ordered[2], ordered[0], ordered[3], ordered[1] };
     try std.testing.expectEqualStrings(try canonicalBytes(graph(&ordered)), try canonicalBytes(graph(&shuffled)));
 }
 
 test "V-D-EDGE-ID-02: clustered graph returns empty plan and the skip marker" {
+    defer @import("../../kit_test.zig").reset();
     for ([_]struct { members: []const sg.NodeId, edges: []const sg.Edge }{ .{ .members = &.{}, .edges = &.{} }, .{ .members = &.{ 1, 2 }, .edges = &.{ mkEdge(0, 0, 1), mkEdge(1, 0, 2) } } }) |case| {
         var clustered = graph(case.edges);
         clustered.clusters = &.{.{ .id = 0, .raw_id = "S", .label = "S", .parent = null, .members = case.members, .sub_clusters = &.{} }};
@@ -76,6 +79,7 @@ test "V-D-EDGE-ID-02: clustered graph returns empty plan and the skip marker" {
 }
 
 test "rail preparation salvages distinct leaves and rejects antiparallel or self-loop members" {
+    defer @import("../../kit_test.zig").reset();
     const g = graph(&.{ mkEdge(10, 0, 1), mkEdge(11, 0, 1), mkEdge(12, 0, 2), mkEdge(13, 1, 0), mkEdge(14, 0, 0) });
     try expectPrepared(&.{ 10, 12 }, g, &.{ 10, 11, 12, 13, 14 });
     try expectPrepared(&.{}, g, &.{ 10, 13 });
@@ -85,6 +89,7 @@ test "rail preparation salvages distinct leaves and rejects antiparallel or self
 }
 
 test "rail preparation takes the pivot decoration with the most leaves, then the kind" {
+    defer @import("../../kit_test.zig").reset();
     var edges = [_]sg.Edge{ mkEdge(10, 0, 1), mkEdge(11, 0, 2), mkEdge(12, 0, 3), mkEdge(13, 0, 4), mkEdge(14, 0, 1) };
     const g = kit.mkGraph(.TD, &fan_nodes, &edges);
     try expectPrepared(&.{ 10, 11, 12, 13 }, g, &.{ 10, 11, 12, 13 });
@@ -107,6 +112,7 @@ test "rail preparation takes the pivot decoration with the most leaves, then the
 }
 
 test "rail preparation ignores an invisible plurality" {
+    defer @import("../../kit_test.zig").reset();
     var edges = [_]sg.Edge{ mkEdge(10, 0, 1), mkEdge(11, 0, 2), mkEdge(12, 0, 3), mkEdge(13, 0, 4), mkEdge(14, 0, 1) };
     for (edges[2..], [_]sg.ArrowEnd{ .circle, .cross, .open }) |*e, end| {
         e.kind = .invisible;
@@ -116,6 +122,7 @@ test "rail preparation ignores an invisible plurality" {
 }
 
 test "piece plan licenses a fan in piece-local ids; pre-stitching edges take no part" {
+    defer @import("../../kit_test.zig").reset();
     var edges = [_]sg.Edge{ mkEdge(0, 0, 1), mkEdge(1, 0, 2), mkEdge(2, 0, 3), mkEdge(3, 4, 0) };
     for (edges[0..3], [_]sg.EdgeId{ 9, 5, 7 }) |*e, origin| e.origin = origin;
     edges[3].stands_for_edges = &.{8};
@@ -129,6 +136,7 @@ test "piece plan licenses a fan in piece-local ids; pre-stitching edges take no 
 }
 
 test "rail preparation keeps one share key, and an edge without one never joins" {
+    defer @import("../../kit_test.zig").reset();
     var edges = [_]sg.Edge{ mkEdge(10, 0, 1), mkEdge(11, 0, 2), mkEdge(12, 0, 3), mkEdge(13, 0, 4) };
     for (&edges, [_]?u8{ 1, 2, 2, null }) |*e, k| e.share_key = k;
     var g = kit.mkGraph(.TD, &fan_nodes, &edges);

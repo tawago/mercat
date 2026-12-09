@@ -26,6 +26,7 @@ fn layers(source: []const u8) !sugiyama.LayeredGraph {
 }
 
 test "layering: a diamond has three layers, a cycle loses one edge, a self-loop none, and an empty graph is an error" {
+    defer @import("../../kit_test.zig").reset();
     const diamond = try layers("graph TD\nA-->B\nA-->C\nB-->D\nC-->D");
     try eq(.{ 3, 1, 2, 1, 0 }, .{ diamond.layers.len, diamond.layers[0].len, diamond.layers[1].len, diamond.layers[2].len, diamond.reversed_edges.len });
     const cycle = try layers("graph TD\nA-->B\nB-->C\nC-->A");
@@ -36,6 +37,7 @@ test "layering: a diamond has three layers, a cycle loses one edge, a self-loop 
 }
 
 test "a long edge inserts one virtual per skipped layer, so every layered edge spans one layer" {
+    defer @import("../../kit_test.zig").reset();
     const lg = try layers("graph TD\nA-->B\nB-->C\nC-->D\nA-->D");
     const layer_of = lk.layerOf(lg);
     var virtuals: usize = 0;
@@ -46,6 +48,7 @@ test "a long edge inserts one virtual per skipped layer, so every layered edge s
 }
 
 test "iterative cycle-removal DFS handles a very deep chain without stack overflow; the earlier-layer fact decides which end is laid out first" {
+    defer @import("../../kit_test.zig").reset();
     const n = 20000;
     const nodes = try lk.arena().alloc(sg.Node, n);
     const edges = try lk.arena().alloc(sg.Edge, n - 1);
@@ -61,6 +64,7 @@ test "iterative cycle-removal DFS handles a very deep chain without stack overfl
 }
 
 test "Key.less orders by exact barycenter fraction, then back-edge bias, then original position" {
+    defer @import("../../kit_test.zig").reset();
     const K = crossing.Key;
     const back_1: K = .{ .v = 20, .sum = 1, .count = 1, .back = true, .prev = 0 };
     const key = struct {
@@ -81,6 +85,7 @@ test "Key.less orders by exact barycenter fraction, then back-edge bias, then or
 }
 
 test "two-layer X pattern reduces from 1 to 0; best-of rollback never increases crossings" {
+    defer @import("../../kit_test.zig").reset();
     for ([_][]const u8{ "graph TD\nA\nB\nC\nD\nA-->D\nB-->C", "graph TD\nA-->E\nA-->F\nB-->D\nB-->F\nC-->D\nC-->E" }, [_]?u64{ 0, null }) |source, want| {
         var lg = try layers(source);
         const before = (try crossing.Order.init(lk.arena(), lg)).crossings(lg.layers);
@@ -92,6 +97,7 @@ test "two-layer X pattern reduces from 1 to 0; best-of rollback never increases 
 }
 
 test "spread centres a parent over its two children and leaves the leftmost node at x=0" {
+    defer @import("../../kit_test.zig").reset();
     const lg = lk.layered(3, &.{ &.{0}, &.{ 1, 2 } }, &.{ .{ 0, 1 }, .{ 0, 2 } });
     const g = lk.geoms(&.{ .{ 0, 0, 5, 3 }, .{ 0, 0, 5, 3 }, .{ 0, 0, 5, 3 } }, &.{ 0, 1, 1 });
     try x_assign.spread(lk.arena(), none, g, lg, 2, true);
@@ -99,6 +105,7 @@ test "spread centres a parent over its two children and leaves the leftmost node
 }
 
 test "centerRunOnDesired's width clamp keeps a recentered row from crossing x=0" {
+    defer @import("../../kit_test.zig").reset();
     var lg = lk.layered(3, &.{ &.{0}, &.{ 1, 2 } }, &.{ .{ 0, 1 }, .{ 0, 2 } });
     lg.nodes[1] = .{ .virtual = .{ .edge = 0, .index = 0 } };
     const boxes = [_][4]i32{ .{ 0, 0, 6, 3 }, .{ 0, 5, 0, 0 }, .{ 0, 5, 10, 3 } };
@@ -111,6 +118,7 @@ test "centerRunOnDesired's width clamp keeps a recentered row from crossing x=0"
 }
 
 test "flushLeftRows' connector-stretch floor stops short of the margin instead of stretching a connector" {
+    defer @import("../../kit_test.zig").reset();
     const lg = lk.layered(4, &.{ &.{0}, &.{ 1, 2 }, &.{3} }, &.{ .{ 0, 1 }, .{ 2, 3 } });
     const g = lk.geoms(&.{ .{ 0, 0, 10, 3 }, .{ 30, 5, 10, 3 }, .{ 50, 5, 10, 3 }, .{ 20, 10, 10, 3 } }, &.{ 0, 1, 1, 2 });
     pressure.flushLeftRows(none, g, lg);
@@ -126,6 +134,7 @@ fn cascaded(lg: sugiyama.LayeredGraph, xy: []const [2]i32) ![]@import("node_geom
 }
 
 test "deCascade anchors on the most-drifted rail, its head climb stops exactly at a multi-node fork layer, and its rail walk stops at a branch" {
+    defer @import("../../kit_test.zig").reset();
     const most = try cascaded(lk.layered(8, &.{ &.{ 0, 1 }, &.{2}, &.{3}, &.{ 4, 5 }, &.{6}, &.{7} }, &.{ .{ 0, 2 }, .{ 2, 3 }, .{ 4, 6 }, .{ 6, 7 } }), &.{ .{ 0, 0 }, .{ 6, 0 }, .{ 6, 2 }, .{ 6, 4 }, .{ 0, 6 }, .{ 30, 6 }, .{ 30, 8 }, .{ 30, 10 } });
     try eq(.{ 0, 0, 6, 6 }, .{ most[6].x, most[7].x, most[2].x, most[3].x });
     const fork = try cascaded(lk.layered(5, &.{ &.{0}, &.{ 1, 2 }, &.{3}, &.{4} }, &.{ .{ 0, 1 }, .{ 1, 3 }, .{ 3, 4 } }), &.{ .{ 0, 0 }, .{ 6, 2 }, .{ 20, 2 }, .{ 6, 4 }, .{ 6, 6 } });
@@ -135,6 +144,7 @@ test "deCascade anchors on the most-drifted rail, its head climb stops exactly a
 }
 
 test "reflowWideRanks: a row exactly at the compact_floor boundary compacts to one row; one unit past it stacks into a grid" {
+    defer @import("../../kit_test.zig").reset();
     const lg = lk.layered(6, &.{ &.{ 0, 1, 2 }, &.{ 3, 4, 5 } }, &.{ .{ 0, 3 }, .{ 1, 4 }, .{ 2, 5 } });
     for ([_]i32{ 22, 23 }) |w| {
         const g = lk.geoms(&.{ .{ 0, 0, 22, 3 }, .{ 300, 0, 22, 3 }, .{ 600, 0, w, 3 }, .{ 0, 100, 6, 3 }, .{ 30, 100, 6, 3 }, .{ 60, 100, 6, 3 } }, &.{ 0, 0, 0, 1, 1, 1 });
@@ -144,6 +154,7 @@ test "reflowWideRanks: a row exactly at the compact_floor boundary compacts to o
 }
 
 test "packComponents: packed components sit COMPONENT_GAP apart, tie on ascending root, ignore virtual geometry, and leave one component alone" {
+    defer @import("../../kit_test.zig").reset();
     const a = lk.arena();
     var lg = lk.layered(5, &.{}, &.{});
     lg.nodes[2] = .{ .virtual = .{ .edge = 0, .index = 0 } };
@@ -164,6 +175,7 @@ test "packComponents: packed components sit COMPONENT_GAP apart, tie on ascendin
 }
 
 test "a box is as wide as its widest line plus padding and outline, never under its shape's minimum" {
+    defer @import("../../kit_test.zig").reset();
     try eq(sizing.Dims{ .w = 7, .h = 3 }, sizing.dimsFromLines(&.{"abc"}, .rect, 1));
     try eq(sizing.Dims{ .w = 9, .h = 4 }, sizing.dimsFromLines(&.{ "abcde", "x" }, .rect, 1));
     try eq(sizing.Dims{ .w = 5, .h = 3 }, sizing.dimsFromLines(&.{}, .circle, 1));
@@ -173,6 +185,7 @@ test "a box is as wide as its widest line plus padding and outline, never under 
 }
 
 test "computeBbox: a detour point at the diagram's extreme corner extends the exclusive bbox by exactly +1 and the drawing moves to the origin" {
+    defer @import("../../kit_test.zig").reset();
     const b = lk.boxes(&.{.{ 0, 0, 5, 3 }});
     var edges = [_]sk.EdgePath{kit.makeEdge(0, lk.pts(&.{ .{ 4, 1 }, .{ 8, 1 }, .{ 8, -3 }, .{ 2, -3 }, .{ 2, 0 } }), .{ .to = 0 })};
     var polys = [_][]sk.Point{@constCast(edges[0].polyline)};
@@ -181,6 +194,7 @@ test "computeBbox: a detour point at the diagram's extreme corner extends the ex
 }
 
 test "inter-layer gap is 2 rows for TD but 4 columns for LR; BT mirrors canonical TD layout" {
+    defer @import("../../kit_test.zig").reset();
     for ([_]sg.Direction{ .TD, .LR, .BT }) |dir| {
         var g = try kit.graph("graph TD\nA-->B");
         g.direction = dir;
@@ -197,6 +211,7 @@ test "inter-layer gap is 2 rows for TD but 4 columns for LR; BT mirrors canonica
 }
 
 test "drift compaction fires on natural TD but is suppressed by is_direction_rotated" {
+    defer @import("../../kit_test.zig").reset();
     const g = try kit.graph("graph TD\nA-->B[BBBBBBBBBBBBBBBBBBBB]\nA-->C\nB-->D\nC-->D");
     for ([_]bool{ false, true }) |rotated| {
         const s = try coords.layout(lk.arena(), g, .{ .is_direction_rotated = rotated });
@@ -206,6 +221,7 @@ test "drift compaction fires on natural TD but is suppressed by is_direction_rot
 }
 
 test "heights: a layer is as tall as its tallest node, virtual nodes included; assignY adds to the y a node already has" {
+    defer @import("../../kit_test.zig").reset();
     const lg = lk.layered(3, &.{ &.{ 0, 1 }, &.{2} }, &.{});
     const g = lk.geoms(&.{ .{ 0, 1, 1, 3 }, .{ 0, 1, 1, 5 }, .{ 0, 1, 1, 2 } }, &.{ 0, 0, 1 });
     const h = try coords.heights(lk.arena(), lg, g);
@@ -217,6 +233,7 @@ test "heights: a layer is as tall as its tallest node, virtual nodes included; a
 }
 
 test "vertical mirror flips y geometry and ports; a rotated layout swaps the axes of every box" {
+    defer @import("../../kit_test.zig").reset();
     var s = kit.emptySketch(10, 10, .TD);
     s.nodes = lk.boxes(&.{.{ 0, 0, 5, 3 }});
     s.edges = &.{kit.makeEdge(0, lk.pts(&.{ .{ 2, 2 }, .{ 2, 6 } }), .{ .to = 0, .sides = .{ .south, .north } })};
@@ -228,6 +245,7 @@ test "vertical mirror flips y geometry and ports; a rotated layout swaps the axe
 }
 
 test "assign colours spans greedily: disjoint spans share a lane at the max base, overlapping ones stack outward" {
+    defer @import("../../kit_test.zig").reset();
     const Row = struct { claims: []const lanes.LaneClaim, lane_of: []const u32, pos: []const i32 };
     for ([_]Row{
         .{ .claims = &.{ .{ .lo = 0, .hi = 1, .base = 5 }, .{ .lo = 2, .hi = 3, .base = 6 }, .{ .lo = 4, .hi = 5, .base = 4 } }, .lane_of = &.{ 0, 0, 0 }, .pos = &.{ 6, 6, 6 } },
@@ -241,12 +259,14 @@ test "assign colours spans greedily: disjoint spans share a lane at the max base
 }
 
 test "clearRunBase parks a run just past its endpoints, or past a blocking rect, on either axis" {
+    defer @import("../../kit_test.zig").reset();
     try eq(6, lanes.clearRunBase(false, lk.boxes(&.{ .{ 0, 0, 5, 3 }, .{ 0, 10, 5, 3 } }), 0, 1, 1).?);
     try eq(12, lanes.clearRunBase(false, lk.boxes(&.{ .{ 0, 0, 5, 3 }, .{ 0, 10, 5, 3 }, .{ 6, 5, 5, 3 } }), 0, 1, 1).?);
     try eq(12, lanes.clearRunBase(true, lk.boxes(&.{ .{ 0, 0, 3, 5 }, .{ 10, 0, 3, 5 }, .{ 5, 6, 3, 5 } }), 0, 1, 1).?);
 }
 
 test "allocateBackEdgeRails: span-ascending sort shares the innermost rail between disjoint short loops" {
+    defer @import("../../kit_test.zig").reset();
     const g = try kit.graph("graph TD\nn0-->n1\nn1-->n2\nn2-->n3\nn3-->n4\nn4-->n5\nn5-->n6\nn6-->n7\nn7-->n0\nn2-->n1\nn6-->n5");
     const lg = try sugiyama.assignLayers(lk.arena(), g);
     try eq(8, lg.layers.len);
@@ -258,6 +278,7 @@ test "allocateBackEdgeRails: span-ascending sort shares the innermost rail betwe
 }
 
 test "an unshared back edge that hops past a box beside its end still enters its end across the face" {
+    defer @import("../../kit_test.zig").reset();
     const b = lk.boxes(&.{ .{ 0, 13, 14, 3 }, .{ 5, 19, 5, 3 }, .{ 16, 13, 5, 3 } });
     const poly = try back_edges.backEdgePolylineAt(lk.arena(), .TD, b[1], b[0], lk.port(1, .east, 1), lk.port(0, .east, 1), 22, b, false, .plain);
     const last = poly[poly.len - 1];

@@ -45,12 +45,14 @@ fn route(crossings: []const Crossing, placements: []const Placed, frames: []cons
 }
 
 test "jog landing on a drawn frame border row is displaced outside it" {
+    defer @import("../../kit_test.zig").reset();
     const edges = try route(&.{cross(0, 0, 1)}, &.{ box(0, 0, 0, null), box(1, 20, 8, 9) }, &.{ packing(9, 20, 8, 6, 3, 7), frame(7, 18, 6, 12, 7) }, &.{}, .plain);
     const poly = edges[0].polyline;
     try t.expectEqual(.{ @as(usize, 4), @as(i32, 5), @as(i32, 5), poly[2].x }, .{ poly.len, poly[1].y, poly[2].y, poly[3].x });
 }
 
 test "two same-side bridges with overlapping spans get distinct lines" {
+    defer @import("../../kit_test.zig").reset();
     const placements = [_]Placed{ box(0, 0, 0, null), box(1, 30, 0, null), box(2, 8, 10, 7), box(3, 22, 10, 7) };
     const edges = try route(&.{ cross(0, 0, 3), cross(1, 1, 2) }, &placements, &.{frame(7, 6, 8, 24, 7)}, &.{}, .plain);
     try t.expectEqual(@as(usize, 2), edges.len);
@@ -62,6 +64,7 @@ test "two same-side bridges with overlapping spans get distinct lines" {
 }
 
 test "bridges sharing one target port share a single rail" {
+    defer @import("../../kit_test.zig").reset();
     const placements = [_]Placed{ box(0, 2, 0, null), box(1, 12, 0, null), box(2, 22, 0, null), box(3, 12, 10, 7) };
     const edges = try route(&.{ cross(0, 0, 3), cross(1, 1, 3), cross(2, 2, 3) }, &placements, &.{frame(7, 6, 8, 24, 7)}, &.{}, .plain);
     try t.expectEqual(.{ 3, 4, 2, 4 }, .{ edges.len, edges[0].polyline.len, edges[1].polyline.len, edges[2].polyline.len });
@@ -69,6 +72,7 @@ test "bridges sharing one target port share a single rail" {
 }
 
 test "a bridge sharing a start with one peer and an end with another keys its request at the start" {
+    defer @import("../../kit_test.zig").reset();
     const placements = [_]Placed{ box(0, 2, 0, null), box(1, 20, 0, null), box(2, 10, 10, 7), box(3, 28, 10, 7) };
     const edges = try route(&.{ cross(0, 0, 2), cross(1, 1, 2), cross(2, 1, 3) }, &placements, &.{frame(7, 6, 8, 32, 7)}, &.{}, .plain);
     try t.expectEqual(.{ @as(usize, 3), edges[1].polyline[1].y }, .{ edges.len, edges[2].polyline[1].y });
@@ -76,6 +80,7 @@ test "a bridge sharing a start with one peer and an end with another keys its re
 }
 
 test "scene.onFrameBorder ignores synthetic frames and disjoint spans" {
+    defer @import("../../kit_test.zig").reset();
     const clusters = [_]Frame{ frame(1, 10, 5, 10, 6), packing(2, 40, 5, 10, 6, 1) };
     try t.expect(scene.onFrameBorder(true, 5, 0, 15, &clusters));
     try t.expect(!scene.onFrameBorder(true, 5, 0, 9, &clusters));
@@ -84,12 +89,14 @@ test "scene.onFrameBorder ignores synthetic frames and disjoint spans" {
 }
 
 test "assignJogs: shared-request merge across different cluster depths picks the closest-to-target preference" {
+    defer @import("../../kit_test.zig").reset();
     const placements = [_]Placed{ box(0, 12, 0, null), box(1, 8, 25, 7), box(2, 22, 25, 8) };
     const edges = try route(&.{ cross(0, 0, 1), cross(1, 0, 2) }, &placements, &.{ frame(7, 6, 20, 24, 10), packing(8, 20, 22, 8, 6, 7) }, &.{}, .plain);
     try t.expectEqual(.{ 2, 21, 21 }, .{ edges.len, edges[0].polyline[1].y, edges[1].polyline[1].y });
 }
 
 test "verticalCorridor: the source-side jog row (one past the source) is collision-free above the pierced child" {
+    defer @import("../../kit_test.zig").reset();
     const placements = [_]Placed{ box(0, 12, 0, null), sized(3, 10, 5, 10, 3, null), box(1, 40, 20, null) };
     const poly = (try route(&.{cross(0, 0, 1)}, &placements, &.{}, &.{}, .plain))[0].polyline;
     try t.expectEqual(.{ 5, 15, 3 }, .{ poly.len, poly[1].x, poly[1].y });
@@ -97,6 +104,7 @@ test "verticalCorridor: the source-side jog row (one past the source) is collisi
 }
 
 test "a vertical corridor's descent column never lands on a drawn frame border" {
+    defer @import("../../kit_test.zig").reset();
     const placements = [_]Placed{ box(0, 2, 0, null), box(3, 2, 7, 7), box(1, 5, 20, null) };
     const frames = [_]Frame{frame(7, 0, 4, 10, 12)};
     const poly = (try route(&.{cross(0, 0, 1)}, &placements, &frames, &.{}, .plain))[0].polyline;
@@ -112,6 +120,7 @@ test "a vertical corridor's descent column never lands on a drawn frame border" 
 }
 
 test "a re-routed corridor raises no crossing demand on the frame it leaves" {
+    defer @import("../../kit_test.zig").reset();
     const placements = [_]Placed{ box(0, 4, 2, 1), box(1, 4, 7, 1), box(2, 0, 16, null), box(3, 10, 16, null) };
     const edges = try route(&.{ cross(0, 0, 2), cross(1, 1, 3) }, &placements, &.{frame(1, 2, 0, 12, 13)}, &.{}, .plain);
     try t.expectEqual(@as(usize, 2), edges.len);
@@ -122,6 +131,7 @@ test "a re-routed corridor raises no crossing demand on the frame it leaves" {
 }
 
 test "sceneObstacles derives the pivot and tap head cells the raster stamps" {
+    defer @import("../../kit_test.zig").reset();
     const rails = [_]sketch.Rail{.{
         .pivot = 0,
         .stem = &.{ .{ .x = 7, .y = 10 }, .{ .x = 7, .y = 8 } },
@@ -143,6 +153,7 @@ test "sceneObstacles derives the pivot and tap head cells the raster stamps" {
 }
 
 test "a licensed shared-source or shared-target fan moves its whole rail off a static run the scene models as no obstacle" {
+    defer @import("../../kit_test.zig").reset();
     const statics = [_]sketch.EdgePath{kit.makeEdge(90, &.{ .{ .x = 16, .y = 18 }, .{ .x = 30, .y = 18 } }, .{ .from = 3, .to = 2, .sides = .{ .east, .east }, .offsets = .{ 1, 1 }, .arrow_to = .none })};
     for ([_]bool{ false, true }) |fan_in| {
         const pivot_y: i32 = if (fan_in) 20 else 0;
@@ -161,6 +172,7 @@ test "a licensed shared-source or shared-target fan moves its whole rail off a s
 }
 
 test "clearOfBorders surrenders the coordinate after its search bound" {
+    defer @import("../../kit_test.zig").reset();
     const runs = try kit.arena().alloc([2]sketch.Point, 4200);
     for (runs, 0..) |*r, i| {
         const y: i32 = 10 - @as(i32, @intCast(i));
@@ -226,6 +238,7 @@ fn throughBoxes(a: std.mem.Allocator, path: sketch.EdgePath, placements: []const
 }
 
 test "a private crossing goes round a box that stands in its straight line" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
     const placements = [_]Placed{ sized(0, 6, 0, 7, 3, null), sized(1, 4, 7, 10, 3, 0), sized(2, 5, 12, 8, 3, 0) };
     const clusters = [_]Frame{titled(0, 0, 5, 18, 12, "Core")};
@@ -236,6 +249,7 @@ test "a private crossing goes round a box that stands in its straight line" {
 }
 
 test "private crossings into a face too short for them all take ports of their own, in the order of their far boxes" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
     const placements = [_]Placed{ sized(0, 0, 0, 4, 3, null), sized(1, 5, 0, 4, 3, null), sized(2, 10, 0, 4, 3, null), sized(3, 15, 0, 4, 3, null), sized(4, 7, 8, 5, 3, 0) };
     const clusters = [_]Frame{titled(0, 0, 4, 19, 9, "X")};
@@ -257,6 +271,7 @@ test "private crossings into a face too short for them all take ports of their o
 }
 
 test "level private crossings out of a box with one free cell on that face take ports of their own" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
     const placements = [_]Placed{ sized(0, 4, 4, 5, 3, 0), sized(1, 22, 2, 5, 3, 1), sized(2, 22, 6, 5, 3, 1) };
     const clusters = [_]Frame{ titled(0, 0, 1, 13, 9, "X"), titled(1, 17, 0, 14, 11, "Y") };
@@ -268,6 +283,7 @@ test "level private crossings out of a box with one free cell on that face take 
 }
 
 test "a private crossing passes a frame clear of its title and of its corners" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
     const placements = [_]Placed{ sized(0, 3, 0, 5, 3, null), sized(1, 3, 8, 5, 3, 0) };
     const clusters = [_]Frame{titled(0, 0, 5, 16, 8, "Domain")};
@@ -289,6 +305,7 @@ test "a private crossing passes a frame clear of its title and of its corners" {
 }
 
 test "a private crossing with an end label keeps a straight run for it past its head" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
     const placements = [_]Placed{ sized(0, 0, 0, 5, 3, null), sized(1, 10, 6, 7, 3, null) };
     var c = lone(0, 0, 1);
@@ -341,14 +358,17 @@ fn discipline(pends: []const types.Pending, frames: []const Frame, placements: [
 }
 
 test "two edges into one port are one corridor and keep one column" {
+    defer @import("../../kit_test.zig").reset();
     try t.expectEqualSlices(i32, &.{ 6, 6 }, try resolve(&.{ req(.north, 6, 4, 8, 3), req(.north, 6, 4, 8, 3) }, &one(0, 0, 12, 8)));
 }
 
 test "two corridors demanding one border column: the later one shifts sideways" {
+    defer @import("../../kit_test.zig").reset();
     try t.expectEqualSlices(i32, &.{ 6, 7, 5 }, try resolve(&.{ req(.north, 6, 4, 8, 3), req(.north, 6, 4, 8, 4), req(.north, 6, 4, 8, 5) }, &one(0, 0, 12, 8)));
 }
 
 test "a corridor demanding a frame corner is moved off it" {
+    defer @import("../../kit_test.zig").reset();
     const frames = one(0, 0, 12, 8);
     const got = try resolve(&.{ req(.north, 11, 8, 12, 3), req(.west, 0, 0, 4, 4) }, &frames);
     try t.expectEqualSlices(i32, &.{ 12, 1 }, got);
@@ -357,12 +377,14 @@ test "a corridor demanding a frame corner is moved off it" {
 }
 
 test "a corridor with no legal column in its own face keeps its column" {
+    defer @import("../../kit_test.zig").reset();
     const rng = scene.faceRange(.{ .x = 5, .y = 0, .w = 2, .h = 3 }, .north);
     try t.expect(rng.hi < rng.lo);
     try t.expectEqualSlices(i32, &.{ 6, 6 }, try resolve(&.{ req(.north, 6, 4, 8, 3), req(.north, 6, rng.lo, rng.hi, 4) }, &one(0, 0, 12, 8)));
 }
 
 test "a slide that would drive the approach run through a node box is refused" {
+    defer @import("../../kit_test.zig").reset();
     const frames = one(0, 10, 14, 12);
     const t1: Rect = .{ .x = 4, .y = 12, .w = 6, .h = 3 };
     const t2: Rect = .{ .x = 4, .y = 17, .w = 6, .h = 3 };
@@ -377,6 +399,7 @@ test "a slide that would drive the approach run through a node box is refused" {
 }
 
 test "the node-clearance run is read along the face's own axis" {
+    defer @import("../../kit_test.zig").reset();
     const frames = one(10, 0, 14, 14);
     const n1: Rect = .{ .x = 12, .y = 2, .w = 4, .h = 6 };
     const n2: Rect = .{ .x = 18, .y = 2, .w = 4, .h = 6 };
@@ -389,6 +412,7 @@ test "the node-clearance run is read along the face's own axis" {
 }
 
 test "both endpoints inside one drawn frame cross no border and never slide" {
+    defer @import("../../kit_test.zig").reset();
     const r1: Rect = .{ .x = 4, .y = 2, .w = 6, .h = 3 };
     const r2: Rect = .{ .x = 4, .y = 7, .w = 6, .h = 3 };
     const got = try discipline(&.{ pend(.south, .{ 1, r1, 1 }, .{ 2, r2, 1 }), pend(.north, .{ 2, r2, 1 }, .{ 1, r1, 1 }) }, &one(0, 0, 14, 12), &.{});
@@ -398,6 +422,7 @@ test "both endpoints inside one drawn frame cross no border and never slide" {
 }
 
 test "drawnFrame walks through synthetic packing frames to the drawn one" {
+    defer @import("../../kit_test.zig").reset();
     const frames = [_]Frame{
         one(0, 0, 14, 12)[0],
         .{ .id = 2, .rect = .{ .x = 2, .y = 2, .w = 8, .h = 6 }, .parent_id = 1, .label = "", .depth = 1, .synthetic = true },
@@ -407,6 +432,7 @@ test "drawnFrame walks through synthetic packing frames to the drawn one" {
 }
 
 test "a descent escaping a frame wall leaves the frame instead of stepping inside it" {
+    defer @import("../../kit_test.zig").reset();
     const frames = one(11, 3, 12, 11);
     const placements = [_]Placed{
         placed(0, .{ .x = 4, .y = 0, .w = 6, .h = 3 }, null),
@@ -429,6 +455,7 @@ fn span(exit: sketch.Dir4, start: sketch.Point, end: sketch.Point) types.Pending
 }
 
 test "bounds run from the exit port to the entry port along the flow, a jog is clamped inside them, and a north exit resets below the target" {
+    defer @import("../../kit_test.zig").reset();
     var p = span(.south, .{ .x = 1, .y = 2 }, .{ .x = 5, .y = 20 });
     var back = span(.north, .{ .x = 1, .y = 20 }, .{ .x = 5, .y = 2 });
     try t.expectEqual(.{ [2]i32{ 2, 20 }, [2]i32{ 2, 20 } }, .{ p.bounds(), back.bounds() });
@@ -455,6 +482,7 @@ fn into9(id: sketch.EdgeId, from: sketch.NodeId, poly: []const Pt) sketch.EdgePa
 }
 
 test "groups are the pivot's crossings in input order, two or more, without self-loops or invisible ones" {
+    defer @import("../../kit_test.zig").reset();
     const crossings = [_]Crossing{
         crossing(0, 1, 5, .solid),     crossing(1, 2, 6, .solid),  crossing(2, 1, 7, .solid), crossing(3, 1, 1, .solid),
         crossing(4, 1, 8, .invisible), crossing(5, 2, 9, .dotted), crossing(6, 3, 5, .solid),
@@ -469,6 +497,7 @@ test "groups are the pivot's crossings in input order, two or more, without self
 }
 
 test "a fan groups crossings of one sharing group, and a crossing in none joins no fan" {
+    defer @import("../../kit_test.zig").reset();
     var crossings = [_]Crossing{ crossing(0, 1, 5, .solid), crossing(1, 1, 6, .solid), crossing(2, 1, 7, .solid), crossing(3, 1, 8, .solid), crossing(4, 1, 9, .solid) };
     for ([_]usize{ 1, 2, 3, 4 }, [_]?u8{ 2, null, 2, null }) |i, key| crossings[i].share_key = key;
     const out = try bridge_fans.groups(kit.arena(), &crossings, .source);
@@ -477,6 +506,7 @@ test "a fan groups crossings of one sharing group, and a crossing in none joins 
 }
 
 test "a licensed cross-border fan-in with no routed geometry records not selected; a mixed one records the refusal" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
     const crossings = [_]Crossing{ crossing(4, 1, 9, .solid), crossing(5, 2, 9, .solid), crossing(6, 3, 8, .solid) };
     const routed = [_]sketch.EdgePath{ into9(4, 1, &.{}), into9(5, 2, &.{}), kit.makeEdge(6, &.{}, .{ .from = 3, .to = 8, .sides = .{ .south, .north }, .offsets = .{ 1, 0 } }) };
@@ -497,6 +527,7 @@ test "a licensed cross-border fan-in with no routed geometry records not selecte
 }
 
 test "a licensed cross-border fan-in whose members join on one rail from the target port records a selected bundle; re-contact past the rail stays not selected" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
     const crossings = [_]Crossing{ crossing(4, 1, 9, .solid), crossing(5, 2, 9, .solid), crossing(6, 3, 9, .solid) };
     const routed = [_]sketch.EdgePath{
@@ -519,11 +550,13 @@ test "a licensed cross-border fan-in whose members join on one rail from the tar
 }
 
 test "a crossing the router skipped takes no membership row" {
+    defer @import("../../kit_test.zig").reset();
     const bundles = try bridge_fans.plan(kit.arena(), &.{ crossing(0, 1, 9, .solid), crossing(1, 2, 9, .solid) }, &.{into9(0, 1, &.{})});
     try t.expectEqual(.{ 1, 0 }, .{ bundles.memberships.len, bundles.memberships[0].edge });
 }
 
 test "realizedRail accepts a shared stem with disjoint tails and refuses re-contact" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
     const stem_west = [_]Pt{ .{ .x = 10, .y = 0 }, .{ .x = 10, .y = 4 }, .{ .x = 2, .y = 4 }, .{ .x = 2, .y = 9 } };
     const stem_east = [_]Pt{ .{ .x = 10, .y = 0 }, .{ .x = 10, .y = 4 }, .{ .x = 16, .y = 4 }, .{ .x = 16, .y = 9 } };

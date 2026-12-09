@@ -7,6 +7,7 @@ const prim = @import("prim");
 const testing = std.testing;
 
 test "prepare: one cell per grapheme head; cell_count follows prim.displayWidth except a tab claims one cell" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
 
     const family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}";
@@ -60,6 +61,7 @@ test "prepare: one cell per grapheme head; cell_count follows prim.displayWidth 
 }
 
 test "the glyph table owns its bytes" {
+    defer @import("../../kit_test.zig").reset();
     const a = kit.arena();
 
     var scratch = [_]u8{ 'e', 0xCC, 0x81 };
@@ -74,6 +76,7 @@ test "the glyph table owns its bytes" {
 }
 
 test "a run write lays every cell out in order, resets each, and claims exactly cell_count cells" {
+    defer @import("../../kit_test.zig").reset();
     const dirty: lattice.Cell = .{ .occupant = .{ .edge_segment = .{ .edge = 3, .kind = .thick, .role = .fan_out_rail } }, .neighbours = kit.arms("nesw"), .stroke_kind = .dotted, .shape = .cylinder };
     var buf: [5]lattice.Cell = @splat(dirty);
     var lat: lattice.Lattice = .{ .width = 5, .height = 1, .cells = &buf };

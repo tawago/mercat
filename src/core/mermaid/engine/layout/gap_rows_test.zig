@@ -15,6 +15,7 @@ fn rowOf(ledger: pack_mod.Ledger, lo: i32) i32 {
 }
 
 test "spans separated by one blank cell share a row; abutting spans do not" {
+    defer @import("kit_test.zig").reset();
     const apart = try pack(&.{ .{ .gap = 0, .lo = 7, .hi = 13, .kind = .fan_in }, .{ .gap = 0, .lo = 15, .hi = 36, .kind = .fan_in } }, &.{}, 2);
     try eq(.{ 1, rowOf(apart, 7) }, .{ apart.gaps[0].rows_used, rowOf(apart, 15) });
     const abutting = try pack(&.{ .{ .gap = 0, .lo = 7, .hi = 14, .kind = .fan_in }, .{ .gap = 0, .lo = 15, .hi = 36, .kind = .fan_in } }, &.{}, 2);
@@ -22,6 +23,7 @@ test "spans separated by one blank cell share a row; abutting spans do not" {
 }
 
 test "pack row precedence: arrivals sit nearer the target, stems wait for foreign taps, cycles fall back to left-endpoint order" {
+    defer @import("kit_test.zig").reset();
     const At = struct { lo: i32, row: i32 };
     const Row = struct { claims: []const Claim, rows: []const At = &.{}, rows_used: ?u32 = null, extra: ?u32 = null };
     for ([_]Row{
@@ -41,6 +43,7 @@ test "pack row precedence: arrivals sit nearer the target, stems wait for foreig
 }
 
 test "a run with no decorated end keeps the base row only when no claim or post shares a column with it" {
+    defer @import("kit_test.zig").reset();
     const run: Claim = .{ .gap = 0, .lo = 0, .hi = 10, .kind = .run, .base_ok = true };
     const alone = try pack(&.{run}, &.{}, 2);
     try eq(.{ -1, 0 }, .{ rowOf(alone, 0), alone.extraRows(0) });
@@ -50,6 +53,7 @@ test "a run with no decorated end keeps the base row only when no claim or post 
 }
 
 test "rows the base spacing already holds cost nothing; fans of one class sharing a column fuse into one claim, other classes stay apart" {
+    defer @import("kit_test.zig").reset();
     const held = try pack(&.{ .{ .gap = 0, .lo = 0, .hi = 10, .kind = .run }, .{ .gap = 0, .lo = 5, .hi = 15, .kind = .run }, .{ .gap = 0, .lo = 8, .hi = 20, .kind = .run } }, &.{}, 4);
     try eq(.{ 3, 1 }, .{ held.gaps[0].rows_used, held.extraRows(0) });
     for ([_]u32{ 0, 1 }) |other| {

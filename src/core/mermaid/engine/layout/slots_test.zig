@@ -14,6 +14,7 @@ fn label(node: sg.NodeId, text: []const u8) prim.EndLabel {
 }
 
 test "a label right of a vertical end run stands in the cell next to it, beside the head's base" {
+    defer @import("../../kit_test.zig").reset();
     const s = slots.place(4, 1, label(1, "1..*"), .{ .x = 5, .y = 10 }, .north, true, false);
     const host = s.along(s.first_host);
     try testing.expectEqual(P{ .x = 5, .y = 8 }, host);
@@ -23,6 +24,7 @@ test "a label right of a vertical end run stands in the cell next to it, beside 
 }
 
 test "a label below a horizontal end run lies under its host cells and reads left to right" {
+    defer @import("../../kit_test.zig").reset();
     const east = slots.place(0, 0, label(0, "0..*"), .{ .x = 10, .y = 3 }, .east, false, false);
     try testing.expectEqual(@as(i32, 4), east.row);
     try testing.expectEqual(@as(i32, 11), east.first);
@@ -33,6 +35,7 @@ test "a label below a horizontal end run lies under its host cells and reads lef
 }
 
 test "a drawing turned upside down claims the row above, so it reads below once turned" {
+    defer @import("../../kit_test.zig").reset();
     const s = slots.place(0, 0, label(0, "1"), .{ .x = 10, .y = 3 }, .east, false, true);
     try testing.expectEqual(@as(i32, 2), s.row);
 }
@@ -46,6 +49,7 @@ const Plan = struct {
 };
 
 test "layout claims one slot for every declared end label, and none for a pre-stitching edge" {
+    defer @import("../../kit_test.zig").reset();
     const nodes = [_]sg.Node{
         .{ .id = 0, .raw_id = "A", .label = "A", .shape = .rect, .classes = &.{}, .cluster = null },
         .{ .id = 1, .raw_id = "B", .label = "B", .shape = .rect, .classes = &.{}, .cluster = null },
@@ -76,6 +80,7 @@ test "layout claims one slot for every declared end label, and none for a pre-st
 }
 
 test "a relation's two end labels keep two blank cells between them along the end runs" {
+    defer @import("../../kit_test.zig").reset();
     for ([_]i32{ 3, 4 }) |far| {
         const s = slots.place(0, 0, label(0, "1"), .{ .x = 0, .y = 0 }, .east, false, false);
         const t = slots.place(0, 1, label(1, "*"), .{ .x = far + 1, .y = 0 }, .west, false, false);
@@ -92,6 +97,7 @@ test "a relation's two end labels keep two blank cells between them along the en
 }
 
 test "only the owner's reserved stretch enters the clearing; its later ink and foreign ink stay out" {
+    defer @import("../../kit_test.zig").reset();
     const s = [_]sketch.Slot{slots.place(7, 0, label(0, "1"), .{ .x = 0, .y = 0 }, .south, false, false)};
     const straight = [_]P{ .{ .x = 0, .y = 1 }, .{ .x = 0, .y = 6 } };
     try testing.expect(slots.kept(&s, 7, &straight));
@@ -106,6 +112,7 @@ test "only the owner's reserved stretch enters the clearing; its later ink and f
 }
 
 test "a turn past the clearing keeps out of it on either side" {
+    defer @import("../../kit_test.zig").reset();
     const s = slots.place(0, 0, label(0, "many"), .{ .x = 5, .y = 10 }, .north, true, false);
     const turn = s.along(slots.pastClearing(true, 4, true));
     for ([2]i32{ -6, 6 }) |dx| try testing.expect(slots.kept(&.{s}, 0, &.{ .{ .x = 5, .y = 10 }, turn, .{ .x = turn.x + dx, .y = turn.y } }));
@@ -114,6 +121,7 @@ test "a turn past the clearing keeps out of it on either side" {
 }
 
 test "a route that cannot keep its own slot gives that up before the other edges' slots" {
+    defer @import("../../kit_test.zig").reset();
     const a = testing.allocator;
     const all = [_]sketch.Slot{
         slots.place(0, 0, label(0, "1"), .{ .x = 0, .y = 0 }, .south, false, false),
@@ -128,6 +136,7 @@ test "a route that cannot keep its own slot gives that up before the other edges
 }
 
 test "at a decorated end the first host is the decoration's base, never the decoration cell" {
+    defer @import("../../kit_test.zig").reset();
     for ([_]sketch.Dir4{ .north, .south, .east, .west }) |side| {
         const s = slots.place(0, 0, label(0, "1"), .{ .x = 20, .y = 20 }, side, true, false);
         try testing.expectEqual(@as(u32, 2), s.first_host);
@@ -146,12 +155,14 @@ test "at a decorated end the first host is the decoration's base, never the deco
 }
 
 test "at an undecorated end the host cells start at the first run cell past the port" {
+    defer @import("../../kit_test.zig").reset();
     const s = slots.place(0, 0, label(0, "1"), .{ .x = 5, .y = 10 }, .north, false, false);
     try testing.expectEqual(@as(u32, 1), s.first_host);
     try testing.expectEqual(P{ .x = 5, .y = 9 }, s.along(s.first_host));
 }
 
 test "the base keeps its guards: its owner runs through it, no other line crosses it" {
+    defer @import("../../kit_test.zig").reset();
     const s = slots.place(0, 0, label(0, "1..*"), .{ .x = 5, .y = 10 }, .north, true, false);
     const own = [_]P{ .{ .x = 5, .y = 9 }, .{ .x = 5, .y = 0 } };
     try testing.expect(slots.kept(&.{s}, 0, &own));
@@ -160,6 +171,7 @@ test "the base keeps its guards: its owner runs through it, no other line crosse
 }
 
 test "a drawing whose route left a claim without a slot does not keep every slot, though every slot left is lawful" {
+    defer @import("../../kit_test.zig").reset();
     const sl = slots.place(0, 0, label(0, "1"), .{ .x = 4, .y = 2 }, .south, false, false);
     const poly = [_]P{ .{ .x = 4, .y = 2 }, .{ .x = 4, .y = 12 } };
     const edges = [_]sketch.EdgePath{.{ .id = 0, .from = 0, .to = 1, .polyline = &poly, .port_from = .{ .node = 0, .side = .south, .offset = 2 }, .port_to = .{ .node = 1, .side = .north, .offset = 2 }, .arrow_from = .none, .arrow_to = .none, .label = null, .kind = .solid }};

@@ -22,6 +22,7 @@ fn clustered(nodes: []sg.Node, edges: []const sg.Edge, id: sg.ClusterId, members
 const two_runs = [_]sg.Edge{ mkEdge(0, 0, 1), mkEdge(1, 1, 2), mkEdge(2, 0, 3), mkEdge(3, 3, 4) };
 
 test "non-parallel shapes, a run cut by a cluster border and a left-right graph pack nothing" {
+    defer @import("../../kit_test.zig").reset();
     var four = plain(4);
     var five = plain(5);
     var lone = [2][1]sg.Node{ plain(1), plain(1) };
@@ -40,6 +41,7 @@ test "non-parallel shapes, a run cut by a cluster border and a left-right graph 
 }
 
 test "microservices-shaped scope: merge node hoisted, pairs fuse into parallel" {
+    defer @import("../../kit_test.zig").reset();
     var nodes = plain(8);
     const found = try motif.branches(kit.arena(), kit.mkGraph(.TD, &nodes, &.{ mkEdge(0, 0, 1), mkEdge(1, 2, 3), mkEdge(2, 4, 5), mkEdge(3, 6, 7), mkEdge(4, 2, 6), mkEdge(5, 4, 6) }));
     try expectEqual(@as(usize, 4), found.len);
@@ -47,6 +49,7 @@ test "microservices-shaped scope: merge node hoisted, pairs fuse into parallel" 
 }
 
 test "no node sits in two branches and no branch spans a cluster border, on a random-ish 15-node graph" {
+    defer @import("../../kit_test.zig").reset();
     var nodes = plain(15);
     const edges = [_]sg.Edge{
         mkEdge(0, 0, 1),   mkEdge(1, 1, 2),   mkEdge(2, 2, 3),   mkEdge(3, 3, 4),    mkEdge(4, 3, 5),
@@ -63,6 +66,7 @@ test "no node sits in two branches and no branch spans a cluster border, on a ra
 }
 
 test "parallel TD graph: one synthetic cluster per branch, members reassigned" {
+    defer @import("../../kit_test.zig").reset();
     var nodes = plain(5);
     const g = kit.mkGraph(.TD, &nodes, &two_runs);
     const packed_g = (try motif.pack(kit.arena(), g)).?;
@@ -76,6 +80,7 @@ test "parallel TD graph: one synthetic cluster per branch, members reassigned" {
 }
 
 test "parallel nested in a real cluster: parent wiring correct (microservices shape)" {
+    defer @import("../../kit_test.zig").reset();
     var nodes = plain(5);
     const packed_g = (try motif.pack(kit.arena(), clustered(&nodes, &two_runs, 7, &.{ 1, 2, 3, 4 }))).?;
     try expectEqual(@as(usize, 3), packed_g.clusters.len);

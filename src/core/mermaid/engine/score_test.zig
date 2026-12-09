@@ -28,6 +28,7 @@ fn box(id: u32, x: i32, w: u32, h: u32) sketch.NodePlacement {
 }
 
 test "tier ordering: t0 severity, then omission, then composite, then height, then index" {
+    defer @import("../kit_test.zig").reset();
     const base: Score = .{ .t0_fit = 0, .t1_integrity = 0, .t2_legibility = 0, .t3_height = 0, .t4_index = 0, .t12_composite = 0 };
     var mild_clip = base;
     mild_clip.t0_fit = 3;
@@ -60,6 +61,7 @@ test "tier ordering: t0 severity, then omission, then composite, then height, th
 }
 
 test "natural-preference margin: sliver composite wins do not displace natural" {
+    defer @import("../kit_test.zig").reset();
     const natural: Score = .{ .t0_fit = 0, .t1_integrity = 0, .t2_legibility = 16, .t3_height = 13, .t4_index = 0, .t12_composite = 256 };
     var sliver = natural;
     sliver.t4_index = 1;
@@ -77,6 +79,7 @@ test "natural-preference margin: sliver composite wins do not displace natural" 
 }
 
 test "eval: integrity is a large priced cost, not a veto" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const dirty = testSketch(25, 5, &.{ box(0, 0, 5, 5), box(1, 20, 5, 5), box(2, 10, 5, 5) }, &.{testEdge(0, &.{ .{ .x = 5, .y = 2 }, .{ .x = 20, .y = 2 } })});
     const s_dirty = try eval(a, dirty, .TD, 0, .{});
@@ -88,6 +91,7 @@ test "eval: integrity is a large priced cost, not a veto" {
 }
 
 test "eval: a shipped lateral arm is a fabrication priced into the composite" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const sk = testSketch(7, 4, &.{box(0, 0, 5, 3)}, &.{});
     const base = try eval(a, sk, .TD, 0, .{});
@@ -97,6 +101,7 @@ test "eval: a shipped lateral arm is a fabrication priced into the composite" {
 }
 
 test "eval: rung multiplier is a fitted degradation prior" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     var s = testSketch(8, 3, &.{box(0, 0, 4, 3)}, &.{});
     s.budget.rung = 4;
@@ -109,6 +114,7 @@ test "eval: rung multiplier is a fitted degradation prior" {
 }
 
 test "eval: direction infidelity pays the direction-matched switch scale" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     var s = testSketch(8, 3, &.{box(0, 0, 4, 3)}, &.{});
     const faithful = try eval(a, s, .TD, 0, .{});
@@ -121,6 +127,7 @@ test "eval: direction infidelity pays the direction-matched switch scale" {
 }
 
 test "fit severity is overflow magnitude, not presence" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     var mild = testSketch(8, 3, &.{box(0, 0, 4, 3)}, &.{});
     mild.budget.max_width = 6;
@@ -134,6 +141,7 @@ test "fit severity is overflow magnitude, not presence" {
 }
 
 test "crossings counter on a known crossing pair" {
+    defer @import("../kit_test.zig").reset();
     const cross_h = testEdge(0, &.{ .{ .x = 0, .y = 5 }, .{ .x = 10, .y = 5 } });
     try t.expectEqual(@as(u64, 1), countCrossings(testSketch(11, 11, &.{}, &.{ cross_h, testEdge(1, &.{ .{ .x = 5, .y = 0 }, .{ .x = 5, .y = 10 } }) })));
     try t.expectEqual(@as(u64, 0), countCrossings(testSketch(11, 11, &.{}, &.{ cross_h, testEdge(1, &.{ .{ .x = 5, .y = 5 }, .{ .x = 5, .y = 10 } }) })));
@@ -141,6 +149,7 @@ test "crossings counter on a known crossing pair" {
 }
 
 test "dead_space does not double-count cluster frames vs member nodes" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const bare = testSketch(10, 5, &.{kit.mkPlacementIn(0, .{ .x = 2, .y = 1, .w = 4, .h = 3 }, 0)}, &.{});
     var covered = bare;
@@ -151,6 +160,7 @@ test "dead_space does not double-count cluster frames vs member nodes" {
 }
 
 test "a shared rail: its junction bends once per off-column tap, and it registers one crossing but never crosses itself" {
+    defer @import("../kit_test.zig").reset();
     const stem = [_]sketch.Point{ .{ .x = 0, .y = 0 }, .{ .x = 0, .y = 5 } };
     const taps = [_]sketch.Tap{
         .{ .edge = 0, .node = 10, .at = .{ .x = 0, .y = 5 }, .landing = .{ .x = 0, .y = 8 } },
@@ -167,6 +177,7 @@ test "a shared rail: its junction bends once per off-column tap, and it register
 }
 
 test "edge stretch and bends" {
+    defer @import("../kit_test.zig").reset();
     const straight = testSketch(1, 6, &.{}, &.{testEdge(0, &.{ .{ .x = 0, .y = 0 }, .{ .x = 0, .y = 5 } })});
     try t.expectEqual(@as(u64, 0), edgeStretch(straight) + bends(straight));
     const detour = testSketch(5, 8, &.{}, &.{testEdge(0, &.{ .{ .x = 0, .y = 0 }, .{ .x = 0, .y = 2 }, .{ .x = 4, .y = 2 }, .{ .x = 4, .y = 5 }, .{ .x = 0, .y = 5 }, .{ .x = 0, .y = 7 } })});

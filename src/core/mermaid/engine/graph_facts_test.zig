@@ -14,6 +14,7 @@ fn drawn(a: std.mem.Allocator, g: sem_graph.SemGraph, w: u32) ![]const u8 {
 }
 
 test "a flowchart Graph states every fact at the value its stages read before facts were stated" {
+    defer @import("../kit_test.zig").reset();
     const g = try kit.graph("graph TD\nA-->B\nA---C\nB-.->C\nsubgraph S\nC\nend\n");
     try testing.expect(g.sharing_by_place);
     try testing.expect(!g.plain_base);
@@ -29,6 +30,7 @@ test "a flowchart Graph states every fact at the value its stages read before fa
 }
 
 test "back edges from one node share a track only where sharing by place is allowed, and only within one sharing group" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     var g = try kit.graph("graph TD\nA-->B\nB-->C\nC-->A\nC-->B\n");
     var lg = try sugiyama.assignLayers(a, g);
@@ -46,6 +48,7 @@ test "back edges from one node share a track only where sharing by place is allo
 }
 
 test "rails of one complete pair set fuse unless the fusion licence is closed to their sharing group" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     var g = try kit.graph("graph TD\nA-->C\nA-->D\nB-->C\nB-->D\n");
     const plan = (try select.resolvePermits(a, g)).plan;
@@ -59,6 +62,7 @@ test "rails of one complete pair set fuse unless the fusion licence is closed to
 }
 
 test "two related divergent nodes share a rail unless the Graph keeps them apart" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     var g = try kit.graph("graph TD\nA-->B\nA-->C\nB-->C\n");
     try testing.expectEqualSlices(sem_graph.EdgeId, &.{ 0, 1 }, try permits.prepareRailMembers(a, g, .out, 0, &.{ 0, 1 }));
@@ -67,6 +71,7 @@ test "two related divergent nodes share a rail unless the Graph keeps them apart
 }
 
 test "members of one realized bundle turn onto their rail on one line only where the Graph says so" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     var g = try kit.graph("graph LR\nA-->B\nA-->C\nA-->D\n");
     const before = try drawn(a, g, 120);
@@ -75,6 +80,7 @@ test "members of one realized bundle turn onto their rail on one line only where
 }
 
 test "strays lose their sharing group only where the Graph's degradation unshares them" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     var g = try kit.graph("graph TD\nA-->C\nA-->D\nB-->C\nB-->D\n");
     const before = try drawn(a, g, 120);
@@ -83,6 +89,7 @@ test "strays lose their sharing group only where the Graph's degradation unshare
 }
 
 test "cluster boundaries stay drawn unless the Graph's degradation omits them" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     var g = try kit.graph("graph TD\nsubgraph S\nA\nB\nC\nend\nsubgraph T\nD\nE\nend\nA-->A\nC-->F\nD---F\nD---G\n");
     g.sharing_by_place = false;

@@ -26,6 +26,7 @@ fn lay(source: []const u8, opts: coords.LayoutOptions) !sketch.Sketch {
 }
 
 test "nested cluster: outer super-node pad tracks framePadX(scale) across two recursion levels" {
+    defer @import("../kit_test.zig").reset();
     for ([_]u8{ 0, 1 }) |scale| {
         const s = try lay(nested, .{ .max_width = 400, .spacing_scale = scale });
         try expectEqual(frame(s, "T").rect.w + 2 * prim.framePadX(scale), frame(s, "S").rect.w);
@@ -34,6 +35,7 @@ test "nested cluster: outer super-node pad tracks framePadX(scale) across two re
 }
 
 test "an arrival inherited through every nesting level clears the innermost frame" {
+    defer @import("../kit_test.zig").reset();
     const pad: i32 = @intCast(prim.framePadY(0));
     const names = [_][]const u8{ "C1", "C2", "C3" };
     for ([_]usize{ 1, 2, 3 }) |depth| {
@@ -45,6 +47,7 @@ test "an arrival inherited through every nesting level clears the innermost fram
 }
 
 test "nested cluster: an inner leaf keeps LR only where it fits after every level's frame overhead" {
+    defer @import("../kit_test.zig").reset();
     for ([_]u8{ 0, 1 }) |scale| {
         var mw: u32 = 70;
         while (mw <= 100) : (mw += 2) {
@@ -57,6 +60,7 @@ test "nested cluster: an inner leaf keeps LR only where it fits after every leve
 }
 
 test "declared baseline is always computed and never exceeded when a child flips" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const opts: coords.LayoutOptions = .{ .max_width = 40 };
     const sr = try cluster_split.split(a, try kit.graph(single), .{});
@@ -72,6 +76,7 @@ test "declared baseline is always computed and never exceeded when a child flips
 }
 
 test "rotation that reduces but does not eliminate overflow is rejected (validator cross-check)" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const sr = try cluster_split.split(a, try kit.graph(single), .{});
     const child_opts: coords.LayoutOptions = .{ .max_width = 14 };
@@ -86,6 +91,7 @@ test "rotation that reduces but does not eliminate overflow is rejected (validat
 }
 
 test "stitch re-clamps a surviving rail's crossbar past a dropped super-node tap" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const opts: coords.LayoutOptions = .{ .max_width = 400 };
     const sr = try cluster_split.split(a, try kit.graph("flowchart TD\nP\nA\nB\nsubgraph S\nD\nend\nP --> A\nP --> B\nP --> D"), .{});
@@ -134,6 +140,7 @@ fn clusterOf(s: sketch.Sketch, node: sketch.NodeId) ?sem_graph.ClusterId {
 }
 
 test "stitched clusters share one edge-id space, siblings and two levels deep" {
+    defer @import("../kit_test.zig").reset();
     const s = try lay(sibling_fans, .{ .max_width = 120 });
     try expect(s.clusters.len >= 2);
     const owners = try uniqueEdgeIds(s);
@@ -149,6 +156,7 @@ test "stitched clusters share one edge-id space, siblings and two levels deep" {
 }
 
 test "a nested crossing keeps one name at every level" {
+    defer @import("../kit_test.zig").reset();
     const graph = try kit.graph("flowchart TD\nTop\nsubgraph S\nx\nsubgraph T\na\nb\nend\nend\nx --> a\nTop --> b\na --> b\nTop --> x");
     const s = try recurse.layoutPieces(kit.arena(), graph, .{ .max_width = 120 });
     try expectEqual(graph.nodes.len, s.nodes.len);
@@ -172,6 +180,7 @@ fn carried(s: sketch.Sketch, edge: sketch.EdgeId) bool {
 }
 
 test "a nested clustered fan-in loses no RailClaim during either stitch" {
+    defer @import("../kit_test.zig").reset();
     const s = try lay("flowchart TD\nsubgraph outer\nsubgraph inner\nA\nB\nP\nend\nend\nA --> P\nB --> P", .{ .max_width = 120 });
     try expectEqual(@as(usize, 1), s.sharing.claims.len);
     const claim = s.sharing.claims[0];
@@ -187,6 +196,7 @@ fn fanIntoTwo(labels: [2][]const u8, opts: coords.LayoutOptions) !sketch.Sketch 
 }
 
 test "an outer fan into sibling subgraphs names its bridges, not the dropped placement edges" {
+    defer @import("../kit_test.zig").reset();
     const s = try fanIntoTwo(.{ "", "" }, .{ .max_width = 120 });
     const top = placed(s, "Top").id;
     const owners = try uniqueEdgeIds(s);
@@ -217,6 +227,7 @@ fn topToFrameGap(s: sketch.Sketch) i32 {
 }
 
 test "a labeled fan into sibling subgraphs reserves no on-run rows in the outer gap" {
+    defer @import("../kit_test.zig").reset();
     const sp = try fanIntoTwo(.{ "", "" }, .{ .max_width = 120 });
     const sl = try fanIntoTwo(.{ "|yes|", "|no|" }, .{ .max_width = 120 });
     const bare = try fanIntoTwo(.{ "|yes|", "|no|" }, .{ .max_width = 120, .crossing_room = false });
@@ -230,6 +241,7 @@ test "a labeled fan into sibling subgraphs reserves no on-run rows in the outer 
 }
 
 test "two bridges into one port are one selected bundle at the target end and declare a port-share bundle" {
+    defer @import("../kit_test.zig").reset();
     const source = "flowchart TD\nA\nB\nsubgraph S\nC\nD\nend\nA --> C\nB --> C\nC --> D";
     const permits = ledger.BundlePermits{ .policy = .joined, .scope = .skipped_clustered };
     const s = try lay(source, .{ .max_width = 120, .bundle_permits = &permits });
@@ -258,6 +270,7 @@ test "two bridges into one port are one selected bundle at the target end and de
 }
 
 test "a child rail and cross-border bridge sharing A's final port are licensed" {
+    defer @import("../kit_test.zig").reset();
     const s = try lay("flowchart TD\nsubgraph S\nA\nB\nC\nend\nD\nA --> B\nA --> C\nA --> D", .{ .max_width = 120 });
     var bridge: ?sketch.EdgePath = null;
     for (s.edges) |edge| if (edge.from == placed(s, "A").id) {
@@ -274,6 +287,7 @@ test "a child rail and cross-border bridge sharing A's final port are licensed" 
 }
 
 test "inner-flip scenario: inner LR-in-TD subgraph flips to TD at narrow width, stays LR at wide; outer stays TD" {
+    defer @import("../kit_test.zig").reset();
     const narrow = try lay(single, .{ .max_width = 40 });
     try expectEqual(sem_graph.Direction.TD, narrow.direction);
     try expectEqual(sem_graph.Direction.TD, frame(narrow, "S").direction.?);
@@ -283,6 +297,7 @@ test "inner-flip scenario: inner LR-in-TD subgraph flips to TD at narrow width, 
 }
 
 test "layoutChild never widens: rotation rejected when it does not reduce width" {
+    defer @import("../kit_test.zig").reset();
     const s = try lay("flowchart TD\nTop\nsubgraph S\ndirection LR\nx[wwwwwwwwwwwwwwww]\nend\nTop --> x", .{ .max_width = 8 });
     try expectEqual(sem_graph.Direction.LR, frame(s, "S").direction.?);
 }

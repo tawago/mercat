@@ -140,6 +140,7 @@ fn expectRow(canvas: *Canvas, want: []const u8) !void {
 }
 
 test "drawText puts one scalar per cell at its authority width" {
+    defer @import("../kit_test.zig").reset();
     for ([_][2][]const u8{ .{ "◁A◆", "◁A◆" }, .{ "A日B", "A日 B" } }) |case| {
         var canvas = try Canvas.init(arena(), 12, 1);
         canvas.drawText(0, 0, case[0], .node_text);
@@ -151,6 +152,7 @@ test "drawText puts one scalar per cell at its authority width" {
 }
 
 test "drawTextSpanning draws every grapheme whole and keeps the column after it" {
+    defer @import("../kit_test.zig").reset();
     const cases = [_]struct { text: []const u8, row: []const u8, x: i32 = 0 }{
         .{ .text = "A日B", .row = "A日B   |" },
         .{ .text = "ab\tc", .row = "ab  c  |" },
@@ -174,6 +176,7 @@ test "drawTextSpanning draws every grapheme whole and keeps the column after it"
 }
 
 test "overwriting part of a grapheme blanks the rest of it" {
+    defer @import("../kit_test.zig").reset();
     for ([_]struct { []const u8, i32, []const u8 }{ .{ "👩‍💻👩‍💻", 0, "| 👩‍💻 #" }, .{ "a日本", 1, "a| 本#" }, .{ "a日本", 2, "a |本#" } }) |case| {
         var canvas = try Canvas.init(arena(), 6, 1);
         try canvas.drawTextSpanning(0, 0, case[0], .edge_label);
@@ -184,6 +187,7 @@ test "overwriting part of a grapheme blanks the rest of it" {
 }
 
 test "drawText declines invalid UTF-8, controls, tabs, and combining or ZWJ graphemes atomically" {
+    defer @import("../kit_test.zig").reset();
     var canvas = try Canvas.init(arena(), 24, 1);
     for ([_][]const u8{ "A\x80B", "A\nB", "A\tB", "e\u{0301}X" }, 0..) |text, i| canvas.drawText(@intCast(3 * i), 0, text, .node_text);
     canvas.drawTextCentered(.{ .x = 14, .y = 0, .width = 8, .height = 1 }, "👩‍💻");
@@ -191,6 +195,7 @@ test "drawText declines invalid UTF-8, controls, tabs, and combining or ZWJ grap
 }
 
 test "a cell keeps its glyph against a lower priority and takes an equal or higher one" {
+    defer @import("../kit_test.zig").reset();
     var canvas = try Canvas.init(arena(), 10, 1);
     for ([_]struct { u21, Priority, []const u8 }{ .{ 'A', .edge, "  A" }, .{ 'B', .edge, "  B" }, .{ 'C', .background, "  B" }, .{ 'D', .node_text, "  D" } }) |step| {
         canvas.setChar(2, 0, step[0], step[1]);

@@ -18,6 +18,7 @@ fn counts(s: sketch_mod.Sketch, mode: @import("prim").SubgraphEdges) !score_mod.
 }
 
 test "truncate cannot win while natural fits cleanly" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const g = try kit.graph("flowchart TD\n  A --> B\n  B --> C\n");
     const candidates = try ladder.enumerate(a, g, &no_permits, 80);
@@ -30,6 +31,7 @@ test "truncate cannot win while natural fits cleanly" {
 }
 
 test "packed candidates: a TD parallel graph yields clustered motif_pack candidates; LR yields none" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const packed_cands = try select.packedCandidates(a, try kit.graph("flowchart TD\n  A --> B1 --> C1\n  A --> B2 --> C2\n"), &no_permits, 80);
     try expect(packed_cands.len != 0);
@@ -38,6 +40,7 @@ test "packed candidates: a TD parallel graph yields clustered motif_pack candida
 }
 
 test "a clustered render's rail bundles come from its piece plan and survive the stitch" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const g = try kit.graph("flowchart TD\n  subgraph S\n    A --> B\n    A --> C\n    A --> D\n  end\n  B --> Z\n");
     const permits = (try permits_mod.build(a, g, .joined)).plan;
@@ -62,6 +65,7 @@ fn permitsFor(g: sem_graph.SemGraph) !ledger.BundlePermits {
 }
 
 test "the audit prices the raster that ships: the subgraph-edge mode changes the counts" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const g = try kit.graph("flowchart TD\n  subgraph S1\n    A --> B\n  end\n  subgraph S2\n    C --> D\n  end\n  A --> D\n  C --> B\n");
     const permits = try permitsFor(g);
@@ -92,6 +96,7 @@ fn winnerOf(raw: sketch_mod.Sketch, dodged: sketch_mod.Sketch) !usize {
 }
 
 test "bridge variants: the real-raster score decides, and flips when the counts flip" {
+    defer @import("../kit_test.zig").reset();
     const clean = try bridgePin(5);
     const bad = try bridgePin(7);
     try expectEqual(@as(u32, 0), (try counts(clean, .bridge)).arrowhead_transit);
@@ -101,6 +106,7 @@ test "bridge variants: the real-raster score decides, and flips when the counts 
 }
 
 test "a crossing on the cell behind an arrowhead is priced; one cell further back is not" {
+    defer @import("../kit_test.zig").reset();
     const far = try bridgePin(5);
     const base = try bridgePin(6);
     try expectEqual(@as(u32, 0), (try counts(far, .bridge)).crossed_base);
@@ -118,6 +124,7 @@ fn sameInk(x: sketch_mod.Sketch, y: sketch_mod.Sketch) bool {
 }
 
 test "bridge variants: a clustered graph enumerates dodged/railed twins behind the raw set" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const flat = try kit.graph("flowchart TD\n  A --> B\n  A --> C\n");
     const flat_permits = try permitsFor(flat);
@@ -137,6 +144,7 @@ test "bridge variants: a clustered graph enumerates dodged/railed twins behind t
 }
 
 test "a clipped candidate that routes everything beats a fitting one with an unrouted edge" {
+    defer @import("../kit_test.zig").reset();
     const a = kit.arena();
     const g = try kit.graph("flowchart TD\n  A --> B\n  B --> C\n");
     const natural = (try select.enumerateAll(a, g, &no_permits, 120))[@backingInt(ladder.Rung.natural)].sketch;
@@ -153,6 +161,7 @@ test "a clipped candidate that routes everything beats a fitting one with an unr
 }
 
 test "fewer omitted labels beat a lower composite, and an unrouted relation outranks labels" {
+    defer @import("../kit_test.zig").reset();
     const keeping: score_mod.Score = .{ .t0_fit = 0, .t1_integrity = 0, .t2_legibility = 0, .t3_height = 0, .t4_index = 1, .t12_composite = 1_000_000 };
     var dropping = keeping;
     dropping.t4_index = 0;
@@ -172,6 +181,7 @@ test "fewer omitted labels beat a lower composite, and an unrouted relation outr
 }
 
 test "the natural margin never keeps natural over a candidate with fewer omissions" {
+    defer @import("../kit_test.zig").reset();
     const natural: score_mod.Score = .{ .t0_fit = 0, .t_omit = .{ .labels = 1 }, .t1_integrity = 0, .t2_legibility = 0, .t3_height = 0, .t4_index = 0, .t12_composite = 1000 };
     var close = natural;
     close.t4_index = 1;
@@ -183,6 +193,7 @@ test "the natural margin never keeps natural over a candidate with fewer omissio
 }
 
 test "a stray is named by the edge its ink bears, never by the number it was drawn under" {
+    defer @import("../kit_test.zig").reset();
     const poly = [_]Point{ .{ .x = 0, .y = 0 }, .{ .x = 0, .y = 4 } };
     var s = kit.emptySketch(3, 5, .TD);
     s.edges = &.{ kit.makeEdge(9, &poly, .{ .origin = 3 }), kit.makeEdge(5, &poly, .{}) };
