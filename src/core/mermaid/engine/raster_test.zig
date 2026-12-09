@@ -230,8 +230,10 @@ test "foreign runs cross as a transversal the first writer keeps; co-members wel
     }
 }
 
+const hub_box = [_]sketch.NodePlacement{box(0, 3, 2, 5, 3)};
+
 fn hub(edges: []const Edge) sketch.Sketch {
-    return scene(11, 7, &.{box(0, 3, 2, 5, 3)}, edges);
+    return scene(11, 7, &hub_box, edges);
 }
 
 test "a port stroke tees the wall on every face and stamps a thick or dotted kind on it; an invisible edge leaves the wall as it was" {
