@@ -103,8 +103,8 @@ fn expectChosen(source: []const u8, width: u32, direction: sg.Direction) !void {
 
 test "a single class shows its stereotype, name, attributes and operations" {
     defer @import("../kit_test.zig").reset();
-    try expectDrawn("classDiagram\nclass Account {\n<<entity>>\n+String owner\n-List~Txn~ history\n+deposit(amount) bool\n#audit()$ void\n}", 80, &.{
-        "│       «entity»/│        Account/├────────/│ +String owner/│ -List<Txn> history/├────────/│ +deposit(amount) bool/│ #audit()$ void/└────────",
+    try expectDrawn("classDiagram\nclass Kettle {\n<<appliance>>\n+int litres\n-Map~Hour,Temp~ log\n+boil(target) bool\n#descale()$ void\n}", 80, &.{
+        "│     «appliance»/│       Kettle/├────────/│ +int litres/│ -Map<Hour,Temp> log/├────────/│ +boil(target) bool/│ #descale()$ void/└────────",
     });
 }
 
@@ -115,12 +115,12 @@ test "a class with operations only shows a blank attribute compartment above the
 
 test "an inheritance fan meets its parent under one hollow triangle" {
     defer @import("../kit_test.zig").reset();
-    try expectDrawn("classDiagram\nShape <|-- Circle\nShape <|-- Square\nShape <|-- Star", 80, &.{ "1×△", "│ Shape │/└───────┘/    △/    │/────┴┬" });
+    try expectDrawn("classDiagram\nTool <|-- Chisel\nTool <|-- Mallet\nTool <|-- Rasp", 80, &.{ "1×△", "│ Tool │/└──────┘/    △/    │/────┴┬" });
 }
 
 test "composition and aggregation draw filled and hollow diamonds at the whole" {
     defer @import("../kit_test.zig").reset();
-    try expectDrawn("classDiagram\nCar *-- Engine\nCar o-- Driver", 80, &.{"│ Car │/└─────┘/  ◆ ◇/──┘ └──"});
+    try expectDrawn("classDiagram\nTent *-- Pole\nTent o-- Camper", 80, &.{"│ Tent │/└──────┘/   ◆ ◇/───┘ └──"});
 }
 
 test "dashed association and dependency keep their line and head" {
@@ -130,7 +130,7 @@ test "dashed association and dependency keep their line and head" {
 
 test "a two-way relation, a self loop and a label" {
     defer @import("../kit_test.zig").reset();
-    try expectDrawn("classDiagram\nParent <--> Child : family\nChild --> Child : next", 80, &.{ "│ Parent │◀─family─▶│ Child │", "     │ ▲/next │ │/     └─┘" });
+    try expectDrawn("classDiagram\nMentor <--> Pupil : lesson\nPupil --> Pupil : next", 80, &.{ "│ Mentor │◀─lesson─▶│ Pupil │", "     │ ▲/next │ │/     └─┘" });
 }
 
 test "a self loop on a top-row class rises above it, clear of a class beside it" {
@@ -145,12 +145,12 @@ test "left-right: a port moves off the separator row at the east midpoint" {
 
 test "bottom-up: the parent stands below its child" {
     defer @import("../kit_test.zig").reset();
-    try expectDrawn("classDiagram\ndirection BT\nclass Animal {\n+String name\n+eat() void\n}\nAnimal <|-- Dog", 80, &.{"│ Dog │/└──┬──┘/   │/   ▽/───────/Animal"});
+    try expectDrawn("classDiagram\ndirection BT\nclass Vessel {\n+int draft\n+moor() void\n}\nVessel <|-- Tug", 80, &.{"│ Tug │/└──┬──┘/   │/   ▽/───────/Vessel"});
 }
 
 test "wide, backticked and generic names" {
     defer @import("../kit_test.zig").reset();
-    try expectDrawn("classDiagram\nclass 顧客 {\n+名前 String\n}\n顧客 --> `Order Line`\n`Order Line` --> Box~T~", 80, &.{ "│     顧客     │", "│ +名前 String │", "│ Order Line │", "│ Box<T> │" });
+    try expectDrawn("classDiagram\nclass 図書 {\n+題名 String\n}\n図書 --> `Shelf Mark`\n`Shelf Mark` --> Heap~K~", 80, &.{ "│     図書     │", "│ +題名 String │", "│ Shelf Mark │", "│ Heap<K> │" });
 }
 
 test "a class name breaks at its spaces when the width is short" {
@@ -169,8 +169,8 @@ test "a class with no features keeps a name with no space whole and reports the 
 
 test "a feature wider than the width is clipped and reported, never broken" {
     defer @import("../kit_test.zig").reset();
-    const source = "classDiagram\nclass Bean {\n+setTransactionInterceptorChain(Config c) void\n}";
-    try expectDrawn(source, 30, &.{"=┌────────────────────────────»/│                     Bean   »/├────────────────────────────»/│                            »/├────────────────────────────»/│+setTransactionInterceptorCh»/└────────────────────────────»"});
+    const source = "classDiagram\nclass Loom {\n+threadWarpThroughEveryHeddle(Yarn y) void\n}";
+    try expectDrawn(source, 30, &.{"=┌────────────────────────────»/│                   Loom     »/├────────────────────────────»/│                            »/├────────────────────────────»/│+threadWarpThroughEveryHeddl»/└────────────────────────────»"});
     try expectClipped(source, 30);
 }
 
@@ -197,18 +197,18 @@ test "two decorated ends keep a run cell between them in every rung" {
 
 test "notes draw as rounded boxes; a class's note hangs on a dashed line with no head" {
     defer @import("../kit_test.zig").reset();
-    try expectDrawn("classDiagram\nnote \"Totals in cents\"\nInvoice --> Refund\nnote for Invoice \"Issued once<br>never edited\"", 60, &.{
-        "╭─────────────────╮/│ Totals in cents │/╰─────────────────╯",
-        "        ┊/        ┊/╭───────┴──────╮/│ Issued once  │/│ never edited │/╰──────────────╯",
-        "1×▼",
+    try expectDrawn("classDiagram\nLathe --> Chuck\nChuck --> Jaw\nnote for Chuck \"Remove the key<br>before starting\"\nnote \"Speeds in rpm\"", 60, &.{
+        "╭───────────────╮/│ Speeds in rpm │/╰───────────────╯",
+        "         ┊/         ┊/╭────────┴────────╮/│ Remove the key  │/│ before starting │/╰─────────────────╯",
+        "2×▼",
     });
 }
 
 test "a long note breaks at more of its spaces before the drawing is clipped" {
     defer @import("../kit_test.zig").reset();
-    const note = "This is a very long note text that should wrap somewhere because it is long enough to exceed the width of a terminal of sixty columns";
-    try expectDrawn("classDiagram\nAnimal <|-- Duck\nnote for Animal \"" ++ note ++ "\"", 58, &.{
-        "│    This is a very long note text that    │/│ should wrap somewhere because it is long │/│ enough to exceed the width of a terminal │/│             of sixty columns             │",
+    const note = "Fire the glaze slowly, hold the peak for an hour, then let every shelf cool overnight before anyone opens the door of the kiln again";
+    try expectDrawn("classDiagram\nKiln <|-- Furnace\nnote for Kiln \"" ++ note ++ "\"", 58, &.{
+        "│ Fire the glaze slowly, hold the peak for │/│    an hour, then let every shelf cool    │/│  overnight before anyone opens the door  │/│            of the kiln again             │",
         "0×»",
     });
 }
@@ -243,11 +243,11 @@ test "breaking a name and dropping the padding combine before any clip" {
 
 test "the direction switches, then the padding drops, before any name is clipped" {
     defer @import("../kit_test.zig").reset();
-    const source = "classDiagram\nShape <|-- Circle\nShape <|-- Square\nShape <|-- Triangle\nShape <|-- Hexagon\nclass Shape {\n<<abstract>>\n+area() double\n}";
-    try expectDrawn(source, 32, &.{"=┌──────────────┐/│  «abstract»  │/│    Shape     │/├──────────────┤     ┌──────┐/│              │◁─┬──┤Circle│/├──────────────┤  │  └──────┘/" ++
-        "│+area() double│  │/└──────────────┘  │/                  │  ┌──────┐/                  ├──┤Square│/                  │  └──────┘/                  │/                  │/" ++
-        "                  │  ┌────────┐/                  ├──┤Triangle│/                  │  └────────┘/                  │/                  │/" ++
-        "                  │  ┌───────┐/                  └──┤Hexagon│/                     └───────┘"});
+    const source = "classDiagram\nclass Courier {\n<<interface>>\n+route String\n+deliver() bool\n}\nCourier <|.. Cyclist\nCourier <|.. Rickshaw\nCourier <|.. Drone\nCourier <|.. Barge";
+    try expectDrawn(source, 32, &.{"=┌───────────────┐/│  «interface»  │/│    Courier    │/├───────────────┤     ┌───────┐/│+route String  │◁╌┬╌╌┤Cyclist│/├───────────────┤  ┊  └───────┘/" ++
+        "│+deliver() bool│  ┊/└───────────────┘  ┊/                   ┊  ┌────────┐/                   ├╌╌┤Rickshaw│/                   ┊  └────────┘/                   ┊/                   ┊/" ++
+        "                   ┊  ┌─────┐/                   ├╌╌┤Drone│/                   ┊  └─────┘/                   ┊/                   ┊/" ++
+        "                   ┊  ┌─────┐/                   └╌╌┤Barge│/                      └─────┘"});
     try expectChosen(source, 32, .LR);
 }
 
@@ -366,10 +366,10 @@ test "a tree stays inside one namespace" {
 
 test "a namespace draws as a titled boundary its relations cross" {
     defer @import("../kit_test.zig").reset();
-    const source = "classDiagram\nnamespace Billing {\nclass Invoice\nclass Line\n}\nnamespace Store {\nclass Repo\nclass Pool\n}\nInvoice --> Line\nRepo ..> Invoice\nRepo --> Pool";
+    const source = "classDiagram\nnamespace Galley {\nclass Stove\nclass Kettle\nclass Larder\n}\nnamespace Deck {\nclass Helm\n}\nStove --> Kettle\nStove *-- Larder\nHelm ..> Stove\nHelm --> Compass";
     try expectFramed(source, 80, &.{
-        "┌─ Store ──────┐",
-        " │            ┊ │/ └──────────────┘/              ┊/             ┌┘/┌─ Billing ───────┐/│            ┊    │/│            ▼    │",
+        "┌─ Deck ───────┐",
+        "┌─│───┤ Helm │   │/│ │   └─────┬┘   │/│ │         ┊    │/│ └──────────────┘/│           └╌╌╌╌╌╌╌┐/▼                   ┊/──┐    ┌─ Galley ────/s │    │            ┊/──┘    │            ▼",
     });
 }
 
@@ -421,11 +421,11 @@ test "crossings from one class to several classes keep their upright runs apart"
 
 test "a crossing turns clear of a frame title's name and of the ports it passes" {
     defer @import("../kit_test.zig").reset();
-    const source = "classDiagram\nnamespace Outer {\nclass A {\n+x\n+f()\n}\n}\nnamespace Shapes {\nclass Shape {\n+area() double\n}\nclass Circle {\n+r\n}\nclass Square {\n+s\n}\n" ++
-        "}\nclass Tri {\n+h\n}\nShape <|-- Circle\nShape <|-- Square\nShape <|-- Tri\nA --> Shape : uses\nA --> Circle\nA --> Square\nnote for A \"the A\"";
+    const source = "classDiagram\nnamespace Outer {\nclass A {\n+x\n+f()\n}\n}\nnamespace Plants {\nclass Plant {\n+bloom() month\n}\nclass Orchid {\n+r\n}\nclass Clover {\n+s\n}\n" ++
+        "}\nclass Fir {\n+h\n}\nPlant <|-- Orchid\nPlant <|-- Clover\nPlant <|-- Fir\nA --> Plant : uses\nA --> Orchid\nA --> Clover\nnote for A \"the A\"";
     try expectFramed(source, 80, &.{
         "└┬──┬─┬┬┘   │/ │  ┊ │└────│─┐/─┘  ┊ │     │ │/    ┊ └───┐ │ │",
-        "          │           │   │/┌─ Shapes ─────────────────────┐/│         │           │   │    │/│         │          uses │    │/│    ┌────┘           │   │    │",
+        "          │           │   │/┌─ Plants ─────────────────────┐/│         │           │   │    │/│         │          uses │    │/│    ┌────┘           │   │    │",
     });
 }
 
@@ -440,59 +440,68 @@ test "relations between two namespaces keep the declared left-right direction, e
 
 test "dependencies into one class across a frame keep the declared direction and a port each" {
     defer @import("../kit_test.zig").reset();
-    try expectFramed("classDiagram\ndirection LR\nnamespace Core {\nclass Engine\n}\nA ..> Engine\nB ..> Engine\nC ..> Engine", 80, &.{"├╌╌┐ │    ┌/┘  └╌│╌╌╌▶│/┐    │    │/├╌╌╌╌│╌╌╌▶│/┘    │    │/┐  ┌╌│╌╌╌▶│/├╌╌┘ │    └"});
+    try expectFramed("classDiagram\ndirection RL\nnamespace Harbour {\nclass Pier\n}\nTug ..> Pier\nFerry ..> Pier\nYacht ..> Pier\nBarge ..> Pier", 80, &.{"      │ ┌╌╌┤/─┐    │ ┊  └/ │◀╌╌╌│╌┘  ┌/ │◀╌╌╌│╌╌╌╌┤/ │    │    └/ │    │    ┌/ │◀╌╌╌│╌╌╌╌┤/ │    │    └/ │◀╌╌╌│╌┐  ┌/─┘    │ └╌╌┤"});
 }
 
 test "labelled relations into one class across a frame each keep their line and their label" {
     defer @import("../kit_test.zig").reset();
-    try expectFramed("classDiagram\ndirection LR\nnamespace Core {\nclass Engine\n}\nA --> Engine : uses\nB --> Engine : owns\nC --> Engine", 80, &.{"├──┐ │         ┌/┘  └─│───uses─▶│/┐    │         │/├────│───owns─▶│/┘    │         │/┐  ┌─│────────▶│/├──┘ │         └"});
+    try expectFramed("classDiagram\ndirection LR\nnamespace Studio {\nclass Mixer\n}\nSinger --> Mixer : mic\nGuitar --> Mixer : line in\nDrums --> Mixer : overheads\nKeys --> Mixer", 80, &.{"├──┐ │              ┌──/┘  └─│────mic──────▶│ M/┐    │              │/├────│───line in───▶│/┘    │              │/     │              │/─────│───overheads─▶│/   ┌─│─────────────▶│/   │ │              └──/───┘ │"});
 }
 
 test "relations out of one class with compartments across a frame take a port each, in the order of their targets" {
     defer @import("../kit_test.zig").reset();
-    try expectFramed("classDiagram\ndirection LR\nnamespace Core {\nclass Engine {\n+rpm int\n}\n}\nEngine --> A\nEngine --> B\nEngine --> C\nEngine --> D", 80, &.{"├───│───▶│/│   │    └─/│   │    ┌─/├───│───▶│/├───│─┐  └─/┘   │ │  ┌─/    │ └─▶│/────┘    └─/         ┌─/────────▶│"});
+    try expectFramed("classDiagram\ndirection LR\nnamespace Kitchen {\nclass Chef {\n+station String\n+plate() Dish\n+taste() bool\n}\n}\nChef --> Grill\nChef --> Fryer\nChef ..> Oven\nChef --> Sink\nChef ..> Pass", 80, &.{
+        "   ├───│───▶│/   │   │    └─/   │   │    ┌─/   ├───│───▶│/   │   │    └─/   ├╌╌╌│╌┐  ┌─/┬─┬┘   │ └╌▶│/┊ │    │    └─/───────┘    ┌─/┊ └────────▶│/┊           └─/┊           ┌─/└╌╌╌╌╌╌╌╌╌╌▶│",
+    });
 }
 
 test "dependencies from one namespace into another never share a trunk" {
     defer @import("../kit_test.zig").reset();
-    try expectFramed("classDiagram\ndirection LR\nnamespace Core {\nclass P\n}\nnamespace Ext {\nclass Q\nclass R\n}\nP ..> Q\nP ..> R", 80, &.{"┐   │    │ ┌╌▶│/├╌╌╌│╌╌╌╌│╌┘  └─/│   │    │    ┌─/├╌╌╌│╌╌╌╌│╌╌╌▶│"});
+    try expectFramed("classDiagram\ndirection LR\nnamespace Desk {\nclass Editor\n}\nnamespace Press {\nclass Plate\nclass Roller\nclass Tray\n}\nEditor ..> Plate\nEditor ..> Roller\nEditor ..> Tray", 80, &.{
+        "─┐   │    │ ┌╌▶│/ ├╌╌╌│╌╌╌╌│╌┘  └─/ │   │    │    ┌─/ ├╌╌╌│╌╌╌╌│╌╌╌▶│/ │   │    │    └─/ ├╌╌╌│╌╌╌╌│╌┐  ┌─/─┘   │    │ └╌▶│",
+    });
 }
 
 test "a relation into a namespace goes round the class in its way" {
     defer @import("../kit_test.zig").reset();
-    try expectFramed("classDiagram\nnamespace Core {\nclass Engine\nclass Part\n}\nEngine --> Part\nCar --> Part", 80, &.{
-        "└────┬┘/     └───┐/         │",
-        "┌────────┐ │/│ Engine │ │/└────┬───┘ │/     │     │/     ▼     │/ ┌──────┐  │/ │ Part │◀─┘",
+    try expectFramed("classDiagram\nnamespace Hive {\nclass Queen\nclass Worker\nclass Comb\n}\nQueen --> Worker\nWorker *-- Comb\nKeeper ..> Comb", 80, &.{
+        "└───────┬┘/        └╌╌┐/           ┊",
+        " ┌───────┐ ┊/ │ Queen │ ┊/ └───┬───┘ ┊/     │     ┊/     ▼     ┊/┌────────┐ ┊/│ Worker │ ┊/└────────┘ ┊/     ◆     ┊/     │     ┊/ ┌───┴──┐  ┊/ │ Comb │◀╌┘",
     });
 }
 
 test "a relation crossing two frames goes round a class and keeps its head on its own run" {
     defer @import("../kit_test.zig").reset();
-    try expectFramed("classDiagram\nnamespace Core {\nclass P\n}\nnamespace Ext {\nclass Q\nclass R\n}\nP --> Q\nP --> R\nQ <|-- R", 80, &.{ "│ P ├─┐/└──┬┘ │/   │  │", "   ▼  │/┌───┐ │/│ Q │ │/└───┘ │/  △   │/  │   │/┌─┴─┐ └┐/│ R │◀─┘" });
+    try expectFramed("classDiagram\nnamespace Yard {\nclass Gate\n}\nnamespace Shed {\nclass Rack\nclass Bin\nclass Hook\n}\nGate --> Rack\nRack *-- Bin\nBin *-- Hook\nGate --> Hook", 80, &.{
+        "│ Gate │/└───┬─┬┘/    │ │",
+        "    │ └──┐/    ▼    │/┌──────┐ │/│ Rack │ │/└──────┘ │/    ◆    │/    │    │/ ┌──┴──┐ │/ │ Bin │ │/ └─────┘ │/    ◆    │/    │    │/┌───┴──┐ └┐/│ Hook │◀─┘",
+    });
 }
 
 test "a dependency and an association to one class across frames draw apart" {
     defer @import("../kit_test.zig").reset();
-    const source = "classDiagram\ndirection LR\nnamespace Core {\nclass P {\n+a\n+m()\n}\n}\nnamespace Ext {\nclass Q {\n+x\n+y()\n}\nclass R {\n+z\n}\nclass S\n}\nP --> Q\nP --> R\n" ++
-        "P --> S\nP ..> R";
-    try expectFramed(source, 80, &.{"├───│────│───▶│ R/│   │    │    ├───/├╌╌╌│╌╌╌╌│╌╌╌▶│ +z"});
+    const source = "classDiagram\ndirection LR\nnamespace Lab {\nclass Probe {\n+depth int\n+dip() void\n}\n}\nnamespace Bench {\nclass Meter {\n+volts float\n+zero() void\n}\nclass Scope\n}\n" ++
+        "Probe --> Scope\nProbe --> Meter\nProbe ..> Meter";
+    try expectFramed(source, 80, &.{"┤   │  ┌─│───▶│ +volts/├───│──┘ │    ├───────/┤   │    │ ┌╌▶│ +zero(/├╌╌╌│╌╌╌╌│╌┘  └───────/│   │    │    ┌───────/├───│────│───▶│ Scope"});
 }
 
 test "multiplicities on a relation that leaves a namespace keep a row clear of the frame" {
     defer @import("../kit_test.zig").reset();
-    const source = "classDiagram\nnamespace Shop {\nclass Customer\nclass Order\n}\nnamespace Stock {\nclass Product\n}\nCustomer \"1\" --> \"*\" Order\nOrder \"*\" --> \"1\" Product";
-    try expectFramed(source, 80, &.{"┬─/│*/│/──/│/│/──/│/│1/▼"});
+    const source = "classDiagram\nnamespace Orchard {\nclass Picker\nclass Sorter\n}\nnamespace Cellar {\nclass Crate\n}\nPicker \"2\" --> \"0..9\" Crate\nSorter \"1\" --> \"3\" Crate";
+    try expectFramed(source, 80, &.{"┬┘    └──┬───/│2       │1/│        │/─────────────/│        │/└──┐     │/ar ──────────/   │     │/   │0..9 │3/   ▼     ▼"});
 }
 
 test "multiplicities are drawn when a namespace stands among classes declared before it" {
     defer @import("../kit_test.zig").reset();
-    const source = "classDiagram\nclass Z\nclass Y\nnamespace Shop {\nclass Customer\nclass Order\n}\nCustomer \"1\" --> \"*\" Order\nY \"7\" --> \"8\" Z\nOrder \"3\" --> \"4\" Y";
-    try expectFramed(source, 80, &.{"  └┬─────/   │3/   │/─────────/   │/┌──┘/│   ┌───┐/└──▶│ Y │/  4 └─┬─┘/      │7/      │/      │/      │/      │8/      ▼"});
+    const source = "classDiagram\nclass Z\nclass Y\nnamespace Galley {\nclass Cook\nclass Steward\n}\nCook \"2\" --> \"5\" Steward\nY \"7\" --> \"8\" Z\nSteward \"3\" --> \"4\" Y";
+    try expectFramed(source, 80, &.{" └┬──────/  │3/  │/─────────/  │/  │/┌─┘ ┌───┐/└──▶│ Y │/  4 └─┬─┘/      │7/      │/      │/      │/      │8/      ▼"});
 }
 
 test "multiplicities at one class on relations across frames each stand under their own line" {
     defer @import("../kit_test.zig").reset();
-    try expectFramed("classDiagram\ndirection RL\nnamespace Core {\nclass P\n}\nnamespace Ext {\nclass Q\nclass R\n}\nP \"1\" --> Q\nP \"1\" --> R", 80, &.{"─│───┤ P/ │  1│/ │   │/─│───┤/ │  1│"});
+    try expectFramed("classDiagram\ndirection RL\nnamespace Bank {\nclass Teller\n}\nnamespace Vault {\nclass Coin\nclass Note\nclass Bond\n}\nTeller \"2\" --> Coin\nTeller \"5\" --> Note\nTeller \"9\" --> Bond", 80, &.{
+        "─│────│───┤ Teller/ │    │  2│/ │    │   │/─│────│───┤/ │    │  5│/ │    │   │/─│────│───┤/ │    │  9│",
+    });
 }
 
 test "moving a relation in the source moves nothing in a drawing whose relations cross a namespace" {
@@ -507,17 +516,17 @@ test "moving a relation in the source moves nothing in a drawing whose relations
 
 test "a multiplicity stands right of a vertical end run, beside the head's base" {
     defer @import("../kit_test.zig").reset();
-    try expectDrawn("classDiagram\nCustomer \"1\" --> \"*\" Order : places", 80, &.{ "└─────┬────┘/      │1", "│*/▼" });
+    try expectDrawn("classDiagram\nGardener \"1\" --> \"*\" Hedge : prunes", 80, &.{ "└─────┬────┘/      │1", "│*/▼" });
 }
 
 test "a multiplicity stands below a horizontal end run" {
     defer @import("../kit_test.zig").reset();
-    try expectDrawn("classDiagram\ndirection LR\nCustomer \"1\" --> \"*\" Order : places", 80, &.{"│ Customer ├───places───▶│ Order │/└──────────┘1          * └───────┘"});
+    try expectDrawn("classDiagram\ndirection LR\nGardener \"1\" --> \"*\" Hedge : prunes", 80, &.{"│ Gardener ├───prunes───▶│ Hedge │/└──────────┘1          * └───────┘"});
 }
 
 test "a multiplicity keeps off the diamond and its base and stays on its own relation" {
     defer @import("../kit_test.zig").reset();
-    try expectDrawn("classDiagram\nCar *-- \"4\" Wheel\nCar o-- \"0..5\" Seat", 80, &.{"     ◆ ◇/┌────┘ └─────┐/│            │/│4           │0..5"});
+    try expectDrawn("classDiagram\nLoom *-- \"2\" Beam\nLoom o-- \"0..12\" Shuttle", 80, &.{"     ◆ ◇/┌────┘ └─────┐/│            │/│2           │0..12"});
 }
 
 test "for now a self relation's loop grows as far as its two end labels need" {
@@ -543,7 +552,7 @@ test "a self relation keeps each multiplicity at the end it was written at" {
 
 test "a horizontal end run too short for an ordinary slot holds its label under the tip" {
     defer @import("../kit_test.zig").reset();
-    try expectClaims(try flat(three_in_a_row, 58), &.{"│ Alpha ├─────▶│ Beta ├───▶│ Gamma ├────────▶│ Delta │/└───────┘1   * └──────┘1  0..5─────┘1..*   1 └───────┘"});
+    try expectClaims(try flat(three_in_a_row, 58), &.{"│ Draft ├───▶│ Review │◇──────┤ Proof ├╌╌╌╌╌╌╌╌▶│ Print │/└───────┘1  2..4──────┘ *    1└───────┘0..3   * └───────┘"});
 }
 
 test "two relations between one pair keep their multiplicities clear of each other's line" {
@@ -579,23 +588,27 @@ test "a fan-in's jog turns past the clearing, so the declared direction and the 
 
 test "a fanned relation keeps room for the head, its base and the multiplicity" {
     defer @import("../kit_test.zig").reset();
-    try expectDrawn("classDiagram\nCustomer \"1\" --> \"*\" Order\nOrder \"1\" *-- \"1..*\" Line\nCustomer <|-- Vip", 80, &.{ "└───┬──────┘/    │1   △/    │    │/┌───┘    │/│        └──┐/│*          │/▼           │", "◆/│1", "    │1..*/┌───┴──┐" });
+    try expectDrawn("classDiagram\nPilot \"1\" --> \"*\" Flight\nFlight \"1\" o-- \"2..*\" Leg\nPilot <|-- Captain", 80, &.{
+        "   └─┬─────┘/     │1   △/     │    │/┌────┘    │/│         └───┐/│*            │/▼             │",
+        "◇/│1",
+        "   │2..*/┌──┴──┐",
+    });
 }
 
-const three_in_a_row = "classDiagram\ndirection LR\nAlpha \"1\" --> \"*\" Beta\nBeta \"1\" --> \"0..5\" Gamma\nGamma \"1..*\" --> \"1\" Delta\n";
+const three_in_a_row = "classDiagram\ndirection LR\nDraft \"1\" --> \"2..4\" Review\nReview \"*\" o-- \"1\" Proof\nProof \"0..3\" ..> \"*\" Print\n";
 
 test "no drawing leaves an end label out" {
     defer @import("../kit_test.zig").reset();
     const cases = [_]struct { []const u8, []const u8, []const u32 }{
-        .{ "a plain relation", "classDiagram\nCustomer \"1\" --> \"*\" Order : places\n", &.{80} },
+        .{ "a plain relation", "classDiagram\nGardener \"1\" --> \"*\" Hedge : prunes\n", &.{80} },
         .{ "a plain self relation", "classDiagram\nNode \"1\" --> \"*\" Node : next\n", &.{80} },
-        .{ "a label beside a decoration's base", "classDiagram\nCustomer \"1\" --> \"1..*\" Order", &.{80} },
+        .{ "a label beside a decoration's base", "classDiagram\nGardener \"1\" --> \"1..*\" Hedge", &.{80} },
         .{ "a route that ends at the tip still holds its end label under the tip", "classDiagram\nK0 <|-- K1\nK1 --* K0\nK1 <--> \"e1\" K0\nK1 \"x\" --> K0", &.{80} },
-        .{ "a wide multiplicity across the layers gets a run long enough to keep its own half", "classDiagram\ndirection LR\nA \"1\" --> \"0..many\" B\n", &.{ 60, 120 } },
-        .{ "the same, right to left", "classDiagram\ndirection RL\nA \"0..many\" --> B\n", &.{ 60, 120 } },
+        .{ "a wide multiplicity across the layers gets a run long enough to keep its own half", "classDiagram\ndirection LR\nA \"1\" --> \"0..some\" B\n", &.{ 60, 120 } },
+        .{ "the same, right to left", "classDiagram\ndirection RL\nA \"0..some\" --> B\n", &.{ 60, 120 } },
         .{ "the same, a short one", "classDiagram\ndirection LR\nA \"1\" --> \"0..5\" B\n", &.{ 60, 120 } },
-        .{ "two lines leaving one class each keep room for their multiplicity there", "classDiagram\nCustomer \"1\" --> \"*\" Order\nCustomer \"1\" --> \"*\" Address\n", &.{ 60, 120 } },
-        .{ "lines meeting one class each keep room for their multiplicity at its heads", "classDiagram\nOrder \"*\" --> \"1\" Customer\nAddress \"*\" --> \"1\" Customer\n", &.{ 60, 120 } },
+        .{ "two lines leaving one class each keep room for their multiplicity there", "classDiagram\nGardener \"1\" --> \"*\" Hedge\nGardener \"1\" --> \"*\" Orchard\n", &.{ 60, 120 } },
+        .{ "lines meeting one class each keep room for their multiplicity at its heads", "classDiagram\nHedge \"*\" --> \"1\" Gardener\nOrchard \"*\" --> \"1\" Gardener\n", &.{ 60, 120 } },
         .{ "a squeezed width never takes an end label", three_in_a_row, &.{ 58, 50 } },
     };
     for (cases) |c| for (c[2]) |w| {
@@ -620,7 +633,7 @@ test "a self relation whose labels' growth the width would cut keeps the loop it
 
 test "layout claims a slot for each end label of a relation inside one namespace, and none yet across a boundary" {
     defer @import("../kit_test.zig").reset();
-    const s = try settle("classDiagram\nnamespace Shop {\nclass Customer\nclass Order\n}\nCustomer \"1\" --> \"*\" Order\nOrder \"*\" --> \"1\" Product", 80);
+    const s = try settle("classDiagram\nnamespace Cellar {\nclass Crate\nclass Cask\n}\nCrate \"6\" --> \"1\" Cask\nCooper \"1\" --> \"4\" Crate", 80);
     try t.expectEqual(2, s.chosen.cand.sketch.slots.len);
     for (s.chosen.cand.sketch.slots) |slot| try t.expectEqual(0, slot.edge);
 }
@@ -634,14 +647,14 @@ test "a drawing that leaves an end label out never beats one that draws them all
 
 test "at a decorated end the label stands beside the decoration's base, touching the line; at an undecorated end it starts at the first run cell past the port" {
     defer @import("../kit_test.zig").reset();
-    try expectDrawn("classDiagram\nCustomer \"1\" --> \"1..*\" Order", 80, &.{ "│1..*/▼ ", "┬/│1" });
-    try expectDrawn("classDiagram\nCustomer \"1\" --> \"*\" Order", 80, &.{"┬/│1"});
+    try expectDrawn("classDiagram\nGardener \"1\" --> \"1..*\" Hedge", 80, &.{ "│1..*/▼ ", "┬/│1" });
+    try expectDrawn("classDiagram\nGardener \"1\" --> \"*\" Hedge", 80, &.{"┬/│1"});
 }
 
 test "every decoration's base is its label's first host: triangle, diamonds and circle alike" {
     defer @import("../kit_test.zig").reset();
     for ([_][2][]const u8{ .{ "<|--", "△ /│1" }, .{ "*--", "◆ /│1" }, .{ "o--", "◇ /│1" }, .{ "()--", "○ /│1" } }) |c| {
-        const source = try std.fmt.allocPrint(kit.arena(), "classDiagram\nCustomer \"1\" {s} \"*\" Order\n", .{c[0]});
+        const source = try std.fmt.allocPrint(kit.arena(), "classDiagram\nGardener \"1\" {s} \"*\" Hedge\n", .{c[0]});
         try expectClaims(try flat(source, 80), &.{c[1]});
         try t.expectEqualStrings("", try omitted(try settle(source, 80)));
     }
@@ -649,7 +662,7 @@ test "every decoration's base is its label's first host: triangle, diamonds and 
 
 test "below a horizontal decorated end the label starts under the base, not under the decoration" {
     defer @import("../kit_test.zig").reset();
-    const source = "classDiagram\ndirection LR\nCustomer \"1\" *--> \"1..*\" Order";
+    const source = "classDiagram\ndirection LR\nGardener \"1\" *--> \"1..*\" Hedge";
     try expectClaims(try flat(source, 80), &.{ "◆/ 1", "─▶/* " });
     try t.expectEqualStrings("", try omitted(try settle(source, 80)));
 }
@@ -668,7 +681,7 @@ test "a squeezed width takes the room of the widest multiplicity first, and an e
 
 test "a vertical end run keeps its rows however short the width" {
     defer @import("../kit_test.zig").reset();
-    const drawing = (try settle("classDiagram\nAlpha \"1\" --> \"0..many\" Beta\nAlpha \"1\" --> \"0..many\" Gamma\nAlpha \"1\" --> \"0..many\" Delta\n", 30)).chosen.cand.sketch;
+    const drawing = (try settle("classDiagram\nMast \"1\" --> \"0..some\" Sail\nMast \"1\" --> \"0..some\" Flag\nMast \"1\" --> \"0..some\" Lamp\n", 30)).chosen.cand.sketch;
     try t.expectEqual(.TD, drawing.direction);
     try t.expectEqual(6, drawing.slots.len);
     for (drawing.slots) |slot| try t.expect(slot.place == .ordinary and slot.vertical());
@@ -707,66 +720,64 @@ fn expectHonestInk(source: []const u8, directions: []const sg.Direction, widths:
 
 test "diamonds side by side keep their base cells off every crossing" {
     defer @import("../kit_test.zig").reset();
-    try expectHonestInk("classDiagram\nCar *-- Engine\nCar *-- Wheel\nCar o-- Driver\nCar o-- Seat\nWheel *-- Tire", &.{ .TD, .BT }, &.{ 30, 33, 40, 80 });
+    try expectHonestInk("classDiagram\nBand *-- Drummer\nBand *-- Singer\nBand o-- Roadie\nBand o-- Van\nBand o-- Manager\nSinger *-- Mic\nVan *-- Axle", &.{ .TD, .BT }, &.{ 30, 33, 40, 80 });
 }
 
 test "a run under a crowded parent never crosses a sibling's diamond base" {
     defer @import("../kit_test.zig").reset();
-    const source = "classDiagram\nVehicle <|-- Car\nVehicle <|-- Truck\nVehicle <|-- Motorcycle\nVehicle <|-- Bus\nVehicle <|-- Bicycle\nVehicle <|-- Scooter\nCar *-- Engine\n" ++
-        "Truck *-- Engine\nBus *-- Engine\nMotorcycle *-- Engine\nVehicle o-- Owner";
+    const source = "classDiagram\nInstrument <|-- Violin\nInstrument <|-- Cello\nInstrument <|-- Harp\nInstrument <|-- Oboe\nInstrument <|-- Flute\nViolin *-- String\nCello *-- String\n" ++
+        "Harp *-- String\nOboe *-- Reed\nInstrument o-- Player\nInstrument o-- Maker";
     try expectHonestInk(source, &.{ .TD, .BT, .LR }, &.{ 30, 40, 60, 120 });
 }
 
 test "a relation never runs down another class's border" {
     defer @import("../kit_test.zig").reset();
-    const source = "classDiagram\ndirection TB\n%% a comment line\n\n%% class forms: body, bare, label, backtick name, one-line feature, generics\nclass Account {\n<<abstract>>\n" ++
-        "+String owner\n-balance : BigDecimal\n#List~Txn~ history\n~int internalId\n+String bankCode$\n+deposit(amount) bool\n" ++
-        "+withdraw(BigDecimal amount, String memo) bool\n+total() Money\n+audit()$ void\n+interest()* BigDecimal\n+rates() List~List~int~~\n}\nclass Savings\n" ++
-        "class Checking[\"Checking account\"]\nclass `Legacy Account!`\nSavings : +double rate\nSavings : +accrue() void\nclass Box~T~ {\n-T value\n+get() T\n}\n\n" ++
-        "%% annotations: in body and on their own line\nclass Store {\n<<interface>>\n+find(id) Account\n}\nclass Status {\n<<enumeration>>\nOPEN\nFROZEN\nCLOSED\n}\n" ++
-        "class Ledger\n<<service>> Ledger\n\n%% every relation kind, reversed forms, two-way forms, lollipops\nAccount <|-- Savings : inheritance\nAccount <|-- Checking\n" ++
-        "Account <|-- `Legacy Account!`\nStore <|.. SqlStore : realization\nAccount *-- Status : composition\nLedger o-- Account : aggregation\n" ++
-        "Ledger --> Store : association\nLedger ..> Box~T~ : dependency\nChecking -- Card : link\nCard .. Pin : dashed link\nTxn --|> Entry : reversed inheritance\n" ++
-        "Txn --* Ledger : reversed composition\nCustomer <--> Account : two-way\nEntry <|--|> Journal : two-way inheritance\nReport *--* Section : two-way composition\n" ++
-        "Exporter --() Pdf\nCsv ()-- Exporter\n\n%% multiplicity on one end, both ends, and a label\nCustomer \"1\" --> \"*\" Card : holds\n" ++
-        "Ledger \"1\" o-- \"0..1\" Auditor\nJournal \"1..*\" --> \"n\" Txn\n\n%% namespace grouping\nnamespace Persistence {\nclass SqlStore\nclass Migration\n}\n\n" ++
-        "%% notes: diagram-wide and attached, with a line break\nnote \"All money in minor units\"\nnote for Txn \"Immutable once posted\\nreversal is a new Txn\"\n\n" ++
-        "%% styling (a text renderer may ignore or colour these)\nclassDef hot fill:#f96,stroke:#333\nclass Auditor:::hot\ncssClass \"Pin,Csv\" hot\n" ++
-        "style Report fill:#bbf\n\n%% interaction (no meaning in a terminal)\nclick Ledger href \"https://example.com\" \"Open ledger docs\"";
+    const source = "classDiagram\ndirection TB\n%% an observatory at night\nnote \"Angles in degrees\"\nnamespace Mechanics {\nclass Fork\nclass Gearbox\n}\n" ++
+        "class Mount {\n<<interface>>\n+slew(az, alt) void\n}\nclass Telescope {\n<<abstract>>\n+String name\n#aperture : Millimetres\n+String site$\n" ++
+        "~List~Mirror~ mirrors\n+point(target) bool\n+expose()* Image\n+park()$ void\n}\nclass Refractor\nRefractor : +double tubeLength\n" ++
+        "Refractor : +collimate() void\nclass Reflector[\"Mirror telescope\"]\nclass `Dish No.3`\nclass Camera {\n-int gain\n" ++
+        "+shoot(Duration span, Filter through) Image\n+bins() Map~Band,List~int~~\n}\nclass Stack~F~ {\n-F frames\n+merge() F\n}\nclass Band {\n" ++
+        "<<enumeration>>\nRADIO\nINFRARED\nVISIBLE\n}\nclass Dome\n<<building>> Dome\nMount <|.. Fork : drives\nTelescope --> Mount : sits on\n" ++
+        "Telescope <|-- Refractor : glass\nTelescope <|-- Reflector\nTelescope <|-- `Dish No.3`\nReflector -- Mirror : polished\nMirror .. Coating : recoated\n" ++
+        "Dome o-- Telescope : houses\nDome *-- \"2\" Shutter\nDome \"1\" o-- \"0..2\" Technician\nAstronomer <--> Telescope : books\n" ++
+        "Astronomer \"1\" --> \"*\" Logbook : keeps\nLogbook *--* Entry\nCamera --|> Sensor : is a\nSensor <|--|> Detector\nFilter --* Camera : slots into\n" ++
+        "Camera ..> Stack~F~ : feeds\nCamera \"1..*\" --> \"n\" Band\nCamera --() Usb\nFits ()-- Camera\n" ++
+        "note for Camera \"Cooled before use\\nwarm frames are dropped\"\nclassDef dim fill:#223,stroke:#99c\nclass Technician:::dim\n" ++
+        "cssClass \"Coating,Fits\" dim\nstyle Logbook fill:#ffd\nclick Dome href \"https://example.org/dome\" \"Dome status\"";
     try expectHonestInk(source, &.{ .TD, .BT }, &.{ 60, 90, 120 });
 }
 
 test "the trees of a wide hierarchy never meet each other's ink" {
     defer @import("../kit_test.zig").reset();
-    const source = "classDiagram\nMachine <|-- Van\nMachine <|-- Lorry\nMachine <|-- Locomotive\nMachine <|-- Cab\nMachine <|-- Rowboat\nMachine <|-- Skiboat\nVan *-- Boiler\n" ++
-        "Lorry *-- Boiler\nCab *-- Boiler\nLocomotive *-- Boiler\nMachine o-- Pilot";
+    const source = "classDiagram\nGarment <|-- Coat\nGarment <|-- Shirt\nGarment <|-- Trousers\nGarment <|-- Scarf\nGarment <|-- Glove\nCoat *-- Button\nShirt *-- Button\n" ++
+        "Trousers *-- Button\nCoat *-- Lining\nTrousers *-- Lining\nGarment o-- Tailor\nTailor o-- Thimble";
     try expectHonestInk(source, &.{ .TD, .BT, .LR, .RL }, &.{ 40, 60, 120 });
 }
 
 test "two realizations of one interface keep apart beside a sideways port" {
     defer @import("../kit_test.zig").reset();
-    const source = "classDiagram\nclass Store~T~ {\n<<interface>>\n+find(id) T\n+save(T item) void\n}\nclass UserStore {\n+find(id) User\n+save(User item) void\n}\nclass OrderStore\n" ++
-        "Store~T~ <|.. UserStore\nStore~T~ <|.. OrderStore\nUserStore ..> Database : uses\nOrderStore ..> Database : uses";
+    const source = "classDiagram\nclass Codec {\n<<interface>>\n+name String\n+encode(Frame f) Bytes\n}\nclass Opus {\n+bitrate int\n+encode(Frame f) Bytes\n}\nclass Flac\n" ++
+        "Codec <|.. Opus\nCodec <|.. Flac\nPlayer --> Codec : picks\nOpus *-- Packet";
     try expectHonestInk(source, &.{ .TD, .BT, .LR, .RL }, &.{ 40, 60, 120 });
 }
 
 test "a shared tree never closes a loop of ink" {
     defer @import("../kit_test.zig").reset();
-    const source = "classDiagram\ndirection BT\nclass C0 {\n+run() void\n+run() void\n}\nclass C2 {\n+id int\n+name\n+id int\n}\nclass C4 {\n+run() void\n}\nC1 ..|> C3\nC1 ..|> C6\n" ++
-        "C1 ..|> C2\nC1 ..|> C0\nC2 --|> C5\nC2 --|> C7\nC2 \"1\" --|> \"*\" C6\nC2 --|> C4";
+    const source = "classDiagram\nclass Midi {\n+port int\n+chan\n+arm() void\n}\nclass Synth {\n+note() void\n+pitch() void\n}\nclass Delay {\n+beats int\n}\nclass Track {\n+gain int\n+name\n+cut() void\n}\n" ++
+        "class Audio {\n+trim() void\n+split() void\n}\nTrack <|-- Rack\nTrack <|-- Audio\nTrack <|-- Synth\nTrack <|-- Midi\nDelay --o Rack\nSynth --o Rack\nMidi --o Rack\nDelay -- Midi";
     try t.expectEqual(0, (try ink_faults.loopEdges(kit.arena(), (try settle(source, 60)).chosen.report.lattice)).len);
 }
 
 test "sharing never turns a direction the separate lines keep" {
     defer @import("../kit_test.zig").reset();
-    const source = "classDiagram\nclass C1 {\n+name\n+run() void\n}\nclass C5 {\n+id int\n}\nclass C8 {\n+run() void\n}\nC0 <|-- C1\nC0 <|-- C6\nC0 <|-- C3\nC0 <|-- C7\nC7 --* C4\n" ++
-        "C7 --* C8\nC7 --* C6\nC7 --* C2\nC2 -- C7";
+    const source = "classDiagram\nclass Recipe {\n+serves int\n}\nclass Sauce {\n+simmer() void\n+strain() void\n}\nMenu o-- Soup\nMenu o-- Roast\nMenu o-- Salad\nMenu o-- Sauce\n" ++
+        "Soup ..|> Recipe\nRoast ..|> Recipe\nSalad ..|> Recipe\nSauce ..|> Recipe";
     try t.expectEqual(.TD, (try settle(source, 58)).chosen.cand.sketch.direction);
 }
 
 test "links with one more link at their class still share where the closure allows" {
     defer @import("../kit_test.zig").reset();
-    try t.expectEqual(1, (try settle("classDiagram\nA -- B\nA -- C\nB -- C\nA -- D\n", 90)).chosen.cand.sketch.rails.len);
+    try t.expectEqual(1, (try settle("classDiagram\nDesk -- Lamp\nDesk -- Chair\nDesk -- Shelf\nLamp -- Chair\nChair -- Rug\n", 90)).chosen.cand.sketch.rails.len);
 }
 
 test "an end label too wide to place keeps the declared direction" {
@@ -778,19 +789,19 @@ test "an end label too wide to place keeps the declared direction" {
 
 test "an end label is never as near another relation's corner as its own line" {
     defer @import("../kit_test.zig").reset();
-    const source = "classDiagram\nclass Customer {\n+String name\n+orders() List\n}\nclass Order {\n+int id\n}\nclass Address\nCustomer \"1\" --> \"0..*\" Order : places\n" ++
-        "Customer \"1\" --> \"1..2\" Address : lives at\nOrder \"*\" --> \"1\" Address";
+    const source = "classDiagram\nclass Editor {\n+String desk\n+assign() Story\n}\nclass Photo {\n+int width\n}\nEditor \"1\" --> \"*\" Story : assigns\nStory \"1\" --> \"0..4\" Photo : shows\n" ++
+        "Agency \"1\" --> \"*\" Photo : sells\nAgency \"2\" --> \"*\" Story";
     try expectClaims(try flat(source, 120), &.{ "0×* ┌", "0×* ┐" });
 }
 
 test "relations crossing a frame never merge their lines, and the frame stays" {
     defer @import("../kit_test.zig").reset();
     for ([_][]const u8{
-        "classDiagram\ndirection LR\nnamespace Core {\nclass Engine\n}\nA ..> Engine\nB ..> Engine\nC ..> Engine\n",
-        "classDiagram\ndirection LR\nnamespace Core {\nclass P\n}\nnamespace Ext {\nclass Q\nclass R\n}\nP ..> Q\nP ..> R\n",
-        "classDiagram\nnamespace Core {\nclass P\n}\nnamespace Ext {\nclass Q\nclass R\n}\nP --> Q\nP --> R\nQ <|-- R\n",
-        "classDiagram\nnamespace Core {\nclass Engine\nclass Part\n}\nEngine --> Part\nCar --> Part\n",
-        "classDiagram\nnamespace Core {\nclass Engine\nclass Part\n}\nCar *-- Engine\nCar *-- Wheel\nEngine o-- Part\nWheel --> Part\nCar --> Part\n",
+        "classDiagram\ndirection RL\nnamespace Harbour {\nclass Pier\n}\nTug ..> Pier\nFerry ..> Pier\nYacht ..> Pier\nBarge ..> Pier\n",
+        "classDiagram\ndirection LR\nnamespace Desk {\nclass Editor\n}\nnamespace Press {\nclass Plate\nclass Roller\nclass Tray\n}\nEditor ..> Plate\nEditor ..> Roller\nEditor ..> Tray\n",
+        "classDiagram\nnamespace Yard {\nclass Gate\n}\nnamespace Shed {\nclass Rack\nclass Bin\nclass Hook\n}\nGate --> Rack\nRack *-- Bin\nBin *-- Hook\nGate --> Hook\n",
+        "classDiagram\nnamespace Hive {\nclass Queen\nclass Worker\nclass Comb\n}\nQueen --> Worker\nWorker *-- Comb\nKeeper ..> Comb\n",
+        "classDiagram\nnamespace Cellar {\nclass Barrel\nclass Tap\nclass Rack\n}\nVintner *-- Barrel\nBarrel o-- Tap\nRack o-- Barrel\nTaster --> Tap\nVintner ..> Taster\n",
     }) |source| for ([_]u32{ 60, 120 }) |w| {
         const s = try settle(source, w);
         try t.expectEqual(0, try meets(s) + s.chosen.report.edge_cells_lost + s.chosen.report.crossings.foreign_junction_violation);
@@ -816,8 +827,8 @@ test "a drawing reads back as relations written out by hand" {
 test "each multiplicity is drawn beside its own end or reported with that end" {
     defer @import("../kit_test.zig").reset();
     const a = kit.arena();
-    const source = "classDiagram\nCustomer \"c1\" --> \"cs\" Card : holds\nLedger \"l1\" o-- \"a01\" Auditor\nJournal \"jm\" --> \"tn\" Txn";
-    const ends = [_][3][]const u8{ .{ "c1", "Customer", "Card" }, .{ "cs", "Card", "Customer" }, .{ "l1", "Ledger", "Auditor" }, .{ "a01", "Auditor", "Ledger" }, .{ "jm", "Journal", "Txn" }, .{ "tn", "Txn", "Journal" } };
+    const source = "classDiagram\nBaker \"b1\" --> \"lf\" Loaf : kneads\nLoaf \"l2\" *-- \"cr\" Crust\nGrocer \"g3\" ..> \"tl\" Till";
+    const ends = [_][3][]const u8{ .{ "b1", "Baker", "Loaf" }, .{ "lf", "Loaf", "Baker" }, .{ "l2", "Loaf", "Crust" }, .{ "cr", "Crust", "Loaf" }, .{ "g3", "Grocer", "Till" }, .{ "tl", "Till", "Grocer" } };
     for ([_]u32{ 60, 120 }) |w| {
         const reported = try omitted(try settle(source, w));
         const grid = try flat(source, w);
@@ -844,20 +855,19 @@ fn rowOf(grid: []const u8, needle: []const u8) ?usize {
 test "a decorated back edge into a side port keeps a straight cell before it turns" {
     defer @import("../kit_test.zig").reset();
     for ([_]u32{ 60, 90, 120 }) |w| {
-        try t.expectEqual(0, ink_faults.strayHeads((try settle("classDiagram\nA <|-- B\nA <|-- C\nB <|.. A\nB <|.. D\nB <|.. E\n", w)).chosen.report.lattice));
+        try t.expectEqual(0, ink_faults.strayHeads((try settle("classDiagram\nTrunk o-- Bough\nTrunk o-- Knot\nBough <|-- Trunk\nBough <|-- Twig\nKnot <|-- Burl\n", w)).chosen.report.lattice));
     }
 }
 
 test "an undecorated back edge keeps its own lane beside another back edge" {
     defer @import("../kit_test.zig").reset();
-    const source = "classDiagram\ndirection BT\nA o-- B : uses\nC .. A\nA *-- C\nA --|> C\nB --> A\nA .. B\nH -- C\nA --> G";
+    const source = "classDiagram\ndirection BT\nWell *-- Pump\nPump *-- Tank\nTank -- Well\nTank .. Well\nTank ..> Pump";
     for ([_]u32{ 60, 90, 120 }) |w| try t.expectEqual(0, try meets(try settle(source, w)));
 }
 
 test "un-keying a stray inside a drawing with a namespace drops the key of the relation whose ink strayed" {
     defer @import("../kit_test.zig").reset();
-    const source = "classDiagram\ndirection LR\nnamespace N {\nclass C3\nclass C6\n}\nC1 ..|> C3\nC1 ..|> C6\nC1 ..|> C2\nC1 ..|> C0\nC2 --|> C5\nC2 --|> C7\nC2 \"1\" --|> \"*\" C6\n" ++
-        "C2 --|> C4";
+    const source = "classDiagram\ndirection LR\nnamespace Yard {\nclass Hull\n}\nSloop --|> Vessel\nSloop --|> Hull\nSloop --|> Yacht\nYacht ..|> Boat\nYacht ..|> Craft";
     const s = try settle(source, 90);
     try t.expect(s.graph.clusters.len == 1);
     var unkeyed: std.ArrayList(u32) = .empty;
@@ -865,5 +875,5 @@ test "un-keying a stray inside a drawing with a namespace drops the key of the r
     try t.expectEqualSlices(u32, &.{2}, unkeyed.items);
     const e = s.graph.edgeById(2).?;
     const ends = [_][]const u8{ s.graph.nodeById(e.from).?.raw_id, s.graph.nodeById(e.to).?.raw_id };
-    try t.expect(std.mem.eql(u8, ends[0], "C1") and std.mem.eql(u8, ends[1], "C2") or std.mem.eql(u8, ends[0], "C2") and std.mem.eql(u8, ends[1], "C1"));
+    try t.expect(std.mem.eql(u8, ends[0], "Sloop") and std.mem.eql(u8, ends[1], "Yacht") or std.mem.eql(u8, ends[0], "Yacht") and std.mem.eql(u8, ends[1], "Sloop"));
 }

@@ -45,54 +45,54 @@ test "only an unlabelled one-way relation of a sharing kind has a share key; a n
 
 test "a class body holds stereotypes, attributes and operations in declared order" {
     defer @import("../kit_test.zig").reset();
-    const d = try parse("classDiagram\n%% a comment\nclass Account {\n<<abstract>>\n+String owner\n-balance : BigDecimal\n#List~Txn~ history\n~int internalId\n+deposit(amount) bool\n" ++
-        "+audit()$ void\n+interest()* BigDecimal\n+rates() List~List~int~~\n}\nAccount : +String bankCode$\nAccount : +total() Money");
-    try expectRows("Account [«abstract»] [+String owner,-balance : BigDecimal,#List<Txn> history,~int internalId,+String bankCode$] " ++
-        "[+deposit(amount) bool,+audit()$ void,+interest()* BigDecimal,+rates() List<List<int>>,+total() Money]", d.classes.items, "name stereotypes attributes operations");
+    const d = try parse("classDiagram\n%% gliders\nclass Glider {\n<<abstract>>\n~int launches\n+String tail\n#Map~Day,Log~ flights\n-span : Metres\n+stall()* Knots\n" ++
+        "+tow(rope) bool\n+polar() List~Pair~int,int~~\n+hangar()$ void\n}\nGlider : +String club$\nGlider : +ballast() Litres");
+    try expectRows("Glider [«abstract»] [~int launches,+String tail,#Map<Day,Log> flights,-span : Metres,+String club$] " ++
+        "[+stall()* Knots,+tow(rope) bool,+polar() List<Pair<int,int>>,+hangar()$ void,+ballast() Litres]", d.classes.items, "name stereotypes attributes operations");
     try t.expectEqual(0, d.skipped);
 }
 
 test "class names: label, backticks, generics, implicit creation in first-mention order" {
     defer @import("../kit_test.zig").reset();
-    const d = try parse("classDiagram\nclass Checking[\"Checking account\"]\nclass `Legacy Account!`\nclass Box~T~ {\n-T value\n}\nLedger ..> Box~T~ : dependency\nBox --> Pair~K,V~\n" ++
-        "Account <|-- `Legacy Account!`\nMap~K,List~V~~ --> 顧客");
-    try expectRows("Checking|Checking account; Legacy Account!|Legacy Account!; Box|Box<T>; Ledger|Ledger; Pair|Pair<K,V>; Account|Account; Map|Map<K,List<V>>; 顧客|顧客", d.classes.items, "id | name");
-    try expectRows("Box dependency", d.relations.items[0..1], "right label");
+    const d = try parse("classDiagram\nclass Tug[\"Harbour tug\"]\nclass `Tender No.2`\nclass Hold~C~ {\n-C cargo\n}\nCrane ..> Hold~C~ : loads\nHold --> Slot~Row,Tier~\n" ++
+        "Fleet <|-- `Tender No.2`\nIndex~K,Set~V~~ --> 港");
+    try expectRows("Tug|Harbour tug; Tender No.2|Tender No.2; Hold|Hold<C>; Crane|Crane; Slot|Slot<Row,Tier>; Fleet|Fleet; Index|Index<K,Set<V>>; 港|港", d.classes.items, "id | name");
+    try expectRows("Hold loads", d.relations.items[0..1], "right label");
 }
 
 test "relations: glued operators, multiplicities, labels and style suffixes" {
     defer @import("../kit_test.zig").reset();
-    const d = try parse("classDiagram\nA<|--B\nCustomer \"1\" --> \"*\" Order : places\nCar o-- \"0..5\" Seat\nTxn --* Ledger : reversed composition\nExporter --() Pdf\nCsv ()-- Exporter\n" ++
-        "Report *--* Section\nHot:::warm --> Cold\nFoo --o Bar");
-    try expectRows("A - open solid none - B -; Customer 1 none solid filled * Order places; Car - diamond_hollow solid none 0..5 Seat -; " ++
-        "Txn - none solid diamond_filled - Ledger reversed composition; Exporter - none solid circle - Pdf -; Csv - circle solid none - Exporter -; " ++
-        "Report - diamond_filled solid diamond_filled - Section -; Hot - none solid filled - Cold -; Foo - none solid diamond_hollow - Bar -", d.relations.items, "left left_multiplicity left_mark line right_mark right_multiplicity right label");
+    const d = try parse("classDiagram\nA<|--B\nWarden \"1\" --> \"*\" Trail : walks\nHut o-- \"0..8\" Bunk\nCairn --* Ridge : marks the\nRadio --() Mast\nBeacon ()-- Radio\n" ++
+        "Map *--* Sheet\nHot:::warm --> Cold\nFoo --o Bar");
+    try expectRows("A - open solid none - B -; Warden 1 none solid filled * Trail walks; Hut - diamond_hollow solid none 0..8 Bunk -; " ++
+        "Cairn - none solid diamond_filled - Ridge marks the; Radio - none solid circle - Mast -; Beacon - circle solid none - Radio -; " ++
+        "Map - diamond_filled solid diamond_filled - Sheet -; Hot - none solid filled - Cold -; Foo - none solid diamond_hollow - Bar -", d.relations.items, "left left_multiplicity left_mark line right_mark right_multiplicity right label");
     try t.expectEqual(1, d.styling_ignored);
 }
 
 test "enumeration literals are attributes and a stereotype line names its class" {
     defer @import("../kit_test.zig").reset();
-    const d = try parse("classDiagram\nclass Status {\n<<enumeration>>\nOPEN\nCLOSED\n}\nclass Ledger\n<<service>> Ledger");
-    try expectRows("Status [«enumeration»] [OPEN,CLOSED]; Ledger [«service»] []", d.classes.items, "id stereotypes attributes");
+    const d = try parse("classDiagram\nclass Tide {\n<<enumeration>>\nEBB\nFLOOD\n}\nclass Lock\n<<gate>> Lock");
+    try expectRows("Tide [«enumeration»] [EBB,FLOOD]; Lock [«gate»] []", d.classes.items, "id stereotypes attributes");
 }
 
 test "direction, notes, namespaces, styling and unknown lines are recorded" {
     defer @import("../kit_test.zig").reset();
-    const d = try parse("classDiagram\ndirection RL\nnamespace Persistence {\nclass SqlStore\nclass Migration {\n+up() void\n}\n}\nclass Outside\nnote \"All money in minor units\"\n" ++
-        "note for Txn \"Immutable\"\nclassDef hot fill:#f96\ncssClass \"Pin,Csv\" hot\nstyle Report fill:#bbf\nclick Ledger href \"https://example.com\"\naccTitle: Accounts\nthis is not a statement");
+    const d = try parse("classDiagram\ndirection RL\nnamespace Rigging {\nclass Halyard\nclass Winch {\n+grind() void\n}\n}\nclass Ashore\nnote \"Lengths in fathoms\"\n" ++
+        "note for Anchor \"Galvanised\"\nclassDef worn fill:#c96\ncssClass \"Cleat,Block\" worn\nstyle Sheet fill:#eef\nclick Anchor href \"https://example.org\"\naccTitle: Sail plan\nthis is not a statement");
     try expectText("RL/3/1", .{ d.direction, d.styling_ignored, d.skipped });
-    try expectRows("SqlStore 0 []; Migration 0 [+up() void]; Outside - []", d.classes.items, "id namespace operations");
-    try expectRows("Persistence -", d.namespaces.items, "name parent");
-    try expectRows("-|All money in minor units; Txn|Immutable", d.notes.items, "target | text");
+    try expectRows("Halyard 0 []; Winch 0 [+grind() void]; Ashore - []", d.classes.items, "id namespace operations");
+    try expectRows("Rigging -", d.namespaces.items, "name parent");
+    try expectRows("-|Lengths in fathoms; Anchor|Galvanised", d.notes.items, "target | text");
 }
 
 test "generic tildes: nested pairs open and close, a leading visibility tilde stays" {
     defer @import("../kit_test.zig").reset();
     for ([_][2][]const u8{
-        .{ "+map~U~(fn) Box~U~", "+map<U>(fn) Box<U>" },
+        .{ "+fold~R~(fn) Tree~R~", "+fold<R>(fn) Tree<R>" },
         .{ "~int id", "~int id" },
         .{ "~List~int~ ids", "~List<int> ids" },
-        .{ "List~List~int~~", "List<List<int>>" },
+        .{ "Set~Set~int~~", "Set<Set<int>>" },
         .{ "a ~ b", "a ~ b" },
     }) |c| try t.expectEqualStrings(c[1], try parser.generics(kit.arena(), c[0], true));
 }
@@ -153,11 +153,11 @@ test "a glued right end: a star is composition, an o followed by a name byte sta
 
 test "a direction or note line is read whole: a closing brace ends its namespace, anything else is reported" {
     defer @import("../kit_test.zig").reset();
-    const d = try parse("classDiagram\nclass Kept\ndirection LR class Lost\nnamespace N { direction BT }\nnamespace M { note \"inside\" }\nnamespace O {\nclass A\nnote for A \"hello\" }\n" ++
-        "class Outside\nnote for A \"kept\" dropped words\nnote\nnote for A\nnote for A {weird} \"x\"");
+    const d = try parse("classDiagram\nclass Kept\ndirection LR class Lost\nnamespace N { direction BT }\nnamespace M { note \"within\" }\nnamespace O {\nclass Buoy\nnote for Buoy \"lit\" }\n" ++
+        "class Adrift\nnote for Buoy \"moored\" trailing text\nnote\nnote for Buoy\nnote for Buoy {odd} \"x\"");
     try expectText("BT/5", .{ d.direction, d.skipped });
-    try expectRows("Kept -; A 2; Outside -", d.classes.items, "id namespace");
-    try expectRows("inside; hello", d.notes.items, "text");
+    try expectRows("Kept -; Buoy 2; Adrift -", d.classes.items, "id namespace");
+    try expectRows("within; lit", d.notes.items, "text");
 }
 
 test "a class with any feature shows both feature compartments, an empty one blank" {
@@ -169,7 +169,7 @@ test "a class with any feature shows both feature compartments, an empty one bla
 
 test "relation edges run from the structural end, keep each end's decoration and state their earlier-layer class; a note's line states none" {
     defer @import("../kit_test.zig").reset();
-    const g = try kit.classGraph("classDiagram\ndirection LR\nChild --|> Parent : is a\nWhole *-- Part\nUser ..> Service\nTxn --o Ledger\nOrder <-- Cart\nPair *--* Twin\nnote for Child \"leaf\"");
+    const g = try kit.classGraph("classDiagram\ndirection LR\nChild --|> Parent : is a\nWhole *-- Part\nUser ..> Service\nCoin --o Purse\nOrder <-- Cart\nPair *--* Twin\nnote for Child \"leaf\"");
     try t.expectEqual(.LR, g.direction);
     try expectRows("1 0 open none solid is a 1 true; 2 3 diamond_filled none solid - 2 true; 4 5 none filled dotted - 4 true; 7 6 diamond_hollow none solid - 7 true; " ++
         "8 9 filled none solid - 8 true; 10 11 diamond_filled diamond_filled solid - 10 true; 0 12 none none dotted - - true", g.edges, "from to arrow_from arrow_to kind label earlier fusion_closed");
@@ -177,10 +177,10 @@ test "relation edges run from the structural end, keep each end's decoration and
 
 test "a note is a rounded box joined to its class by a dashed undecorated anchor" {
     defer @import("../kit_test.zig").reset();
-    const d = try parse("classDiagram\nnote \"Totals in cents\"\nInvoice --> Refund\nnote for Invoice \"Issued once\\nnever edited\"\nnote for Refund \"Partial<br>or full\"\nnote for Ghost \"lost\"");
+    const d = try parse("classDiagram\nLathe --> Chuck\nnote for Chuck \"Remove key<br>first\"\nnote \"Speeds in rpm\"\nnote for Lathe \"Oil daily\\nwipe weekly\"\nnote for Ghost \"lost\"");
     const g = try graph.build(kit.arena(), &d);
-    try expectRows("`note0`|Totals in cents|round|[]; `note1`|Issued once↵never edited|round|[]; `note2`|Partial↵or full|round|[]; `note3`|lost|round|[]", g.nodes[2..], "raw_id | label | shape | compartment_starts");
-    try expectRows("0 0 1 solid none filled; 1 0 3 dotted none none; 2 1 4 dotted none none", g.edges, "id from to kind arrow_from arrow_to");
+    try expectRows("`note0`|Remove key↵first|round|[]; `note1`|Speeds in rpm|round|[]; `note2`|Oil daily↵wipe weekly|round|[]; `note3`|lost|round|[]", g.nodes[2..], "raw_id | label | shape | compartment_starts");
+    try expectRows("0 0 1 solid none filled; 1 1 2 dotted none none; 2 0 4 dotted none none", g.edges, "id from to kind arrow_from arrow_to");
     try t.expect(graph.anchorOf(&d, d.notes.items[3]) == null);
 }
 
