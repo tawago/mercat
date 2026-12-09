@@ -6,122 +6,38 @@ All notable changes to this project will be documented in this file.
 
 ### Flowcharts
 
-- Flowcharts show stroke colours now. Nodes take them from `classDef`,
-  `A:::name`, `class A,B name` and `style A stroke:#hex`. Edges take them from
-  `linkStyle N` and `linkStyle default`.
-- `classDef default` colours every node unless the node's own class sets a
-  stroke.
-- A line that edges of different colours share stays uncoloured.
-- mercat reads only `stroke`, as `#rgb` or `#rrggbb`. It ignores fills, text
-  colour and subgraph colours.
-- Colour follows `--color` and `NO_COLOR`. `--format plain` output is the same.
-- A `.mmd` file or piped diagram draws in the body text colour. Diagrams in
-  markdown keep the code colour.
-- An edge written twice (`A --> B` twice) draws as two straight parallel
-  lines. Before, both copies looped round the side and crossed (#143).
-- A straight edge with a head at each end (`A <--> B`, `o--o`, `x--x`) now
-  shows a line between its heads, so a dotted or thick edge shows its kind.
-- Groups of nodes that no edge joins no longer share rows. Each group is laid
-  out by itself, and the groups stand side by side in the order the source
-  names them, with the usual gap between them. Their first boxes line up. A
-  row that would pass the width wraps, and inside a subgraph it wraps to fit
-  the subgraph. A loop back stays beside its own group. This holds in class
-  diagrams too, notes included. A subgraph whose groups have an edge to its
-  border is laid out as before, and in a narrow terminal its unrelated nodes
-  are still packed side by side.
+- Stroke colours show now, from `classDef`, `:::`, `class`, `style` and
+  `linkStyle`. Only `stroke` is read. Plain output is unchanged.
+- A line shared by edges of different colours stays uncoloured.
+- A bare `.mmd` or piped diagram draws in body text colour.
+- An edge written twice draws as two straight lines, not two crossing loops (#143).
+- `A <--> B` shows its line between the heads, so dotted and thick show.
+- Groups no edge joins stand side by side, in source order, first boxes level.
+  They wrap when the row is too wide.
 
 ### Class diagrams
 
-- Class diagrams are drawn by the flowchart layout now, so they fit the width,
-  route around boxes and switch direction when needed. Before, classes stood
-  three to a row and wide diagrams were not drawn.
-- A class box shows its stereotypes (`«interface»`), its name, then its
-  attributes and its operations, with a `├──┤` line between compartments.
-  A class with no features is its name alone. A class with any feature shows
-  both compartments; an empty one is a blank row, so operations never pass
-  for attributes.
-- Feature lines keep their text as written (`+`, `-`, `#`, `~`, `$`, `*`) and
-  are never wrapped; too wide clips with `»`. Long class names break at their
-  spaces.
-- `Box~T~` shows as `Box<T>`, also inside features. Backticked names and
-  `class A["label"]` work.
-- Each relation is drawn solid or dashed, with its own end mark:
-  `△` for inheritance and realization, `◆` composition, `◇` aggregation,
-  an arrowhead for association and dependency, `○` lollipop. Two-way forms such as
-  `<|--|>` and `*--*` mark both ends. Relation labels are drawn.
-- Relations of one kind at one class share one tree: three subclasses meet
-  their parent under a single `△`, parts under a single `◆` or `◇`, and
-  plain associations and links join the same way; each kind at a class gets
-  a tree of its own. Every mark on a tree keeps one plain line cell before
-  the tree turns or branches. Two classes related to each other never hang
-  on one tree, a tree never leaves its namespace, and a tree that would cross
-  another tree, or itself, or that would close a loop of ink, is drawn as
-  separate lines; so is every tree when sharing would turn the diagram's
-  direction. A relation with a label or a multiplicity, a dependency (`..>`),
-  a dashed link (`..`), a lollipop, a two-way form such as `<|--|>` and a
-  note's line always keep a line of their own, and different kinds never share.
-- The parent or the whole is drawn first: above in `TD`, or to the left
-  when the diagram is turned sideways to fit its labels. `direction` is
-  followed.
-- When the width is short, a class diagram gives way in a fixed order:
-  tighter gaps, then names broken at their spaces, then top-down and
-  left-right swap, then no padding inside boxes, and only then a clip. Each
-  step keeps the ones before it, and the declared direction stays whenever it
-  fits.
-- A relation never crosses another relation right next to its triangle,
-  diamond or arrowhead, and never runs along another class's border. When a
-  direction can only be drawn that way, the diagram turns; when a relation
-  has no clean path at all, it is left out with a warning. A relation is
-  never left out to make room: a class's loop to itself that the width
-  would cut is drawn and clipped, with a warning.
-- Notes are drawn as rounded boxes. `note for X "text"` hangs off its
-  class on a dashed line with no head; `note "text"` stands alone. `\n` or
-  `<br>` breaks a note's line, and a long note breaks at more of its spaces
-  before the drawing is clipped. A note for a name that is no class stands
-  alone, with a warning. A note line without its quoted text, or with more
-  after it, is reported and not drawn.
-- A `namespace` is drawn as a titled frame around its classes, notes and
-  inner namespaces. A relation that crosses a frame keeps a line and a port
-  of its own in every direction: it goes round the classes in its way,
-  passes the frame clear of its title and corners, meets other lines only
-  by crossing them straight, and may leave or reach its class on any side.
-  A class grows to give each such relation its port, so a fan of relations
-  into a namespace can stay in the declared direction, and their labels get
-  room. A namespace with neither a class nor a note in it is not drawn,
-  with a warning. Only when some relation still finds no such path across
-  a frame is no frame drawn, with a warning.
-- A class diagram drawn in a direction other than its declared one says so
-  with a warning.
-- Multiplicities (`Customer "1" --> "*" Order`) are drawn at their own end of
-  their own relation, past its mark: right of the line where it runs up and
-  down, below it where it runs across. The layout leaves room for them, also
-  where several lines leave or meet one class and beside a namespace frame.
-  A drawing that leaves a multiplicity out is never chosen over one that
-  draws them all, even when that one turns the declared direction. When the
-  width is short, a left-right drawing first moves the widest multiplicities
-  under their lines' last cells, a few at a time, wherever they fit there;
-  then relation labels give up their room. A top-down drawing keeps the rows
-  its multiplicities need, and only relation labels give theirs up. A
-  multiplicity is drawn clear of other relations' lines and marks and never
-  passes its relation's own label; where it cannot be,
-  it is still drawn and the touch is reported. Where a line running across
-  is too short for it, it stands under the line's last cell and runs along
-  the class's bottom outline. A relation from a class to itself draws both
-  its multiplicities. For now its loop grows as far as they need, but never
-  round another class; where a class stands in the way, the loop keeps its
-  usual shape and the multiplicities take the room left, with a warning.
-  One with no clear place is drawn on the blank cells nearest its line's
-  end, with a warning, and never over another line, mark, class or label;
-  where it touches another label, that is reported too.
-  Where no such cells are left, or its relation crosses a namespace frame,
-  it may still be left out with a warning, placed as before. Multiplicities
-  are written before relation labels, so a relation's label keeps out of
-  their cells and out of every place where it would read as a multiplicity
-  at any relation's end, written or not; where its line has no other place,
-  that label is left out with a warning.
-- Not drawn yet, with a warning: styling (`classDef`, `style`, `cssClass`,
-  `:::`).
-- A class diagram with no classes shows its source, with a warning.
+- Drawn by the flowchart layout now: fits the width, routes round boxes,
+  turns when it must. Wide diagrams draw.
+- Boxes show stereotype, name, attributes and operations, split by `├──┤`.
+- Features stay as written. Too wide clips with `»`.
+- `Box~T~` shows as `Box<T>`. Backtick names and `class A["label"]` work.
+- Every relation kind draws, solid or dashed, with its own end mark:
+  `△` `◆` `◇` `○` or an arrowhead. Two-way forms mark both ends.
+- Relations of one kind into one class share one tree. Related classes,
+  labelled relations and different kinds keep their own lines.
+- Parent or whole comes first. `direction` is followed.
+- When short on width: tighter gaps, then broken names, then a turn, then
+  no padding, then a clip.
+- No line crosses right next to a mark or runs along another class's border.
+- Notes draw as rounded boxes, on a dashed line to their class.
+- A `namespace` draws as a titled frame. Lines crossing it keep their own port.
+- Multiplicities sit at their own end, beside the mark. They're never dropped
+  to make room. One with no clean place is still drawn, with a warning.
+- A self-loop the width cuts is drawn and clipped, with a warning.
+- A turned direction is reported.
+- Not drawn yet: styling (`classDef`, `style`, `cssClass`, `:::`), with a warning.
+- No classes: the source shows, with a warning.
 
 ## [0.3.8]
 
