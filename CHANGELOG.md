@@ -4,16 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-## [0.3.9]
-
 ### Flowcharts
 
-- Stroke colours show now, from `classDef`, `:::`, `class`, `style` and
-  `linkStyle`. Only `stroke` is read. Plain output is unchanged.
-- A line shared by edges of different colours stays uncoloured.
-- A bare `.mmd` or piped diagram draws in body text colour.
-- An edge written twice draws as two straight lines, not two crossing loops (#143).
-- `A <--> B` shows its line between the heads, so dotted and thick show.
 - Groups no edge joins stand side by side, in source order, first boxes level.
   They wrap when the row is too wide.
 
@@ -40,6 +32,17 @@ All notable changes to this project will be documented in this file.
 - A turned direction is reported.
 - Not drawn yet: styling (`classDef`, `style`, `cssClass`, `:::`), with a warning.
 - No classes: the source shows, with a warning.
+
+## [0.3.9]
+
+### Flowcharts
+
+- Stroke colours show now, from `classDef`, `:::`, `class`, `style` and
+  `linkStyle`. Only `stroke` is read. Plain output is unchanged.
+- A line shared by edges of different colours stays uncoloured.
+- A bare `.mmd` or piped diagram draws in body text colour.
+- An edge written twice draws as two straight lines, not two crossing loops (#143).
+- `A <--> B` shows its line between the heads, so dotted and thick show.
 
 ### CLI
 
