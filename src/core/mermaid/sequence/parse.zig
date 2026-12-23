@@ -86,7 +86,9 @@ const Builder = struct {
             s.skipWhitespace();
             const id = s.identifier();
             s.skipWhitespace();
-            if (id.len > 0) _ = try b.part(id, if (s.consumeKeyword("as")) alias(s) else null);
+            const data = participantData(s);
+            s.skipWhitespace();
+            if (id.len > 0) _ = try b.part(id, if (s.consumeKeyword("as")) alias(s) else dataAlias(data));
             return;
         }
         if (s.consumeKeyword("direction")) {
@@ -148,12 +150,38 @@ const Builder = struct {
 
     fn alias(s: *Scanner) []const u8 {
         s.skipWhitespace();
+        return quoted(s) orelse rest(s);
+    }
+
+    fn quoted(s: *Scanner) ?[]const u8 {
         const quote = s.current();
-        if (quote != '"' and quote != '\'') return rest(s);
+        if (quote != '"' and quote != '\'') return null;
         s.advance();
         const start = s.pos;
         while (!s.isAtEnd() and s.current() != quote) s.advance();
-        return s.source[start..s.pos];
+        const words = s.source[start..s.pos];
+        s.advance();
+        return words;
+    }
+
+    fn participantData(s: *Scanner) []const u8 {
+        const close = std.mem.indexOfScalarPos(u8, s.source, s.pos, '}') orelse return "";
+        if (!s.matchString("@{")) return "";
+        defer s.pos = close + 1;
+        return s.source[s.pos..close];
+    }
+
+    fn dataAlias(data: []const u8) ?[]const u8 {
+        var s = Scanner.init(undefined, data);
+        while (true) {
+            s.pos = std.mem.indexOfNonePos(u8, data, s.pos, " \t\r\n,") orelse return null;
+            const key = quoted(&s) orelse s.identifier();
+            s.skipWhitespace();
+            if (!s.matchChar(':')) return null;
+            s.skipWhitespace();
+            const value = quoted(&s) orelse s.textUntil(",\n");
+            if (std.mem.eql(u8, key, "alias") and value.len > 0) return value;
+        }
     }
 
     fn note(b: *Builder, s: *Scanner) !void {
