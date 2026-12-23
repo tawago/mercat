@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Sequence diagrams
+
+- A participant with `@{ ... }` shows its `as` name, or the `alias` inside the
+  braces. It used to show its id. (#159)
+
 ## [0.4.0]
 
 ### Flowcharts

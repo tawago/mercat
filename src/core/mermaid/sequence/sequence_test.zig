@@ -96,6 +96,21 @@ test "parse sequence with explicit participants and every arrow type" {
     }
 }
 
+test "a typed participant is named by its as text, then the alias in its data, then its id; unclosed data costs no later line" {
+    defer @import("../kit_test.zig").reset();
+    inline for (.{
+        .{ "participant M@{ \"type\": \"database\" } as Metadata", "Metadata" },
+        .{ "actor M@{ type: queue } as \"Meta data\"", "Meta data" },
+        .{ "participant M@{\n  \"type\": \"database\"\n} as Metadata", "Metadata" },
+        .{ "participant M@{ \"type\": \"database\", \"alias\": \"Meta, data\" }", "Meta, data" },
+        .{ "participant M@{\n  type: database\n  alias: Meta data\n}", "Meta data" },
+        .{ "participant M@{ alias: Inner } as Outer", "Outer" },
+        .{ "participant M@{ \"type\": \"alias\" }", "M" },
+        .{ "participant M@{}", "M" },
+        .{ "participant M@{ \"type\": \"database\"", "M" },
+    }) |case| try expectTexts(&.{ case[1], "A", "read" }, try parsed(case[0] ++ "\nA->>M: read"));
+}
+
 test "parse sequence diagram with notes" {
     defer @import("../kit_test.zig").reset();
     const s = try parsed("Alice->>Bob: Hello\nNote right of Bob: Bob thinks\nBob-->>Alice: Hi\nNote over Alice,Bob: They greet");
