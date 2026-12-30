@@ -73,6 +73,15 @@ test "programExists checks bare names on PATH and explicit paths directly" {
     try std.testing.expect(!editor.programExists(dir_path, ""));
 }
 
+test "programName rejects an invalid command and returns the first word" {
+    const allocator = std.testing.allocator;
+    try std.testing.expectError(error.InvalidEditorCommand, editor.programName(allocator, "vim 'oops"));
+    try std.testing.expectError(error.InvalidEditorCommand, editor.programName(allocator, "   "));
+    const name = try editor.programName(allocator, "code --wait");
+    defer allocator.free(name);
+    try std.testing.expectEqualStrings("code", name);
+}
+
 test "openFile appends the path to a command with arguments" {
     const allocator = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});

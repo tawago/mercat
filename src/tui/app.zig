@@ -598,7 +598,13 @@ pub const App = struct {
         const resolved = try editor.resolve(self.allocator, self.editor_command, editor.Env.fromProcess()) orelse
             return self.setStatusMessage("No editor found — set $EDITOR or [general] editor", false);
         defer resolved.deinit(self.allocator);
-        const program = try editor.programName(self.allocator, resolved.command);
+        const program = editor.programName(self.allocator, resolved.command) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.InvalidEditorCommand => return self.setStatusMessage(
+                try std.fmt.allocPrint(self.allocator, "Invalid editor command: {s}", .{resolved.command}),
+                true,
+            ),
+        };
         defer self.allocator.free(program);
         if (!editor.programExists(host.getenv("PATH"), program)) {
             return self.setStatusMessage(try editorNotFoundMessage(self.allocator, program), true);
