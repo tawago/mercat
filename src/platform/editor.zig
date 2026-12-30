@@ -81,10 +81,15 @@ fn isExecutable(path: []const u8) bool {
 }
 
 /// The program name of an editor command (its first word), for messages.
-pub fn programName(allocator: std.mem.Allocator, editor_command: []const u8) ![]u8 {
-    var command = process.splitCommand(allocator, editor_command) catch return allocator.dupe(u8, editor_command);
+/// Returns InvalidEditorCommand when the command cannot be split or is empty;
+/// callers must not treat the raw command as a program name.
+pub fn programName(allocator: std.mem.Allocator, editor_command: []const u8) (error{ InvalidEditorCommand, OutOfMemory })![]u8 {
+    var command = process.splitCommand(allocator, editor_command) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.UnterminatedQuote => return error.InvalidEditorCommand,
+    };
     defer command.deinit(allocator);
-    if (command.argv.len == 0) return allocator.dupe(u8, editor_command);
+    if (command.argv.len == 0) return error.InvalidEditorCommand;
     return allocator.dupe(u8, command.argv[0]);
 }
 
