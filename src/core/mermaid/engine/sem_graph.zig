@@ -137,6 +137,8 @@ pub const ClassDef = struct { id: ClassId, name: []const u8, style: []const u8 }
 
 pub const SemGraph = struct {
     direction: Direction,
+    /// False when the source names no direction, so a turned drawing departs from nothing it said.
+    direction_declared: bool = true,
     nodes: []const Node,
     edges: []const Edge,
     clusters: []const Cluster,

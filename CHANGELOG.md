@@ -4,10 +4,30 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### ER diagrams
+
+- Drawn by the flowchart layout now. Lines go round boxes, every relationship
+  has its own line, `..` is dashed, and labels stay whole. (#75, #76)
+- No blank rows around the drawing. (#77)
+- Too wide for a row: the drawing turns downward. Wider still, it is cut, and a
+  note beneath it says so. (#84)
+- Anything left out is listed in brackets beneath the drawing.
+- Attributes draw in the entity's box, in columns. (#163)
+- All cardinality marks and word forms, quoted and dotted names, aliases,
+  self-relationships, `direction` and `subgraph` work. (#163)
+- Japanese, Chinese and Korean names and labels draw. (#44)
+- Not drawn yet: styling, with a warning, and relationships to a subgraph, with
+  a note.
+
+### State diagrams
+
+- Japanese, Chinese and Korean names and labels draw. (#44)
+
 ### Sequence diagrams
 
 - A participant with `@{ ... }` shows its `as` name, or the `alias` inside the
   braces. It used to show its id. (#159)
+- A participant can be named in Japanese, Chinese or Korean without an `as`.
 
 ## [0.4.0]
 

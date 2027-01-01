@@ -16,6 +16,10 @@ fn cx(s: State) i32 {
     return s.x + @divTrunc(s.w, 2);
 }
 
+fn cells(s: []const u8) i32 {
+    return @intCast(prim.displayWidth(s));
+}
+
 fn bottom(s: State) i32 {
     return s.y + s.h;
 }
@@ -114,8 +118,8 @@ pub fn render(allocator: Allocator, source: []const u8, max_width: u32) !Fit {
         s.y += pad;
     }
     var canvas = try Canvas.init(d.arena, width, @intCast(size[1] + 2 * pad));
-    for (0..edges.len) |i| drawEdge(&canvas, states, edges, i);
-    for (states) |s| drawState(&canvas, s);
+    for (0..edges.len) |i| try drawEdge(&canvas, states, edges, i);
+    for (states) |s| try drawState(&canvas, s);
     return .{ .drawn = try canvas.toString(allocator) };
 }
 
@@ -143,7 +147,7 @@ fn layout(arena: Allocator, states: []State, edges: []const Edge) ![2]i32 {
                 s.layer = @max(s.layer.?, states[e.from].layer.? + 1);
             };
         }
-        const len: i32 = @intCast((s.label orelse s.id).len);
+        const len = cells(s.label orelse s.id);
         s.w = if (pseudo) 3 else if (s.kind == .choice) @max(len + 4, 7) else len + 4;
         s.h = if (pseudo) 1 else 3;
         depth = @max(depth, s.layer.? + 1);
@@ -215,17 +219,17 @@ fn route(states: []const State, e: Edge) ?Route {
 fn gutter(states: []const State, edges: []const Edge, kind: Route, base: i32) i32 {
     var width: i32 = 0;
     for (edges) |e| if (route(states, e) == kind) {
-        width = @max(width, base + @as(i32, @intCast(e.label.len)));
+        width = @max(width, base + cells(e.label));
     };
     return width;
 }
 
-fn drawEdge(canvas: *Canvas, states: []const State, edges: []const Edge, index: usize) void {
+fn drawEdge(canvas: *Canvas, states: []const State, edges: []const Edge, index: usize) Allocator.Error!void {
     const e = edges[index];
     const kind = route(states, e) orelse return;
     const a = states[e.from];
     const b = states[e.to.?];
-    const len: i32 = @intCast(e.label.len);
+    const len = cells(e.label);
     const s = slot(states, edges, index);
     const nudge = s.index - @divTrunc(s.count, 2);
     const at: [2]i32 = switch (kind) {
@@ -258,10 +262,10 @@ fn drawEdge(canvas: *Canvas, states: []const State, edges: []const Edge, index: 
             break :at .{ @divTrunc(cx(a) + cx(b), 2) - @divTrunc(len, 2), bend };
         },
     };
-    for (e.label, 0..) |byte, i| canvas.setChar(at[0] + @as(i32, @intCast(i)), at[1], byte, .edge_label);
+    try canvas.drawTextSpanning(at[0], at[1], e.label, .edge_label);
 }
 
-fn drawState(canvas: *Canvas, s: State) void {
+fn drawState(canvas: *Canvas, s: State) Allocator.Error!void {
     const rect: canvas_mod.Rect = .{ .x = s.x, .y = s.y, .width = @intCast(s.w), .height = @intCast(s.h) };
     const label = s.label orelse s.id;
     switch (s.kind) {
@@ -270,7 +274,7 @@ fn drawState(canvas: *Canvas, s: State) void {
         .fork, .join => canvas.line(true, s.y, s.x, s.x + s.w, @splat('━'), .node_border),
         .regular => {
             canvas.drawBox(rect, prim.box.rounded);
-            canvas.drawTextCentered(rect, label);
+            try canvas.drawTextCentered(rect, label);
         },
         .choice => {
             canvas.setChar(s.x, s.y + 1, '<', .node_border);
@@ -279,7 +283,7 @@ fn drawState(canvas: *Canvas, s: State) void {
             canvas.setChar(cx(s), s.y + 2, '_', .node_border);
             var buf: [256]u8 = undefined;
             const line = oneLine(label, &buf);
-            if (line.len > 0) canvas.drawText(s.x + @divFloor(s.w - @as(i32, @intCast(line.len)), 2), s.y + 1, line, .node_text);
+            if (line.len > 0) try canvas.drawTextSpanning(s.x + @divFloor(s.w - cells(line), 2), s.y + 1, line, .node_text);
         },
     }
 }
@@ -318,4 +322,10 @@ test "a description names its box, a choice is a diamond, and a transition carri
     defer @import("../kit_test.zig").reset();
     const source = "stateDiagram-v2\n state pick <<choice>>\n s1 : This is state 1\n s1 --> pick : go forward\n";
     for ([_][]const u8{ "< pick >", "│ This is state 1 │", "┌────go forward──────┘" }) |once| try std.testing.expectEqual(1, try count(source, once));
+}
+
+test "wide names and labels are drawn whole, and a box fits its name" {
+    defer @import("../kit_test.zig").reset();
+    const source = "stateDiagram-v2\n [*] --> 待機\n 待機 --> 完了 : 処理\n state 選択 <<choice>>\n";
+    for ([_][]const u8{ "╭──────╮", "│ 待機 │", "│ 完了 │", "処理", "< 選択 >" }) |part| try std.testing.expect(try count(source, part) > 0);
 }
