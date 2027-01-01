@@ -1,80 +1,67 @@
 const std = @import("std");
-const Allocator = std.mem.Allocator;
 const prim = @import("prim");
-const Scanner = @import("../scan.zig").Scanner;
-const canvas_mod = @import("../shared/canvas.zig");
-const Fit = @import("../shared/ladder.zig").Fit;
+const engine = @import("../engine/render.zig");
+const parse = @import("parse.zig");
+const graph = @import("graph.zig");
 
-const marks = [2][4][2][]const u8{
-    .{ .{ "||", "||" }, .{ "|o", "o|" }, .{ "}|", "}|" }, .{ "}o", "}o" } },
-    .{ .{ "||", "||" }, .{ "o|", "|o" }, .{ "|{", "|{" }, .{ "o{", "o{" } },
-};
-const Relation = struct { from: usize, to: usize, ends: [2][]const u8, label: ?[]const u8 };
+pub fn render(allocator: std.mem.Allocator, source: []const u8, options: engine.RenderOptions) !engine.RenderResult {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const aa = arena.allocator();
 
-fn end(s: *Scanner, side: usize) ?[]const u8 {
-    for (marks[side]) |mark| if (s.matchString(mark[0])) return mark[1];
-    return null;
+    const d = try parse.parse(aa, source);
+    if (d.entities.items.len == 0) {
+        std.log.warn("mermaid: er diagram declares no entities", .{});
+        const reason: ?[]const u8 = if (d.unread.items.len + d.to_groups.items.len == 0) null else "no entity could be read";
+        return .{ .output = source, .width = 0, .height = 0, .is_fallback = true, .fallback_reason = reason };
+    }
+    if (d.styling_ignored > 0) std.log.warn("mermaid: er diagram styling is not drawn ({d} statement(s))", .{d.styling_ignored});
+
+    var lost: std.Io.Writer.Allocating = .init(aa);
+    try writeUndrawn(&lost.writer, aa, &d);
+    var own = std.mem.tokenizeScalar(u8, lost.written(), '\n');
+    while (own.next()) |line| std.log.warn("mermaid: er diagram: {s}", .{line});
+
+    var inner = options;
+    inner.lost = &lost.writer;
+    var result = try engine.renderGraph(allocator, try graph.build(aa, &d), inner);
+    if (result.is_fallback) {
+        result.output = source;
+        return result;
+    }
+    const drawing = result.output;
+    defer allocator.free(drawing);
+    result.output = try withNotes(allocator, aa, drawing, lost.written(), options.max_width);
+    return result;
 }
 
-fn width(name: []const u8) i32 {
-    return @max(@as(i32, @intCast(name.len)) + 4, 12);
+/// What the diagram's text says that its drawing will not, one line each.
+fn writeUndrawn(w: *std.Io.Writer, aa: std.mem.Allocator, d: *const parse.Diagram) !void {
+    for (d.unread.items) |line| try w.print("not understood, not drawn: {s}\n", .{line});
+    for (d.to_groups.items) |line| try w.print("a relationship to a subgraph is not drawn: {s}\n", .{line});
+    if (d.unclosed) |id| try w.print("the attributes of {s} have no closing '}}'; every line after its '{{' is read as one\n", .{id});
+    for (try graph.drawnGroups(aa, d), d.groups.items) |id, g| if (id == null) try w.print("subgraph {s} holds no entity and is not drawn\n", .{g.title});
 }
 
-pub fn render(allocator: Allocator, source: []const u8, max_width: u32) !Fit {
-    var arena_state = std.heap.ArenaAllocator.init(allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    var names: std.StringArrayHashMapUnmanaged(i32) = .empty;
-    var relations: std.ArrayList(Relation) = .empty;
-    var s = Scanner.init(arena, source);
-    s.skipWhitespaceAndComments();
-    while (!s.isAtEnd()) {
-        s.skipToNextLine();
-        s.skipWhitespaceAndComments();
-        const from = s.name("-");
-        if (from.len == 0) continue;
-        s.skipWhitespace();
-        const left = end(&s, 0);
-        const right = if (left != null and (s.matchString("--") or s.matchString(".."))) end(&s, 1) else null;
-        s.skipWhitespace();
-        const to = if (right != null) s.name("-") else from;
-        if (to.len == 0) continue;
-        s.skipWhitespace();
-        const a = (try names.getOrPut(arena, from)).index;
-        const b = (try names.getOrPut(arena, to)).index;
-        if (right != null) try relations.append(arena, .{ .from = a, .to = b, .ends = .{ left.?, right.? }, .label = s.labelAfterColon() });
+/// The drawing without blank rows around it, then each lost part in brackets beneath.
+fn withNotes(allocator: std.mem.Allocator, aa: std.mem.Allocator, drawing: []const u8, lost: []const u8, max_width: u32) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(allocator);
+    const first = std.mem.indexOfNone(u8, drawing, " \n") orelse 0;
+    const row = if (std.mem.lastIndexOfScalar(u8, drawing[0..first], '\n')) |at| at + 1 else 0;
+    try out.appendSlice(allocator, std.mem.trimEnd(u8, drawing[row..], " \n"));
+    var notes = std.mem.tokenizeScalar(u8, lost, '\n');
+    if (notes.peek() != null) try out.append(allocator, '\n');
+    while (notes.next()) |note| {
+        for (try prim.wrapToWidth(aa, try std.fmt.allocPrint(aa, "[{s}]", .{note}), max_width)) |line| {
+            try out.append(allocator, '\n');
+            try out.appendSlice(allocator, line);
+        }
     }
-    if (names.count() == 0) return .{ .drawn = "" };
-
-    var x: i32 = 1;
-    for (names.keys(), names.values()) |name, *at| {
-        at.* = x;
-        x += width(name) + 8;
-    }
-    if (x > max_width) return .{ .too_wide = @intCast(x) };
-    var canvas = try canvas_mod.Canvas.init(arena, @intCast(x), @intCast(8 + 2 * relations.items.len));
-    for (names.keys(), names.values()) |name, at| {
-        const rect: canvas_mod.Rect = .{ .x = at, .y = 1, .width = @intCast(width(name)), .height = 3 };
-        canvas.drawBox(rect, prim.box.square);
-        canvas.drawTextCentered(rect, name);
-    }
-    for (relations.items) |r| {
-        const start = names.values()[r.from] + width(names.keys()[r.from]);
-        const stop = names.values()[r.to];
-        canvas.line(true, 2, @min(start, stop), @max(start, stop) + 1, @splat('─'), .edge);
-        canvas.drawText(start + 1, 2, r.ends[0], .edge_label);
-        canvas.drawText(stop - 3, 2, r.ends[1], .edge_label);
-        const label = r.label orelse continue;
-        canvas.drawText(@divFloor(start + stop, 2) - @divFloor(@as(i32, @intCast(label.len)), 2), 3, label, .edge_label);
-    }
-    return .{ .drawn = try canvas.toString(allocator) };
+    return out.toOwnedSlice(allocator);
 }
 
-test "entities are boxed in order of first mention, and each relation shows its two ends and its label" {
-    defer @import("../kit_test.zig").reset();
-    const source = "erDiagram\n    CUSTOMER ||--o{ ORDER : places\n    ORDER }|..|{ LINE-ITEM : contains\n    LINE-ITEM |o--o| p\n";
-    var rows = std.mem.tokenizeScalar(u8, (try render(@import("../kit_test.zig").arena(), source, 200)).drawn, '\n');
-    _ = rows.next();
-    try std.testing.expectEqualStrings(" │ CUSTOMER │─||──o{─│  ORDER   │─}|──|{─│ LINE-ITEM │─o|──|o─│    p     │", rows.next().?);
-    try std.testing.expectEqualStrings(" └──────────┘ places └──────────┘contains└───────────┘        └──────────┘", rows.next().?);
+test {
+    _ = @import("parse_test.zig");
+    _ = @import("draw_test.zig");
 }

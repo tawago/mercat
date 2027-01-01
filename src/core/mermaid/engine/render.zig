@@ -18,7 +18,12 @@ pub const RenderResult = struct {
     clipped: bool = false,
 };
 
-pub const RenderOptions = struct { max_width: u32 = 120, subgraph_edges: prim.SubgraphEdges = .bridge };
+pub const RenderOptions = struct {
+    max_width: u32 = 120,
+    subgraph_edges: prim.SubgraphEdges = .bridge,
+    /// Takes one line for each part of the diagram that the drawing leaves out or cuts.
+    lost: ?*std.Io.Writer = null,
+};
 
 fn axisName(d: sem_graph.Direction) []const u8 {
     return if (d == .TD) "TB" else @tagName(d);
@@ -47,10 +52,14 @@ pub fn renderGraph(allocator: std.mem.Allocator, graph: sem_graph.SemGraph, opti
     writeOmissions(&warnings.writer, graph, sketch_val, raster_report.label_plan) catch {};
     if (graph.degradation.omit_cluster_boundaries and graph.clusters.len != 0 and sketch_val.clusters.len == 0)
         warnings.writer.print("mermaid: no frame is drawn: a relation would cross a frame in ink that does not read back\n", .{}) catch {};
-    if (graph.degradation.walk == .in_order and turnedAxis(graph.direction, sketch_val.direction))
+    if (graph.direction_declared and graph.degradation.walk == .in_order and turnedAxis(graph.direction, sketch_val.direction))
         warnings.writer.print("mermaid: direction {s} is drawn as {s}: the declared direction does not draw cleanly at this width\n", .{ axisName(graph.direction), axisName(sketch_val.direction) }) catch {};
     var lines = std.mem.tokenizeScalar(u8, warnings.written(), '\n');
-    while (lines.next()) |line| std.log.warn("{s}", .{line});
+    while (lines.next()) |line| {
+        std.log.warn("{s}", .{line});
+        const w = options.lost orelse continue;
+        if (std.mem.endsWith(u8, line, "is not drawn") or std.mem.startsWith(u8, line, "mermaid: no frame")) try w.print("{s}\n", .{line["mermaid: ".len..]});
+    }
     const budget = sketch_val.budget.max_width;
     const true_width = raster_report.lattice.width;
     const painted = paint.paintColoured(allocator, raster_report.lattice, budget) catch |err| {
@@ -59,6 +68,7 @@ pub fn renderGraph(allocator: std.mem.Allocator, graph: sem_graph.SemGraph, opti
     };
     const clipped = true_width > budget;
     if (clipped) std.log.warn("mermaid: diagram clipped: true width {d} > budget {d}", .{ true_width, budget });
+    if (clipped) if (options.lost) |w| w.print("the diagram is {d} columns wide and is cut at {d}\n", .{ true_width, budget }) catch {};
     return .{ .output = painted.text, .runs = painted.runs, .width = @min(true_width, budget), .height = raster_report.lattice.height, .is_fallback = false, .fallback_reason = null, .clipped = clipped };
 }
 

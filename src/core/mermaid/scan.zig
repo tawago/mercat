@@ -3,7 +3,7 @@ const Allocator = std.mem.Allocator;
 const Direction = @import("types.zig").Direction;
 
 fn isIdChar(c: u8) bool {
-    return std.ascii.isAlphanumeric(c) or c == '_';
+    return std.ascii.isAlphanumeric(c) or c == '_' or c >= 0x80;
 }
 
 pub const Scanner = struct {

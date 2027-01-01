@@ -59,19 +59,9 @@ pub const Canvas = struct {
         for ([_]i32{ r.x, right }) |x| self.line(false, x, r.y + 1, bottom, @splat('│'), .node_border);
     }
 
-    pub fn drawText(self: *Canvas, x: i32, y: i32, text: []const u8, priority: Priority) void {
-        if (scalarTextWidth(text) == null) return;
-        var col = x;
-        var it = unicode.Iterator.init(text);
-        while (it.next() catch unreachable) |grapheme| {
-            self.setChar(col, y, singleScalar(grapheme.bytes).?, priority);
-            col += @intCast(grapheme.width);
-        }
-    }
-
-    pub fn drawTextCentered(self: *Canvas, r: Rect, text: []const u8) void {
-        const width: i32 = @intCast(scalarTextWidth(text) orelse return);
-        self.drawText(r.x + @divFloor(@as(i32, @intCast(r.width)) - width, 2), r.y + @as(i32, @intCast(r.height / 2)), text, .node_text);
+    pub fn drawTextCentered(self: *Canvas, r: Rect, text: []const u8) Allocator.Error!void {
+        const width: i32 = @intCast(unicode.displayWidth(text));
+        try self.drawTextSpanning(r.x + @divFloor(@as(i32, @intCast(r.width)) - width, 2), r.y + @as(i32, @intCast(r.height / 2)), text, .node_text);
     }
 
     pub fn drawTextSpanning(self: *Canvas, x: i32, y: i32, text: []const u8, priority: Priority) Allocator.Error!void {
@@ -111,16 +101,6 @@ pub const Canvas = struct {
     }
 };
 
-fn scalarTextWidth(text: []const u8) ?usize {
-    var width: usize = 0;
-    var it = unicode.Iterator.init(text);
-    while (it.next() catch return null) |grapheme| {
-        if ((singleScalar(grapheme.bytes) orelse return null) == '\t') return null;
-        width = grapheme.column_end;
-    }
-    return width;
-}
-
 fn padFor(bytes: []const u8, width: usize) []const u8 {
     const len = std.unicode.utf8ByteSequenceLength(bytes[0]) catch return " ";
     const first = std.unicode.utf8Decode(bytes[0..len]) catch return " ";
@@ -139,16 +119,11 @@ fn expectRow(canvas: *Canvas, want: []const u8) !void {
     try testing.expectEqualStrings(want, std.mem.trimEnd(u8, try canvas.toString(arena()), "\n"));
 }
 
-test "drawText puts one scalar per cell at its authority width" {
+test "centered text takes the middle cells of its box" {
     defer @import("../kit_test.zig").reset();
-    for ([_][2][]const u8{ .{ "◁A◆", "◁A◆" }, .{ "A日B", "A日 B" } }) |case| {
-        var canvas = try Canvas.init(arena(), 12, 1);
-        canvas.drawText(0, 0, case[0], .node_text);
-        try expectRow(&canvas, case[1]);
-    }
     var centered = try Canvas.init(arena(), 12, 1);
-    centered.drawTextCentered(.{ .x = 4, .y = 0, .width = 7, .height = 1 }, "日");
-    try expectRow(&centered, "      日");
+    try centered.drawTextCentered(.{ .x = 4, .y = 0, .width = 8, .height = 1 }, "日本");
+    try expectRow(&centered, "      日本");
 }
 
 test "drawTextSpanning draws every grapheme whole and keeps the column after it" {
@@ -184,14 +159,6 @@ test "overwriting part of a grapheme blanks the rest of it" {
         canvas.setChar(5, 0, '#', .edge);
         try expectRow(&canvas, case[2]);
     }
-}
-
-test "drawText declines invalid UTF-8, controls, tabs, and combining or ZWJ graphemes atomically" {
-    defer @import("../kit_test.zig").reset();
-    var canvas = try Canvas.init(arena(), 24, 1);
-    for ([_][]const u8{ "A\x80B", "A\nB", "A\tB", "e\u{0301}X" }, 0..) |text, i| canvas.drawText(@intCast(3 * i), 0, text, .node_text);
-    canvas.drawTextCentered(.{ .x = 14, .y = 0, .width = 8, .height = 1 }, "👩‍💻");
-    try expectRow(&canvas, "");
 }
 
 test "a cell keeps its glyph against a lower priority and takes an equal or higher one" {

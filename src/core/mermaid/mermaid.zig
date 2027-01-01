@@ -28,8 +28,11 @@ pub fn render(allocator: std.mem.Allocator, source: []const u8, options: Options
             std.log.warn("mermaid: class diagram not drawn: {t}", .{err});
             return .{ .not_drawn = .{} };
         }),
+        .er => return fromResult(er.render(allocator, source, pipeline) catch |err| {
+            std.log.warn("mermaid: er diagram not drawn: {t}", .{err});
+            return .{ .not_drawn = .{} };
+        }),
         .sequence => sequence.render(allocator, source, options.max_width),
-        .er => er.render(allocator, source, options.max_width),
         .state => state.render(allocator, source, options.max_width),
         .unsupported => return .{ .not_drawn = .{} },
     } catch |err| {
@@ -54,7 +57,6 @@ test "each kind over the budget reports its measured width, draws at that width,
     const allocator = std.testing.allocator;
     const Fit = @import("shared/ladder.zig").Fit;
     const cases = .{
-        .{ er.render, "erDiagram\n    CUSTOMER ||--o{ ORDER : places\n    ORDER ||--|{ LINE_ITEM : contains\n", "erDiagram\n" },
         .{ state.render, "stateDiagram-v2\n    [*] --> Idle\n    Idle --> Running : start\n    Running --> Idle : stop\n    Running --> [*]\n", "stateDiagram-v2\n" },
         .{ sequence.render, "sequenceDiagram\n    participant B as Browser\n    B->>S: POST /login with a long body\n    activate S\n    alt ok\n        S-->>B: 200 + token\n    end\n    deactivate S\n", "sequenceDiagram\n" },
     };
